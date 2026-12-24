@@ -96,7 +96,8 @@ BR.module(function (BR) {
   const REP = Array.from({ length: 32 }, (_, i) => (BR.REP && BR.REP[i]) || 1), MAT = { [T.TILE]: [0.20, 0.30, 0.034, 0.07], [T.POOL]: [0.25, 0.25, 0.012, 0.06], [T.BIG]: [0.06, 0.42, 0.020, 0.04], [T.DECK]: [0.055, 0.30, 0.012, 0.05], [T.MOSAIC]: [0.30, 0.45, 0.070, 0.30], [T.BATH]: [0.20, 0.35, 0.016, 0.07], [T.CHECK]: [0.22, 0.25, 0.010, 0.06], [T.BLOCK]: [0.80, 0.42, 0.0, 0.34] }, GROUT = { [T.TILE]: 0.075, [T.POOL]: 0.20, [T.BIG]: 0.34, [T.DECK]: 0.16, [T.MOSAIC]: 0.42, [T.BATH]: 0.26, [T.CHECK]: 0.34, [T.BLOCK]: 0.42 };
   const surfVS = /* glsl */`
     in vec4 aux; in vec2 span; in vec4 tint; uniform highp sampler2D tZone;
-    out vec3 vP, vN; out vec2 vUV, vSpan; out vec4 vTint; flat out float vSight; flat out vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat out vec2 vS;
+    // centroid: on mouldings thinner than a pixel the shade is taken from inside them, not worked out for a point beyond their edge, where it would be black
+    out vec3 vP; centroid out vec3 vN; out vec2 vUV, vSpan; centroid out vec4 vTint; flat out float vSight; flat out vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat out vec2 vS;
     const float REP[32] = float[32](${REP.map(v => f(v)).join(', ')});
     const vec4 TIL[8] = vec4[8](${BR.TILINGS.map(vec).join(', ')});
     const vec4 MAT[8] = vec4[8](${Array.from({ length: 8 }, (_, i) => vec(MAT[16 + i])).join(', ')});
@@ -190,7 +191,7 @@ BR.module(function (BR) {
   `;
   const surfFS = COMMON + SPACE + ENDLESS + LAWN + WELL + LACQUER + /* glsl */`
     uniform sampler2DArray tAlb, tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
-    in vec3 vP, vN; in vec2 vUV, vSpan; in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
+    in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
     layout(location = 0) out vec4 outC;
 
     bool pale(vec2 id) { return texture(tNoise, id * .0372).b * .95 + texture(tNoise, id * .0117 + .37).r * .35 + h1(id * 1.7 + 3.1) * .30 > .755; }
@@ -345,7 +346,7 @@ BR.module(function (BR) {
 
   // Drawings, shadows and patches of sun: multiplied into the picture
   const markFS = COMMON + /* glsl */`
-    uniform sampler2D tInk; uniform int uPass; in vec3 vP, vN; in vec2 vUV, vSpan; in vec4 vTint; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS; layout(location = 0) out vec4 outC;
+    uniform sampler2D tInk; uniform int uPass; in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS; layout(location = 0) out vec4 outC;
     void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
 
   // ---- water -----------------------------------------------------------------------------------
