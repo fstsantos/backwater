@@ -1,0 +1,306 @@
+/* Turns one storey of a chunk into meshes: walls, floors, ceilings, stone stairs, lamps and whatever dress.js put there.
+   Runs in the workers. Heights are relative to the storey; a hall several floors high is drawn in slices, one per storey. */
+'use strict';
+BR.module(function (BR) {
+  const { CELL, N, SUB, SUBM, CHUNK, HALF, RISE, VOID, HIGH, SLAB, E, T, Z, GAP, PASS, Geo, Rng, hash, clamp, lerp, smooth, mod } = BR, NS = BR.NS, S = BR.shapes, B = BR.BLOCK, SIDE = BR.SIDE;
+  const W1 = [1, 1, 1], BLACK = [0.004, 0.005, 0.006], TAU = 6.283185307;
+
+  // ---- walls -----------------------------------------------------------------------------------
+  // Outline of the hole in a wall, bottom to top: [y, left, right]
+  function outline(type, ceil, base) {
+    const [a, b] = GAP[type];
+    if (type === E.WIDE) return [[base, a, b], [Math.min(2.5, ceil - 0.35), a, b]];
+    if (type === E.HOLE) return [[1.32, a, b], [1.9, a, b]];
+    if (type === E.PORTAL) return [[base, a, b], [ceil > 3.6 ? 2.9 : ceil, a, b]];
+    if (type === E.BEAM) return [[base, a, b], [ceil - 0.32, a, b]];
+    if (type === E.TUNNEL) return [[base, a, b], [Math.min(2.2, ceil - 0.02), a, b]];
+    if (type !== E.ARCH) return [[base, a, b], [2.2, a, b]];
+    const r = (b - a) / 2, s = clamp(ceil - r - 0.45, 1.3, 1.8), o = [[base, a, b]]; for (let i = 0; i <= 12; i++) { const t = i / 12 * Math.PI / 2; o.push([s + Math.sin(t) * r, 1.8 - Math.cos(t) * r, 1.8 + Math.cos(t) * r]); } return o;
+  }
+  // Part of a wall face, split where the finish changes with height
+  function finish(g, r, axis, at, sg, y0, y1, a0, a1, b0, b1) {
+    if (y1 - y0 < 1e-4) return; const c0 = b0 === undefined ? a0 : b0, c1 = b1 === undefined ? a1 : b1; let y = y0;
+    const put = (top, m) => { const t = Math.min(top, y1); if (t <= y + 1e-4) return; const f = (y - y0) / (y1 - y0), h = (t - y0) / (y1 - y0); g.mat(m[0], m[1]); g.wall(axis, at, sg, y, t, lerp(a0, c0, f), lerp(a1, c1, f), lerp(a0, c0, h), lerp(a1, c1, h)); y = t; };
+    if (r.k === 0 && r.bed < r.sea - 0.01) put(r.sea, r.under);
+    for (const w of r.walls) { if (y >= y1 - 1e-4) return; put(w[0], [w[1], w[2]]); }
+  }
+  // How far the space in front of a surface reaches down and up (for shading), and whether it goes on above this storey
+  function extent(g, r, floor, top) {
+    g.zone = r.theme; g.tall = top === HIGH ? 1 : 0;
+    g.span = top === HIGH ? [floor - r.k * RISE, (r.n - 1 - r.k) * RISE + r.lid] : r.n > 1 && r.last ? [floor - r.k * RISE, top] : [floor, top];
+  }
+  function skirting(g, r, axis, at, sg, y, a0, a1) {
+    if (!r.base || a1 - a0 < 0.02) return; const [h, tint, capped] = r.base;
+    const strip = (o, y0, y1) => { const p = at + sg * o; g.wall(axis, p, sg, y0, y1, a0, a1); if (axis) g.flat(a0, Math.min(at, p), a1, Math.max(at, p), y1, 1); else g.flat(Math.min(at, p), a0, Math.max(at, p), a1, y1, 1); };
+    const ends = o => { for (const [a, k] of [[a0, -1], [a1, 1]]) g.quad(...(axis ? [[a, y, at], [a, y, at + sg * o], [a, y + h, at + sg * o], [a, y + h, at]] : [[at, y, a], [at + sg * o, y, a], [at + sg * o, y + h, a], [at, y + h, a]]), axis ? [k, 0, 0] : [0, 0, k], [[0, y], [o, y], [o, y + h], [0, y + h]]); };
+    g.mat(T.PAINT, tint); strip(0.022, y, y + h); g.fine = true; ends(0.022); g.fine = false; if (capped) { g.fine = true; g.mat(T.PAINT, [0.46, 0.40, 0.055]); strip(0.034, y + h - 0.045, y + h + 0.004); g.fine = false; }
+  }
+
+  // One wall between room A (low side) and room B (high side); s0: where it starts; ca, cb: ceilings of the cells on either side
+  function wallEdge(g, type, axis, line, s0, A, Bq, fa, fb, ca, cb, la, lb) {
+    if (!type || type === E.RAIL) return; if (fa === VOID) fa = 0; if (fb === VOID) fb = 0;
+    const va = fa === 0 && A.k > 0, vb = fb === 0 && Bq.k > 0, solid = type === E.WALL || type === E.HALF_A || type === E.HALF_B, ends = [s0 + HALF, s0 + CELL - HALF], ceil = Math.min(A.ceil, Bq.ceil), gap = GAP[type], base = Math.max(fa, fb), P = solid ? null : outline(type, ceil, base);
+    for (const [r, sg, fl, upper, top, low] of [[A, -1, fa, va, ca, la], [Bq, 1, fb, vb, cb, lb]]) {
+      if (r.kind === 'tunnel') continue; const at = line + sg * HALF, yb = upper ? 0 : Math.min(fl, low, r.sea) - 0.03, yt = r.ceil; extent(g, r, fl, top);
+      if (!P) { const a = type === E.HALF_B ? s0 + gap[1] : ends[0], b = type === E.HALF_A ? s0 + gap[0] : ends[1]; finish(g, r, axis, at, sg, yb, yt, a, b); skirting(g, r, axis, at, sg, fl, a - (type === E.HALF_B ? 0.022 : 0), b + (type === E.HALF_A ? 0.022 : 0)); continue; }
+      finish(g, r, axis, at, sg, yb, P[0][0], ends[0], ends[1]);
+      for (let i = 0; i + 1 < P.length; i++) { const p = P[i], q = P[i + 1]; if (p[1] > HALF + 0.01) { finish(g, r, axis, at, sg, p[0], q[0], ends[0], s0 + p[1], ends[0], s0 + q[1]); finish(g, r, axis, at, sg, p[0], q[0], s0 + p[2], ends[1], s0 + q[2], ends[1]); } }
+      finish(g, r, axis, at, sg, P[P.length - 1][0], yt, ends[0], ends[1]);
+      if (type === E.HOLE) skirting(g, r, axis, at, sg, fl, ends[0], ends[1]); else if (P[0][1] > HALF + 0.01) { skirting(g, r, axis, at, sg, fl, ends[0], s0 + P[0][1] + 0.022); skirting(g, r, axis, at, sg, fl, s0 + P[0][2] - 0.022, ends[1]); }
+      if (r.theme === Z.MEADOW && type !== E.HOLE) { const f = S.frame(axis ? s0 + 1.8 : at, axis ? at : s0 + 1.8, axis ? 0 : sg, axis ? sg : 0), w = (gap[1] - gap[0]) / 2 + 0.05; g.mat(T.PAINT, [0.60, 0.545, 0.175]); S.trim(g, f, [[-w, 0], [-w, 2.25], [w, 2.25], [w, 0]], 0.1, 0.05); }
+    }
+    // Reveal: the inside faces of the opening
+    const R = A.theme === Z.MEADOW ? Bq : Bq.theme === Z.MEADOW ? A : A.pool ? A : Bq.pool ? Bq : A, papered = A.theme === Z.YELLOW && Bq.theme === Z.YELLOW && type !== E.HOLE; g.zone = R.theme; g.tall = 0; g.span = [base, ceil];
+    const paint = () => (papered ? g.mat(R.walls[0][1], R.walls[0][2]) : g.mat(R.sill[0], R.sill[1])); paint();
+    const V = axis ? (s, y, t) => [s0 + s, y, line + t] : (s, y, t) => [line + t, y, s0 + s], Nn = axis ? (s, y) => [s, y, 0] : (s, y) => [0, y, s];
+    const band = (s, y, s2, y2, n, n2, u, u2) => g.quad(V(s, y, -HALF), V(s, y, HALF), V(s2, y2, HALF), V(s2, y2, -HALF), [n, n, n2, n2], [[0, u], [2 * HALF, u], [2 * HALF, u2], [0, u2]]);
+    const foot = (s, d, y) => { if (papered) { skirting(g, R, 1 - axis, s0 + s, d, y, line - HALF - 0.022, line + HALF + 0.022); paint(); } };
+    if (!P) { if (type === E.WALL) return; const s = type === E.HALF_A ? gap[0] : gap[1], d = type === E.HALF_A ? 1 : -1, yb = Math.min(fa, fb), yt = Math.max(A.ceil, Bq.ceil); band(s, yb, s, yt, Nn(d, 0), Nn(d, 0), yb, yt); foot(s, d, yb); return; }
+    const nrm = i => { const a = P[Math.max(1, i - 1)] || P[0], b = P[Math.min(P.length - 1, i + 1)], dy = b[0] - a[0], ds = b[1] - a[1], l = Math.hypot(dy, ds) || 1; return [dy / l, ds / l]; }, curved = P.length > 2; let u = 0;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const p = P[i], q = P[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = curved && i ? nrm(i) : [1, 0], m = curved && i ? nrm(i + 1) : [1, 0];
+      band(p[1], p[0], q[1], q[0], Nn(n[0], -n[1]), Nn(m[0], -m[1]), p[0] + u, p[0] + u + l); band(p[2], p[0], q[2], q[0], Nn(-n[0], -n[1]), Nn(-m[0], -m[1]), p[0] + u, p[0] + u + l); u += l - (q[0] - p[0]);
+    }
+    const last = P[P.length - 1], first = P[0]; if (type !== E.HOLE && type !== E.ARCH) { foot(first[1], 1, base); foot(first[2], -1, base); }
+    if (last[2] - last[1] > 0.02 && (last[0] < ceil - 0.01 || Math.abs(A.ceil - Bq.ceil) > 0.02)) { const y = Math.min(last[0], ceil - 0.004); band(last[1], y, last[2], y, Nn(0, -1), Nn(0, -1), 0, last[2] - last[1]); }
+    if (type === E.HOLE || Math.min(fa, fb) < base - 0.01) { if (type !== E.HOLE) S.stone(g, R.theme); band(first[1], first[0], first[2], first[0], Nn(0, 1), Nn(0, 1), 0, first[2] - first[1]); }   // thresholds are stone, like the steps they lead to
+  }
+
+  // ---- the cavern's roof -----------------------------------------------------------------------
+  const STEM = 0.8, FLARE = 2.72, FLAREH = 3.0;            // the columns spread into the ceiling along a quarter of an ellipse
+  function mushroom(g, p, r, low) {
+    const w = Math.round(TAU * STEM / 0.15) * 0.15, prof = [], top = r.ceil, y0 = r.last ? top - FLAREH : top;
+    if (low < r.sea && r.k === 0) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[STEM, low], [STEM, r.sea]], 28, { wrap: w }); g.mat(r.walls[0][1], r.walls[0][2]); g.lathe(p.x, p.z, [[STEM, r.sea], [STEM, y0]], 28, { wrap: w }); }
+    else { g.mat(r.walls[0][1], r.walls[0][2]); g.lathe(p.x, p.z, [[STEM, low], [STEM, y0]], 28, { wrap: w }); }
+    if (!r.last) return; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; prof.push([STEM + FLARE * (1 - Math.cos(a)), y0 + FLAREH * Math.sin(a)]); }
+    g.mat(r.walls[0][1], r.walls[0][2], 0, r.sky ? 2 : 0); g.lathe(p.x, p.z, prof, 36, { wrap: w, smooth: true, along: true });
+  }
+  const drop = (list, x, z) => { let y = 0; for (const p of list) { const d = Math.hypot(p.x - x, p.z - z); if (d < STEM + FLARE && d > STEM) y = Math.max(y, FLAREH * (1 - Math.sin(Math.acos(clamp(1 - (d - STEM) / FLARE, 0, 1))))); } return y; };
+  // Rim of the skylight, traced cell by cell, and the daylight above it. (ox, oz): the chunk's corner in the block
+  function skylight(g, r, X, Q, ox, oz, caps, room) {
+    const G = 16, st = CELL / G, F = (i, j) => BR.skyGap(r, ox + X + i * st, oz + Q + j * st), f = []; let any = false, near = 99; for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) { const v = F(i, j); f.push(v); near = Math.min(near, v); if (v < 0) any = true; } if (near > 0.3) return;
+    const top = r.ceil + clamp(room - r.ceil, 0.08, 0.95), at = (i, j) => f[i + j * (G + 1)], cut = (a, b, va, vb) => { const t = va / (va - vb); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }, m = r.walls[0];
+    if (any) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], v = c.map(q => at(q[0], q[1])), pts = []; for (let k = 0; k < 4; k++) { const n = (k + 1) & 3; if ((v[k] < 0) !== (v[n] < 0)) pts.push(cut(c[k], c[n], v[k], v[n])); }
+      for (let k = 0; k + 1 < pts.length; k += 2) {
+        const [a, b] = [pts[k], pts[k + 1]].map(q => [X + q[0] * st, Q + q[1] * st]), nn = q => { const e = 0.05, x = ox + q[0], z = oz + q[1], u = BR.skyGap(r, x - e, z) - BR.skyGap(r, x + e, z), w = BR.skyGap(r, x, z - e) - BR.skyGap(r, x, z + e), l = Math.hypot(u, w) || 1; return [u / l, 0, w / l]; }, ya = r.ceil - drop(caps, a[0], a[1]) - 0.01, yb = r.ceil - drop(caps, b[0], b[1]) - 0.01, u = r.sky.ax ? 1 : 0;
+        g.mat(m[1], [0.86, 0.93, 0.95]); g.quad([a[0], ya, a[1]], [b[0], yb, b[1]], [b[0], top, b[1]], [a[0], top, a[1]], [nn(a), nn(b), nn(b), nn(a)], [[a[u] * 1.1, ya], [b[u] * 1.1, yb], [b[u] * 1.1, top], [a[u] * 1.1, top]]);
+      }
+    }
+    g.mat(T.PAINT, [1.14, 1.24, 1.27], 7.9, 3); g.flat(X, Q, X + CELL, Q + CELL, top, -1);
+    g.mat(T.PAINT, [1.08, 1.18, 1.22], 5.6, 3); if (top - r.ceil < 0.5) return; const v0 = r.sky.ax ? Q : X; for (const k of [0.7, 2.5]) { const v = v0 + k; if (r.sky.ax) g.block(X, top - 0.28, v, X + CELL, top - 0.04, v + 0.2, 'ew'); else g.block(v, top - 0.28, Q, v + 0.2, top - 0.04, Q + CELL, 'ns'); }   // beams across the light
+  }
+
+  // ---- the violet vault ------------------------------------------------------------------------
+  function vault(g, r, X, Q, ox, oz) {
+    const cell = r.ax ? (ox + X) / CELL : (oz + Q) / CELL, k = r.bays.findIndex(v => v > cell + 0.01), a = r.bays[k - 1] * CELL, b = r.bays[k] * CELL, o = r.ax ? ox : oz, m = (a + b) / 2, h = (b - a) / 2, up = 1.05, spring = r.ceil - up, seg = 8, P = (c, y, v) => (r.ax ? [c, y, v] : [v, y, c]);
+    const f = c => { const t = clamp((c + o - m) / h, -1, 1); return [spring + up * Math.sqrt(Math.max(0, 1 - t * t)), t]; }, n = c => { const [, t] = f(c), q = Math.sqrt(Math.max(0.02, 1 - t * t)), u = up / h * t / q, l = Math.hypot(1, u); return r.ax ? [-u / l, -1 / l, 0] : [0, -1 / l, -u / l]; };
+    const c0 = r.ax ? X : Q, v0 = r.ax ? Q : X; g.mat(r.top[0], r.top[1]);
+    for (let i = 0; i < seg; i++) { const p = c0 + CELL * i / seg, q = c0 + CELL * (i + 1) / seg, y = f(p)[0], w = f(q)[0]; g.quad(P(p, y, v0), P(q, w, v0), P(q, w, v0 + CELL), P(p, y, v0 + CELL), [n(p), n(q), n(q), n(p)], [[p, v0], [q, v0], [q, v0 + CELL], [p, v0 + CELL]]); }
+    g.mat(T.PAINT, [0.70, 0.70, 0.77]);                    // ribs
+    for (let i = 0; i < seg; i++) { const v = v0 + CELL / 2 - 0.15, p = c0 + CELL * i / seg, q = c0 + CELL * (i + 1) / seg, y = f(p)[0] - 0.1, w = f(q)[0] - 0.1; g.quad(P(p, y, v), P(q, w, v), P(q, w, v + 0.3), P(p, y, v + 0.3), [n(p), n(q), n(q), n(p)], [[p, 0], [q, 0], [q, 0.3], [p, 0.3]]); for (const [e, d] of [[v, -1], [v + 0.3, 1]]) g.quad(P(p, y, e), P(q, w, e), P(q, w + 0.11, e), P(p, y + 0.11, e), r.ax ? [0, 0, d] : [d, 0, 0], [[p, 0], [q, 0], [q, 0.11], [p, 0.11]]); }
+    for (const [line, d] of [[a, 1], [b, -1]]) { const c = line - o; if (c < c0 - 0.01 || c > c0 + CELL + 0.01) continue; const edge = line === r.bays[0] * CELL || line === r.bays[r.bays.length - 1] * CELL, w = edge ? HALF + 0.12 : 0.3; const x0 = Math.min(c, c + d * w), x1 = Math.max(c, c + d * w); if (r.ax) g.block(x0, spring - (edge ? 0.12 : 0.42), v0, x1, spring + 0.02, v0 + CELL, 'ns'); else g.block(v0, spring - (edge ? 0.12 : 0.42), x0, v0 + CELL, spring + 0.02, x1, 'ew'); }
+  }
+
+  // ---- the sea ---------------------------------------------------------------------------------
+  // A tiled causeway: flat on top, bevelled, and sheer down into the dark
+  function causeway(g, w, T0) {
+    const a0 = w.along ? w.x0 : w.z0, a1 = w.along ? w.x1 : w.z1, m = w.along ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2, y = w.y1, wide = w.kind === 'sunk' ? 0.6 : 0.4, bev = 0.28, P = (a, h, c) => (w.along ? [a, h, m + c] : [m + c, h, a]), D = (h, c) => (w.along ? [0, h, c] : [c, h, 0]); g.mat(T.DECK, [0.80, 0.83, 0.95]);
+    // where it meets the crossing the bevels are mitred
+    const mit = e => { const c = T0 && T0[w.along ? 0 : 1]; return c !== undefined && Math.abs(Math.abs(e - c) - 0.6) < 0.02 ? Math.sign(e - c) : 0; }, m0 = mit(a0), m1 = mit(a1), s0 = m0 ? a0 - 0.2 * m0 : a0, s1 = m1 ? a1 - 0.2 * m1 : a1, t0 = m0 ? a0 + (bev - 0.2) * m0 : a0, t1 = m1 ? a1 + (bev - 0.2) * m1 : a1;
+    if (w.kind === 'cross') { g.quad(P(m - 0.4 - m + (a0 + a1) / 2, y, -0.4), P((a0 + a1) / 2 + 0.4, y, -0.4), P((a0 + a1) / 2 + 0.4, y, 0.4), P((a0 + a1) / 2 - 0.4, y, 0.4), [0, 1, 0], [[0, 0], [0.8, 0], [0.8, 0.8], [0, 0.8]]); return; }
+    g.quad(P(s0, y, -wide), P(s1, y, -wide), P(s1, y, wide), P(s0, y, wide), [0, 1, 0], [[s0, 0], [s1, 0], [s1, 2 * wide], [s0, 2 * wide]]);
+    for (const k of [-1, 1]) {
+      const q = Math.SQRT1_2; g.quad(P(s0, y, k * wide), P(s1, y, k * wide), P(t1, y - bev, k * (wide + bev)), P(t0, y - bev, k * (wide + bev)), D(q, k * q), [[s0, 0.4], [s1, 0.4], [t1, 0.02], [t0, 0.02]]);
+      g.quad(P(t0, y - bev, k * (wide + bev)), P(t1, y - bev, k * (wide + bev)), P(t1, -14, k * (wide + bev)), P(t0, -14, k * (wide + bev)), D(0, k), [[t0, -0.0], [t1, 0], [t1, -13.6], [t0, -13.6]]);
+    }
+  }
+  // The wall with the eyes, as far as it lies in this chunk. (ox, oz): the chunk's corner in the block
+  function eyeWall(g, W, ox, oz) {
+    const o = W.along ? ox : oz, c = W.mid - (W.along ? oz : ox), lo = W.lo - o, hi = W.hi - o, P = (a, y, s) => (W.along ? [a, y, c + s] : [c + s, y, a]), inside = (a, s) => { const q = P(a, 0, s); return q[0] >= 0 && q[2] >= 0 && q[0] < CHUNK && q[2] < CHUNK; };
+    const front = W.sg > 0 ? lo : hi, back = W.sg > 0 ? hi : lo, L = hi - lo, D = d => (W.along ? [d, 0, 0] : [0, 0, d]), yb = -14; g.mat(T.BIG, [0.86, 0.90, 0.95]); g.span = [-0.9, 7.7];
+    const hole = 2.6, st = 2.8; for (const k of [-1, 1]) for (let s = hole; s < W.half - 0.01; s += st) { const e = Math.min(W.half, s + st), a = k * s, b = k * e; for (const [p, d] of [[front, -W.sg], [back, W.sg]]) if (inside(p, (a + b) / 2)) g.quad(P(p, yb, a), P(p, yb, b), P(p, W.top, b), P(p, W.top, a), D(d), [[a, yb], [b, yb], [b, W.top], [a, W.top]]); for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, (a + b) / 2)) g.quad(P(u, W.top, a), P(v, W.top, a), P(v, W.top, b), P(u, W.top, b), [0, 1, 0], [[u, a], [v, a], [v, b], [u, b]]); } if (e >= W.half - 0.01) for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, b)) g.quad(P(u, yb, b), P(v, yb, b), P(v, W.top, b), P(u, W.top, b), W.along ? [0, 0, k] : [k, 0, 0], [[u, yb], [v, yb], [v, W.top], [u, W.top]]); } }
+    const n = 24, at = i => { const k = i / n * 8, [m, h] = BR.canyon(W, k); return { a: front + W.sg * k, m, h, k }; };
+    for (const k of [-1, 1]) {
+      let len = 0; const pt = i => { const q = at(i); return [q.a, q.m + k * q.h]; };
+      for (let i = 0; i < n; i++) {
+        const p = pt(i), q = pt(i + 1), l = Math.hypot(q[0] - p[0], q[1] - p[1]), nn = j => { const a = pt(Math.max(0, j - 1)), b = pt(Math.min(n, j + 1)), dx = b[0] - a[0], ds = b[1] - a[1], e = Math.hypot(dx, ds), s = -k * Math.sign(dx); return W.along ? [-ds / e * s, 0, dx / e * s] : [dx / e * s, 0, -ds / e * s]; };
+        if (inside((p[0] + q[0]) / 2, p[1])) { g.quad(P(p[0], yb, p[1]), P(q[0], yb, q[1]), P(q[0], W.top, q[1]), P(p[0], W.top, p[1]), [nn(i), nn(i + 1), nn(i + 1), nn(i)], [[len, yb], [len + l, yb], [len + l, W.top], [len, W.top]]); g.quad(P(p[0], W.top, p[1]), P(q[0], W.top, q[1]), P(q[0], W.top, k * hole), P(p[0], W.top, k * hole), [0, 1, 0], [[p[0], p[1]], [q[0], q[1]], [q[0], k * hole], [p[0], k * hole]]); }
+        len += l;
+      }
+      for (const [p, d, j] of [[front, -W.sg, 0], [back, W.sg, n]]) { const e = pt(j)[1]; if (inside(p, (e + k * hole) / 2)) g.quad(P(p, yb, e), P(p, yb, k * hole), P(p, W.top, k * hole), P(p, W.top, e), D(d), [[e, yb], [k * hole, yb], [k * hole, W.top], [e, W.top]]); }
+    }
+  }
+
+  // ---- the playground's ground -----------------------------------------------------------------
+  const SUN = BR.SUN = (() => { const v = [0.46, 0.74, 0.49], l = Math.hypot(...v); return v.map(q => q / l); })();
+  function shaded(M, x, y, z) {                            // does the tower or the merry-go-round stand between here and the sun?
+    const hit = (cx, cz, h, r) => { if (h <= y) return 0; const t = (h - y) / SUN[1], d = Math.hypot(x + SUN[0] * t - cx, z + SUN[2] * t - cz); return smooth(r + 0.25, r - 0.25, d); }, t = M.tower, W = (u, v) => [t.x + u * t.c - v * t.s, t.z + u * t.s + v * t.c], a = W(2.1, 0), b = W(-0.6, 0), c = W(3.05, 1.45), d = W(-0.65, 1.95), e = W(2.1, -2.2), f = W(-2.3, 0); let s = 0;
+    for (const [q, h, r] of [[a, t.high + 1.75, 1.35], [a, t.high, 1.05], [b, t.low + 1.7, 1.0], [b, t.low, 0.8], [c, t.high + 0.1, 1.35], [c, t.high - 0.9, 1.35], [d, t.low, 1.3], [e, t.y + 0.9, 0.65], [f, t.y + 0.5, 0.6], [[M.wheel.x, M.wheel.z], M.wheel.y + 0.34, 1.7]]) s = Math.max(s, hit(q[0], q[1], h, r)); return s;
+  }
+  function turf(g, M, ox, oz, own) {
+    const n = 48, st = CHUNK / n, H = (x, z) => BR.hill(M, x, z), v0 = g.v; g.mat(T.TURF, W1); g.span = [0, 30]; g.zone = Z.MEADOW;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = i * st, z = j * st, X = ox + x, Q = oz + z, y = H(X, Q), e = 0.3, dx = (H(X + e, Q) - H(X - e, Q)) / (2 * e), dz = (H(X, Q + e) - H(X, Q - e)) / (2 * e), l = Math.hypot(dx, dz, 1); g.vert(x, y, z, -dx / l, 1 / l, -dz / l, x, z, 1 - 0.72 * shaded(M, X, y + 0.03, Q)); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (!own(Math.floor(i * N / n), Math.floor(j * N / n))) continue; const a = v0 + i + j * (n + 1), b = a + 1, c = a + n + 1, d = c + 1; g.tri(a, c, b); g.tri(b, c, d); }
+  }
+
+  // ---- marks: drawings, shadows and patches of sun, laid over the finished surfaces ------------
+  // The picture there is multiplied by 1 where the sheet is empty and by tint * (1 + gain) where it is inked
+  const mark = (m, id, a, u, v, n, tint, gain) => { const q = BR.INK[id]; m.mat(0, tint, gain); m.card(a, u, v, n, [q[0] / 2048, (q[1] + q[3]) / 2048, (q[0] + q[2]) / 2048, q[1] / 2048]); };
+  const blot = (m, x, y, z, w, d, k) => mark(m, 'blob', [x - w / 2, y + 0.006, z - d / 2], [w, 0, 0], [0, 0, d], [0, 1, 0], [k, k, k], 0);
+
+  // Does a parapet need a post at this corner of the maze? Not where it runs straight on or ends inside a wall
+  function postAt(gx, gz, s) {
+    const n = BR.edgeW(gx, gz - 1, s), so = BR.edgeW(gx, gz, s), w = BR.edgeN(gx - 1, gz, s), e = BR.edgeN(gx, gz, s), R = E.RAIL, solid = (t, gone) => t && t !== R && t !== gone;
+    if (solid(n, E.HALF_A) || solid(so, E.HALF_B) || solid(w, E.HALF_A) || solid(e, E.HALF_B)) return false; const k = (n === R) + (so === R) + (w === R) + (e === R); return k > 0 && !(k === 2 && ((n === R && so === R) || (w === R && e === R)));
+  }
+
+  // ---- the chunk -------------------------------------------------------------------------------
+  BR.buildChunk = function* (cx, cz, s) {
+    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
+    const caps = K.pillars.filter(p => p.kind === 'mushroom').map(p => ({ x: p.x - ox, z: p.z - oz }));
+
+    // Walls
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const r = room(x, z), X = x * CELL, Q = z * CELL, u = x * SUB, v = z * SUB, Wt = L.ex[x + z * (N + 1)], Nt = L.ez[x + z * N], gx = L.gx + x, gz = L.gz + z, west = BR.roomAt(gx - 1, gz, s), north = BR.roomAt(gx, gz - 1, s), own = L.cel[x + z * N], lowest = (a, b, da, db) => { let m = 0; for (let i = 0; i < SUB; i++) { const h = BR.subH(sx0 + u + a + i * da, sz0 + v + b + i * db, s); if (h !== VOID) m = Math.min(m, h); } return m; };
+      if (Wt) wallEdge(g, Wt, 0, X, Q, west, r, BR.subH(sx0 + u - 1, sz0 + v + 1, s), L.h[u + (v + 1) * NS], BR.ceilAt(gx - 1, gz, s), own, lowest(-1, 0, 0, 1), lowest(0, 0, 0, 1)); if (Nt) wallEdge(g, Nt, 1, Q, X, north, r, BR.subH(sx0 + u + 1, sz0 + v - 1, s), L.h[u + 1 + v * NS], BR.ceilAt(gx, gz - 1, s), own, lowest(0, -1, 1, 0), lowest(0, 0, 1, 0));
+      const dress = q => ({ walls: [[q.walls[0][1], q.walls[0][2]]], base: q.base, theme: q.theme }), bare = (a, b) => BR.voidAt(gx + a, gz + b, s) !== 0;
+      for (const [t, ax] of [[Wt, 0], [Nt, 1]]) if (t === E.RAIL) { g.zone = r.theme; g.tall = r.last ? 0 : 1; g.span = [-9, 30]; S.parapet(g, ax, ax ? Q : X, ax ? X : Q, (ax ? X : Q) + CELL, dress(r), [ax ? bare(0, -1) : bare(-1, 0), bare(0, 0)], [postAt(gx, gz, s), ax ? postAt(gx + 1, gz, s) : postAt(gx, gz + 1, s)]); }
+      if (postAt(gx, gz, s)) { const own = Wt === E.RAIL || Nt === E.RAIL ? r : BR.roomAt(gx - 1, gz - 1, s); g.zone = own.theme; g.tall = own.last ? 0 : 1; g.span = [-9, 30]; S.post(g, X, Q, dress(own), [BR.edgeN(gx - 1, gz, s) === E.RAIL, Nt === E.RAIL, BR.edgeW(gx, gz - 1, s) === E.RAIL, Wt === E.RAIL], [bare(-1, -1), bare(0, -1), bare(-1, 0), bare(0, 0)]); }
+      // Post where walls meet
+      const tn = BR.edgeW(gx, gz - 1, s), tw = BR.edgeN(gx - 1, gz, s), wall = t => t && t !== E.RAIL, n = wall(tn) && tn !== E.HALF_A, so = wall(Wt) && Wt !== E.HALF_B, w = wall(tw) && tw !== E.HALF_A, e = wall(Nt) && Nt !== E.HALF_B; if (!(n || so || w || e)) continue;
+      const NW = BR.roomAt(gx - 1, gz - 1, s), h = HALF, f = (q, axis, at, sg, a, b, du, dv) => { if (q.kind === 'tunnel') return; const y = BR.subH(sx0 + u + du, sz0 + v + dv, s), fl = y === VOID ? 0 : y; extent(g, q, fl, BR.ceilAt(gx + du, gz + dv, s)); finish(g, q, axis, at, sg, q.k > 0 ? 0 : Math.min(fl, q.sea) - 0.03, q.ceil, a, b); skirting(g, q, axis, at, sg, fl, a - 0.02, b + 0.02); };
+      if (!n) { f(NW, 1, Q - h, -1, X - h, X, -1, -1); f(north, 1, Q - h, -1, X, X + h, 0, -1); } if (!so) { f(west, 1, Q + h, 1, X - h, X, -1, 0); f(r, 1, Q + h, 1, X, X + h, 0, 0); }
+      if (!w) { f(NW, 0, X - h, -1, Q - h, Q, -1, -1); f(west, 0, X - h, -1, Q, Q + h, -1, 0); } if (!e) { f(north, 0, X + h, 1, Q - h, Q, 0, -1); f(r, 0, X + h, 1, Q, Q + h, 0, 0); }
+    }
+    yield;
+
+    // How high something may reach into the ceiling of a cell before it comes out of the floor above, which may be a pool's
+    const clearance = (x, z) => { if (s >= BR.FLOORS - 1) return 99; let low = 0; for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) { const h = BR.subH(sx0 + x * SUB + a, sz0 + z * SUB + b, s + 1); if (h !== VOID) low = Math.min(low, h); } return RISE + low - 0.07; };
+    // Floors and ceilings. Under a staircase the floor darkens towards its foot
+    const over_ = L.walks.filter(w => !w.solid && (w.kind === 'flight' || w.kind === 'well' || w.kind === 'half')), dusk = (x, z) => { let d = 1; for (const w of over_) { const e = Math.max(w.x0 - x, x - w.x1, w.z0 - z, z - w.z1); if (e < 0.6) d = Math.min(d, lerp(0.30 + 0.70 * clamp(BR.climb(w, x, z) / 3.4, 0, 1), 1, smooth(-0.1, 0.6, e))); } return d; };
+    if (L.meadow) { const open = (x, z) => room(x, z).theme === Z.MEADOW; turf(g, L.meadow, ox, oz, open); g.zone = Z.MEADOW; g.span = [0, 30]; g.mat(T.SKY, W1); for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (open(x, z)) g.flat(x * CELL, z * CELL, (x + 1) * CELL, (z + 1) * CELL, room(x, z).ceil, -1); }
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const r = room(x, z), X = x * CELL, Q = z * CELL, over = L.cel[x + z * N], hi = over === HIGH ? (r.n - 1 - r.k) * RISE + r.lid : over, h0 = L.h[x * SUB + z * SUB * NS], p0 = L.pit[x * SUB + z * SUB * NS]; if (r.theme === Z.MEADOW) continue;
+      g.zone = r.theme; g.tall = 0; let level = true; const under = over_.some(w => w.x0 - 0.6 < X + CELL && w.x1 + 0.6 > X && w.z0 - 0.6 < Q + CELL && w.z1 + 0.6 > Q); if (under) level = false; for (let b = 0; b < SUB && level; b++) for (let a = 0; a < SUB; a++) { const i = x * SUB + a + (z * SUB + b) * NS; if (L.h[i] !== h0 || L.pit[i] !== p0) { level = false; break; } }
+      const lay = (h, pit) => { g.span = [h, hi]; if (pit) g.mat(T.PAINT, BLACK); else if (h < -0.01) g.mat(r.basin[0], r.basin[1]); else g.mat(r.floor[0], r.floor[1]); };
+      if (level) { if (h0 !== VOID) { lay(h0, p0); g.flat(X, Q, X + CELL, Q + CELL, h0, 1); } }
+      else for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB;) { const k = x * SUB + a + (z * SUB + b) * NS, h = L.h[k]; let n = 1; if (h === VOID) { a++; continue; } while (!under && a + n < SUB && L.h[k + n] === h && L.pit[k + n] === L.pit[k]) n++; lay(h, L.pit[k]); const x0 = X + a * SUBM, z0 = Q + b * SUBM, x1 = x0 + n * SUBM, z1 = z0 + SUBM; if (under) g.quad([x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1], [0, 1, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [dusk(x0, z0), dusk(x1, z0), dusk(x1, z1), dusk(x0, z1)]); else g.flat(x0, z0, x1, z1, h, 1); a += n; }
+      if (over === HIGH || r.kind === 'tunnel') continue;
+      g.span = [r.last && !r.well ? -r.k * RISE : 0, over]; const lid = K.lids.get(L.ox + x + (L.oz + z) * B), top = r.top, rise = lid ? Math.min(lid.h, clearance(x, z) - over) : 0;
+      if (r.last && r.theme === Z.VIOLET) { vault(g, r, X, Q, ox, oz); continue; }
+      g.mat(top[0], top[1], 0, r.last && r.sky ? 2 : 0);
+      if (lid && rise > 0.2) {                             // a recess in the ceiling, tiled like the rest and unlit
+        const cxm = X + 1.8, czm = Q + 1.8, x0 = cxm - lid.w, x1 = cxm + lid.w, z0 = czm - lid.d, z1 = czm + lid.d, y = over + rise; g.flat(X, Q, X + CELL, z0, over, -1); g.flat(X, z1, X + CELL, Q + CELL, over, -1); g.flat(X, z0, x0, z1, over, -1); g.flat(x1, z0, X + CELL, z1, over, -1);
+        g.shade = 0.42; g.mat(top[0], top[1]); g.wall(0, x0, 1, over, y, z0, z1); g.wall(0, x1, -1, over, y, z0, z1); g.wall(1, z0, 1, over, y, x0, x1); g.wall(1, z1, -1, over, y, x0, x1); g.shade = 0.3; g.flat(x0, z0, x1, z1, y, -1); g.shade = 1;
+      } else g.flat(X, Q, X + CELL, Q + CELL, over, -1);
+      if (r.last && r.sky) skylight(g, r, X, Q, ox, oz, caps, clearance(x, z));
+      if (r.last && r.theme === Z.CAVE) {                  // the walls curve into the roof
+        const R = 1.0, sides = [[L.ex[x + z * (N + 1)], 0, X + HALF, 1, Q], [L.ex[x + 1 + z * (N + 1)], 0, X + CELL - HALF, -1, Q], [L.ez[x + z * N], 1, Q + HALF, 1, X], [L.ez[x + (z + 1) * N], 1, Q + CELL - HALF, -1, X]]; g.mat(r.walls[0][1], r.walls[0][2]);
+        for (const [t, ax, at, sg, a] of sides) if (t === E.WALL || t === E.DOOR) for (let i = 0; i < 6; i++) { const p = i / 6 * Math.PI / 2, q = (i + 1) / 6 * Math.PI / 2, V = (o, y, k) => (ax ? [k, y, at + sg * o] : [at + sg * o, y, k]), pt = e => [R * (1 - Math.cos(e)), over - R + R * Math.sin(e)], nn = e => (ax ? [0, -Math.sin(e), sg * Math.cos(e)] : [sg * Math.cos(e), -Math.sin(e), 0]), [o0, y0] = pt(p), [o1, y1] = pt(q), u0 = over - R + R * p, u1 = over - R + R * q; g.quad(V(o0, y0, a), V(o0, y0, a + CELL), V(o1, y1, a + CELL), V(o1, y1, a), [nn(p), nn(p), nn(q), nn(q)], [[a, u0], [a + CELL, u0], [a + CELL, u1], [a, u1]]); }
+      }
+    }
+    // Steps between different levels, and the edges of galleries
+    if (!L.meadow) for (let v = 0; v < NS; v++) for (let u = 0; u < NS; u++) {
+      const h = L.h[u + v * NS], pit = L.pit[u + v * NS];
+      for (const ax of [0, 1]) {
+        const du = ax ? 0 : 1, dv = ax, own = (ax ? v : u) > 0, h2 = own ? L.h[u - du + (v - dv) * NS] : BR.subH(sx0 + u - du, sz0 + v - dv, s); if (h2 === h) continue;
+        const at = (ax ? v : u) * SUBM, a = (ax ? u : v) * SUBM, ra = BR.roomAt(Math.floor((sx0 + u) / SUB), Math.floor((sz0 + v) / SUB), s), rb = BR.roomAt(Math.floor((sx0 + u - du) / SUB), Math.floor((sz0 + v - dv) / SUB), s);
+        if (h === VOID || h2 === VOID) { if (ra !== rb) continue; const r = ra; g.zone = r.theme; g.tall = r.last ? 2 : 1; g.span = [-r.k * RISE, 30]; if (r.well) S.stone(g, Z.WELL); else if (r.theme === Z.YELLOW) g.mat(T.PAINT, r.sill[1]); else g.mat(r.walls[0][1], r.walls[0][2]); g.wall(ax, at, h === VOID ? 1 : -1, -SLAB, 0, a, a + SUBM); g.tall = 0; continue; }
+        const here = h < h2, r = here ? ra : rb, dark = here ? pit : own ? L.pit[u - du + (v - dv) * NS] : BR.subPit(sx0 + u - du, sz0 + v - dv, s); g.zone = r.theme; g.tall = 0; g.span = [Math.min(h, h2), r.ceil];
+        if (dark) g.mat(T.PAINT, BLACK); else g.mat(r.basin[0], r.basin[1]); g.wall(ax, at, here ? 1 : -1, Math.min(h, h2), Math.max(h, h2), a, a + SUBM);
+      }
+      if (h === 0 && L.cv[(u >> 2) + (v >> 2) * N]) { const r = room(u >> 2, v >> 2); g.zone = r.theme; g.tall = 2; g.span = [-RISE, 30]; S.stone(g, r.theme, 0.8); g.flat(u * SUBM, v * SUBM, (u + 1) * SUBM, (v + 1) * SUBM, -SLAB, -1); g.tall = 0; }   // undersides of landings that stand in the open
+    }
+    yield;
+
+    // Stone: stairs, steps, landings; and the causeways of the sea
+    const T0 = L.sea ? (t => [(t.x + 0.5) * CELL - cx * CHUNK, (t.z + 0.5) * CELL - cz * CHUNK])(BR.trunks(L.bx, L.bz)) : null;
+    for (const w of L.walks) {
+      const r = L.rooms[w.room]; g.zone = r.theme; g.tall = r.k > 0 || !r.last ? 1 : 0; g.span = [-r.k * RISE + Math.min(0, r.bed), 30];
+      if (w.kind === 'well') { const low = r.ax ? w.x0 + w.x1 < (r.x0 + r.x1) * CELL - 2 * ox : w.z0 + w.z1 < (r.z0 + r.z1) * CELL - 2 * oz; S.flight(g, w, Z.WELL, [low ? 1 : -1]); }
+      else if (w.kind === 'half') { S.stone(g, Z.WELL); g.block(w.x0, w.y1 - 0.3, w.z0, w.x1, w.y1, w.z1); }
+      else if (w.kind === 'flight') { g.tall = 1; S.flight(g, w, r.theme, r.theme === Z.CAVE ? [] : [-1, 1]); }
+      else if (w.kind === 'steps' || w.kind === 'dip') S.flight(g, w, r.theme, []);
+      else if (w.kind === 'land') S.slab(g, w, r.theme, Math.max(w.bed, -14));
+      else if (w.kind === 'way' || w.kind === 'sunk' || w.kind === 'cross') causeway(g, w, T0);
+    }
+    if (L.sea && L.sea.wall) { g.zone = Z.SEA; g.tall = 0; eyeWall(g, L.sea.wall, ox, oz); }
+    for (const r of L.rooms) if (r.steps && r.k > 0) {      // landings of the grand stairs: a stone parapet on the two sides that hang in the open
+      const q = r.steps, along = q.side < 2, F = BR.flightBox(r), near = q.side === 0 || q.side === 2, t = 0.16; g.zone = r.theme; g.tall = r.last ? 0 : 1; g.span = [-r.k * RISE, 30];
+      for (const [b, end] of [[F.high, q.dir ? 0 : 1]].concat(r.last ? [] : [[F.low, q.dir ? 1 : 0]])) {
+        const x0 = b.x0 * SUBM - ox, x1 = b.x1 * SUBM - ox, z0 = b.z0 * SUBM - oz, z1 = b.z1 * SUBM - oz, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; if (cx < 0 || cz < 0 || cx >= CHUNK || cz >= CHUNK) continue;
+        if (along) { S.guard(g, near ? x1 - t : x0, z0, near ? x1 : x0 + t, z1, r.theme); S.guard(g, near ? x0 + 0.1 : x0 + t, end ? z1 - t : z0, near ? x1 - t : x1 - 0.1, end ? z1 : z0 + t, r.theme); }
+        else { S.guard(g, x0, near ? z1 - t : z0, x1, near ? z1 : z0 + t, r.theme); S.guard(g, end ? x1 - t : x0, near ? z0 + 0.1 : z0 + t, end ? x1 : x0 + t, near ? z1 - t : z1 - 0.1, r.theme); }
+      }
+    }
+    const star = BR.saturn(), ringed = star && star.s === s, number = (f, u, y, h) => { S.digit(g, s + 1, f, u, y, h); if (ringed) S.halo(g, f, u, y, h); };   // on Saturn's own floor the number wears a ring
+    for (const w of L.wells) {
+      const r = L.rooms[w.room], dir = w.flip ? -1 : 1; g.tall = 0; g.zone = Z.WELL; g.span = [0, 30]; g.mat(T.PAINT, [0.10, 0.09, 0.08]);
+      const u0 = w.ax ? (w.flip ? w.z1 - 0.95 : w.z0 + 0.95) : w.flip ? w.x1 - 0.95 : w.x0 + 0.95;           // the floor's number beside the landing, on both side walls
+      if (w.ax) { number(S.frame(w.x0 + HALF, u0, 1, 0), 0, 1.5, 0.95); number(S.frame(w.x1 - HALF, u0, -1, 0), 0, 1.5, 0.95); } else { number(S.frame(u0, w.z0 + HALF, 0, 1), 0, 1.5, 0.95); number(S.frame(u0, w.z1 - HALF, 0, -1), 0, 1.5, 0.95); }
+      const gx = Math.floor(cx * N + w.x0 / CELL + 0.01), gz = Math.floor(cz * N + w.z0 / CELL + 0.01), door = w.ax ? BR.edgeN(gx, gz + (w.flip ? 2 : 0), s) : BR.edgeW(gx + (w.flip ? 2 : 0), gz, s);
+      if (door === E.DOOR) {                               // and outside, next to a door that always has its sign lit
+        const at = (w.ax ? (w.flip ? w.z1 : w.z0) : w.flip ? w.x1 : w.x0) - dir * HALF, c = (w.ax ? w.x0 : w.z0) + 1.8, f = S.frame(w.ax ? c : at, w.ax ? at : c, w.ax ? 0 : -dir, w.ax ? -dir : 0), o = BR.roomAt(Math.floor(cx * N + (f.x + f.nx) / CELL), Math.floor(cz * N + (f.z + f.nz) / CELL), s); g.zone = o.theme; S.TRIM.exit(g, { x: f.x, z: f.z, nx: f.nx, nz: f.nz, y: 2.42 }); g.mat(T.PAINT, [0.10, 0.09, 0.08]); number(f, 1.12, 1.45, 0.5);
+      }
+      if (w.last) { const c = w.flip ? (w.ax ? w.z1 : w.x1) - 1.8 : (w.ax ? w.z0 : w.x0) + 1.8, e = w.ax ? w.x0 : w.z0; g.zone = Z.WELL; const hi = w.flip ? 0 : 1; S.parapet(g, w.ax ? 1 : 0, c, e + HALF, e + 1.8, { walls: [[T.BLOCK, BR.STONE[Z.WELL]]], theme: Z.WELL }, [!hi, !!hi], [false, false]); }   // where no further flight goes up
+    }
+    g.tall = 0;
+
+    // Columns
+    for (const p of L.pillars) {
+      const r = L.rooms[p.room], u = Math.round(p.x / SUBM), v = Math.round(p.z / SUBM), H = (a, b) => BR.subH(sx0 + a, sz0 + b, s), fl = r.k > 0 ? 0 : Math.min(H(u, v), H(u - 1, v), H(u, v - 1), H(u - 1, v - 1)), low = r.k > 0 ? 0 : Math.min(fl === VOID ? 0 : fl, r.sea) - 0.03, a = p.s; extent(g, r, fl === VOID ? 0 : fl, r.last ? r.ceil : HIGH);
+      if (p.kind === 'mushroom') { mushroom(g, p, r, low); continue; }
+      if (p.round) {
+        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.80, 0.90, 1.0]); else g.mat(T.PAINT, r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
+        if (!mos && r.last) { g.lathe(p.x, p.z, [[a + 0.02, r.ceil - 0.42], [a + 0.05, r.ceil - 0.38], [a + 0.05, r.ceil - 0.3], [a + 0.16, r.ceil - 0.14], [a + 0.18, r.ceil]], 26, { smooth: true }); } continue;
+      }
+      for (const [ax, sg, d] of [[0, 1, 0], [0, -1, 1], [1, 1, 2], [1, -1, 3]]) {
+        const at = (ax ? p.z : p.x) + sg * a, c = ax ? p.x : p.z, top = p.face === (d ^ 1) ? -0.25 : r.ceil; finish(g, r, ax, at, sg, low, top, c - a, c + a); if (fl === 0 && r.k === 0) skirting(g, r, ax, at, sg, 0, c - a - 0.022, c + a + 0.022);
+        if (top < 0) { g.mat(r.walls[0][1], r.walls[0][2]); g.put(BR.sculpt('face'), ax ? c : at, -0.25, ax ? at : c, ax ? (sg > 0 ? 0 : Math.PI) : sg > 0 ? Math.PI / 2 : -Math.PI / 2, 1); }
+      }
+      if (p.kind === 'pier' && r.last) { g.mat(T.PAINT, [0.70, 0.70, 0.77]); const y = r.ceil - 1.47; g.block(p.x - a - 0.08, y, p.z - a - 0.08, p.x + a + 0.08, y + 0.1, p.z + a + 0.08); }
+      if (r.theme === Z.NIGHT && r.last) { g.mat(T.PAINT, [0.20, 0.36, 0.46]); for (const [e, y] of [[0.08, 0.34], [0.16, 0.22], [0.24, 0.12]]) g.block(p.x - a - e, r.ceil - y, p.z - a - e, p.x + a + e, r.ceil - y + 0.12, p.z + a + e, 't'); }
+    }
+    yield;
+
+    // Lamps, windows, doors, mouldings
+    for (const l of L.lamps) { const r = L.rooms[l.room]; g.zone = r.theme; g.span = [-9, 30]; S.LAMP[l.kind](g, l, BR.PLACES[r.theme], l.flick ? 1 : 0); }
+    for (const t of L.trims) { const r = t.room === undefined ? room(clamp(Math.floor(t.x / CELL), 0, N - 1), clamp(Math.floor(t.z / CELL), 0, N - 1)) : L.rooms[t.room]; g.zone = r.theme; g.tall = 0; g.span = [Math.min(0, r.bed), r.ceil]; S.TRIM[t.kind](g, t, r);
+      if (t.kind === 'sunlit') { const f = S.frame(t.x, t.z, t.nx, t.nz); mark(m, 'patch', f.p(-1.55 * t.s, 0.62, 0.012), f.v(2.5 * t.s, -1.15, 0), f.v(0, 2.35, 0), f.n, [0.72, 1.02, 1.30], 2.0); continue; }
+      if (t.kind === 'panels' && t.sun) { const f = S.frame(t.x, t.z, t.nx, t.nz), a = f.p(-1.25, 0.25, 0.085); mark(m, 'arch', a, f.v(2.5, 0.42, 0), f.v(0, 2.75, 0), f.n, [1.22, 1.12, 0.86], 3.0); }
+      if (t.kind === 'bay' && t.red) blot(m, t.x + t.nx * 0.5, r.bed, t.z + t.nz * 0.5, 2, 1, 0.8); }
+    for (const q of L.inks) {
+      const tint = q.tint || [0.025, 0.025, 0.025], gain = q.gain || 0; if (q.flat) { const y = q.y + 0.006; if (q.turn) mark(m, q.id, [q.x - q.w / 2, y, q.z + q.h / 2], [q.w, 0, 0], [0, 0, -q.h], [0, 1, 0], tint, gain); else mark(m, q.id, [q.x - q.h / 2, y, q.z - q.w / 2], [0, 0, q.w], [q.h, 0, 0], [0, 1, 0], tint, gain); continue; }
+      const f = S.frame(q.x, q.z, q.nx, q.nz); mark(m, q.id, f.p(-q.w / 2, q.y - q.h / 2, 0), f.v(q.w, 0, 0), [0, q.h, 0], f.n, tint, gain);
+    }
+
+    // Things
+    for (const p of L.props) {
+      const r = p.room === undefined ? room(clamp(Math.floor(p.x / CELL), 0, N - 1), clamp(Math.floor(p.z / CELL), 0, N - 1)) : L.rooms[p.room]; g.zone = r.theme;
+      if (p.kind === 'ball') toys.push({ kind: 'ball', x: p.x, y: p.y, z: p.z, c: p.c, r: p.r, afloat: !!p.afloat, s: p.s || 0, sea: r.sea, zone: r.theme });
+      else if (p.kind === 'wheel') toys.push({ kind: 'wheel', x: p.x, y: p.y, z: p.z, ringed: p.ringed });
+      else if (p.kind === 'bulge') { extent(g, r, r.bed, r.ceil); S.bulge(g, p, r); }
+      else { extent(g, r, p.y, L.cel[clamp(Math.floor(p.x / CELL), 0, N - 1) + clamp(Math.floor(p.z / CELL), 0, N - 1) * N]); g.mat(p.kind === 'head' ? T.MARBLE : T.PLUSH, W1); g.put(BR.sculpt(p.kind), p.x, p.y, p.z, p.r, p.k); if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
+    }
+    if (L.meadow) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }
+
+    // The machine that plays music, if this chunk has one
+    const src = BR.sourceIn && BR.sourceIn(cx, cz, s);
+    if (src) { const lx = src.x - cx * CHUNK, lz = src.z - cz * CHUNK; g.zone = L.rooms[L.cell[Math.floor(clamp(lx + (src.nx || 0) * 0.3, 0, CHUNK - 0.01) / CELL) + Math.floor(clamp(lz + (src.nz || 0) * 0.3, 0, CHUNK - 0.01) / CELL) * N]].theme; g.tall = 0; g.span = [0, 30]; if (src.prop === 'speaker') S.PLAY.speaker(g, lx, src.y, lz, src.nx, src.nz); else { S.PLAY[src.prop](g, lx, src.fl, lz, src.r); blot(m, lx, src.fl, lz, 1.2, 1.1, 0.35); } }
+    yield;
+
+    // What the water, the skylight and the sun patches need to know about every 0.9 m of floor:
+    // height of the ground, level of the water (-99: none), distance to the skylight's edge, kind of place
+    const bed = new Uint16Array(NS * NS * 4); let water = false;
+    for (let v = 0; v < NS; v++) for (let u = 0; u < NS; u++) {
+      const r = room(u >> 2, v >> 2), h = L.h[u + v * NS], i = (u + v * NS) * 4, wet = r.k === 0 && h !== VOID && h < r.sea - 0.01; if (wet) water = true;
+      bed[i] = BR.half(h === VOID ? -20 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); bed[i + 1] = BR.half(wet ? r.sea : -99); { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme);
+    }
+    // And by cell, for what shiny things reflect: the lamp overhead (strength, half its size, round or flickering) and how high it hangs
+    const cells = new Uint8Array(N * N * 4), SHOWS = { panel: 0, spot: 100, disc: 100, dome: 100, pendant: 100, saturn: 100 };
+    for (let i = 0; i < N * N; i++) cells[i * 4 + 2] = L.cel[i] === HIGH ? 0 : Math.min(255, L.cel[i] * 40);
+    for (const l of L.lamps) if (l.on && l.kind in SHOWS) { const i = (clamp(Math.floor(l.x / CELL), 0, N - 1) + clamp(Math.floor(l.z / CELL), 0, N - 1) * N) * 4; cells[i] = Math.min(255, l.i * 100); cells[i + 1] = l.hw * 100; cells[i + 3] = l.flick ? 200 : SHOWS[l.kind]; }
+    return { mesh: g.done(), marks: m.v ? m.done() : null, toys, bed, cells, water };
+  };
+}, true);

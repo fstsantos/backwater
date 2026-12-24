@@ -1,0 +1,148 @@
+/* Streams chunks in and out around the player, and moves the things that move. */
+'use strict';
+BR.module(function (BR) {
+  const { CHUNK, N, CELL, SUBM, ATLAS, FLOORS, RISE, PLACES, HALF, hash01, clamp } = BR, S = BR.shapes;
+  const name = (cx, cz, s) => cx + ',' + cz + ',' + s;
+
+  // The arrays go to the graphics card and are then let go of
+  function geometry(m) {
+    const g = new THREE.BufferGeometry(), gone = function () { this.array = null; }, add = (k, a, n, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, n, norm).onUpload(gone));
+    add('position', m.p, 3, false); add('normal', m.n, 4, true); add('uv', m.t, 2, false); add('aux', m.a, 4, false); add('span', m.s, 2, false); add('tint', m.c, 4, true); g.setIndex(new THREE.BufferAttribute(m.i, 1).onUpload(gone));
+    g.userData.main = m.main; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.ball[0], m.ball[1], m.ball[2]), m.ball[3]); return g;
+  }
+
+  BR.World = class {
+    constructor(view) {
+      this.view = view; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0;
+      this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
+    }
+    clear() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
+    drop(c) { for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
+    get(cx, cz, s) { return this.chunks.get(name(cx, cz, s)); }
+
+    // Baked light still in the textures need not be made again
+    has(cx, cz, s) { const o = this.lit.get(this.view.atlas.spot(cx, cz, s).join()); return !!o && o.k === name(cx, cz, s); }
+    keep(cx, cz, s, d) { this.view.atlas.light(cx, cz, s, d); this.lit.set(this.view.atlas.spot(cx, cz, s).join(), { k: name(cx, cz, s), d }); }
+
+    finish(d) {
+      const { scene, surface, marks } = this.view, meshes = [], X = d.cx * CHUNK, Y = d.s * RISE, Q = d.cz * CHUNK, L = BR.layout(d.cx, d.cz, d.s);
+      if (d.light) this.keep(d.cx, d.cz, d.s, d.light); if (d.up) this.keep(d.cx, d.cz, d.s + 1, d.up); this.view.atlas.ground(d.cx, d.cz, d.s, d.bed, d.cells);
+      const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.position.set(X, Y, Q); m.renderOrder = order; m.userData.own = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(m.matrix); scene.add(m); meshes.push(m); return m; };
+      if (d.mesh.p.length) add(geometry(d.mesh), surface, 0); if (d.marks) add(geometry(d.marks), marks, 1).userData.mark = true;
+      const loose = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; scene.add(m); meshes.push(m); return m; };
+      const toys = d.toys.map(t => {
+        const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape('blot'), marks, 1); } this.show(o); return o;
+      });
+      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++;
+    }
+    // Geometry shared by all toys of a kind
+    shape(k) {
+      let g = this.geo.get(k); if (g) return g;
+      if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.25, 0.25, 0.25], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
+      else { const [c, z] = k.split(','); g = geometry(S.ball(+c, +z)); } this.geo.set(k, g); return g;
+    }
+    show(o) { o.m.position.set(o.x, o.y, o.z); if (o.blot) { const w = o.r * 3; o.blot.position.set(o.x, o.floor === undefined ? o.y - o.r + 0.008 : o.floor + 0.008, o.z); o.blot.scale.set(w, 1, w); } }
+
+    // Which chunks should exist for somebody at (x, z) on storey s, nearest first: the storey itself all around, and
+    // the other storeys only where a tall hall or a stairwell opens onto them. Entries: [cx, cz, s, distance]
+    wanted(x, z, s) {
+      const R = this.radius, pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), k = name(pcx, pcz, s) + R + (BR.mod(x, CHUNK) > CHUNK / 2) + (BR.mod(z, CHUNK) > CHUNK / 2); if (k === this.listFor) return this.list;
+      const seen = new Map(), far = (cx, cz) => Math.hypot((cx + 0.5) * CHUNK - x, (cz + 0.5) * CHUNK - z);
+      const put = (cx, cz, q, more) => { if (q < 0 || q >= FLOORS || Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > R) return; const n = name(cx, cz, q), d = far(cx, cz) + more, o = seen.get(n); if (!o) seen.set(n, [cx, cz, q, d]); else if (d < o[3]) o[3] = d; };
+      for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) put(pcx + a, pcz + b, s, 0);
+      const B = BR.BLOCK;
+      for (let bz = (pcz - R) >> 1; bz <= (pcz + R) >> 1; bz++) for (let bx = (pcx - R) >> 1; bx <= (pcx + R) >> 1; bx++) for (const r of BR.layout(bx * 2, bz * 2, s).rooms) {
+        if (r.n < 2) continue;
+        const X0 = bx * B + r.x0, X1 = bx * B + r.x1, Z0 = bz * B + r.z0, Z1 = bz * B + r.z1, near = Math.hypot(Math.max(X0 * CELL - x, 0, x - X1 * CELL), Math.max(Z0 * CELL - z, 0, z - Z1 * CELL));
+        const span = r.well ? (near < 6 ? 2 : near < 16 ? 1 : 0) : near < 9 ? 5 : near < 22 ? 1 : 0; if (!span) continue;   // from outside, a doorway shows little of what is above
+        for (let q = r.s0; q < r.s0 + r.n; q++) {
+          if (q === s || Math.abs(q - s) > span) continue;
+          for (let cz = Math.floor((Z0 - 1) / N); cz <= Math.floor(Z1 / N); cz++) for (let cx = Math.floor((X0 - 1) / N); cx <= Math.floor(X1 / N); cx++) if (far(cx, cz) < 68) put(cx, cz, q, 5 + 5 * Math.abs(q - s));
+          if (Math.abs(q - s) === 1 && near < 1 && (r.well || r.steps)) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) put(pcx + a, pcz + b, q, 14);   // you may be about to climb there
+        }
+      }
+      this.listFor = k; this.list = [...seen.values()].sort((a, b) => a[3] - b[3]); this.names = new Set(seen.keys()); return this.list;
+    }
+
+    // How many chunks within r of (x, z) are not there yet
+    missing(x, z, s, r) { const a = Math.floor(x / CHUNK), b = Math.floor(z / CHUNK); let n = 0; for (const [cx, cz, q] of this.wanted(x, z, s)) if (Math.max(Math.abs(cx - a), Math.abs(cz - b)) <= r && !this.get(cx, cz, q)) n++; return n; }
+
+    // Hand out the nearest missing chunks, and take in finished ones until the time is up
+    update(x, z, s, budget) {
+      const R = this.radius, pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), t0 = performance.now(), list = this.wanted(x, z, s);
+      for (const [k, c] of this.chunks) {
+        const off = !this.names.has(k); if (off !== c.off) c.off = off;   // kept for a while in case you turn back
+        if (!off) { c.idle = t0; continue; }
+        if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cz - pcz)) > Math.min(R + 1, 4) || t0 - (c.idle || (c.idle = t0)) > 9000) { this.drop(c); this.chunks.delete(k); }
+      }
+      const need = e => ({ light: !this.has(e[0], e[1], e[2]), up: e[2] < FLOORS - 1 && !this.has(e[0], e[1], e[2] + 1) }), open = e => { const k = name(e[0], e[1], e[2]); return !this.chunks.has(k) && !this.pending.has(k); };
+      for (const e of list) {
+        if (!this.crew.room) break; if (!open(e)) continue; const k = name(e[0], e[1], e[2]), turn = this.turn; this.pending.add(k);
+        this.crew.run(e[0], e[1], e[2], need(e), d => { if (turn !== this.turn) return; this.ready.push(d); }, () => { if (turn === this.turn) this.pending.delete(k); });
+      }
+      do {
+        const d = this.ready.shift();
+        if (d) { const k = name(d.cx, d.cz, d.s); this.pending.delete(k); if (this.names.has(k) && !this.chunks.has(k)) this.finish(d); continue; }
+        if (this.crew.men.length) break;                    // nobody to help: do it here, a slice at a time
+        if (!this.job) { const e = list.find(open); if (!e) break; this.job = BR.work(e[0], e[1], e[2], need(e)); }
+        const r = this.job.next(); if (r.done) { this.job = null; this.ready.push(r.value); }
+      } while (performance.now() - t0 < budget);
+      this.stats.ms = performance.now() - t0;
+    }
+
+    // Heights of all water in view, the likeliest to be looked at first; that one gets the mirror
+    waters(x, y, z, s) {
+      const seen = new Map(), own = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), s), here = own.pool && !own.well ? own.s0 * RISE + own.sea : null;
+      this.sea = false; for (const c of this.chunks.values()) if (!c.off && c.L.rooms[0].theme === BR.Z.SEA) { this.sea = true; break; }
+      for (const c of this.chunks.values()) if (c.water !== null && !c.off) { const dx = Math.max(c.cx * CHUNK - x, 0, x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - z, 0, z - (c.cz + 1) * CHUNK), k = Math.round(c.water * 100), d = (here !== null && Math.abs(c.water - here) < 0.01 ? -100 : 0) + Math.hypot(dx, dz) + Math.abs(c.water - y) * 1.5; if (d < 90 && (!seen.has(k) || d < seen.get(k)[1])) seen.set(k, [c.water, d]); }
+      return [...seen.values()].sort((a, b) => a[1] - b[1]).slice(0, 3);
+    }
+
+    animate(t, dt, player) {
+      // failing ballasts
+      const f = this.view.atlas.flick, a = f.image.data; let dirty = false;
+      for (const c of this.chunks.values()) if (c.flick) {
+        const h = c.cx * 31 + c.cz * 17 + c.s * 53, seg = this.calm ? 1 : hash01(Math.floor(t * 0.9 + h * 0.37), h, 5); let v = 1;
+        if (seg < 0.3) v = hash01(Math.floor(t * 8), h, 6) > 0.34 ? 1 : 0.3; else if (seg < 0.38) v = 0.04; else if (seg < 0.5) v = 0.93 + 0.07 * Math.sin(t * 40);
+        c.level = v; const [ax, az] = this.view.atlas.spot(c.cx, c.cz, c.s), i = (ax + az * ATLAS * 4) * 4, b = Math.round(v * 255); if (a[i] !== b) { a[i] = b; dirty = true; }
+      }
+      if (dirty) f.needsUpdate = true;
+      for (const c of this.chunks.values()) if (!c.off) for (const o of c.toys) if (o.kind === 'wheel') { o.spin += (0.10 - o.spin) * Math.min(1, dt * 0.2); const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 2.1 && player.s === o.s) o.spin += Math.hypot(player.vx, player.vz) * dt * 0.35; o.m.rotation.y += o.spin * dt; } else this.roll(o, t, dt, player);
+    }
+    // A ball: adrift on the water, or rolling where you kick it
+    roll(o, t, dt, p) {
+      const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 0.01; if (d > 45) return; const Y = o.s * RISE, reach = 0.29 + o.r;
+      if (d < reach && p.s === o.s && p.y < o.y + o.r && p.y + 1.8 > o.y - o.r) { const v = Math.max(0.8, (p.vx * dx + p.vz * dz) / d); o.vx += dx / d * v * (o.afloat ? 0.7 : 1.35); o.vz += dz / d * v * (o.afloat ? 0.7 : 1.35); o.x = p.x + dx / d * reach; o.z = p.z + dz / d * reach; if (!o.afloat) o.vy = Math.max(o.vy, v * 0.18); this.kicked = v; }
+      const sea = BR.seaAt(o.x, o.z, o.s), wet = sea !== null; o.afloat = wet && o.y < Y + sea + o.r;
+      if (o.afloat) { o.vx += Math.sin(t * 0.13 + o.seed * 3) * 0.02 * dt; o.vz += Math.cos(t * 0.11 + o.seed * 5) * 0.02 * dt; }
+      const drag = Math.exp(-dt * (o.afloat ? 0.8 : o.zone === BR.Z.YELLOW || o.zone === BR.Z.MEADOW ? 0.75 : 0.35)); o.vx *= drag; o.vz *= drag; const sp = Math.hypot(o.vx, o.vz), n = Math.max(1, Math.ceil(sp * dt / 0.1));
+      if (sp > 0.004) for (let i = 0; i < n; i++) {
+        const nx = o.x + o.vx * dt / n, nz = o.z + o.vz * dt / n, q = BR.push(nx, nz, o.s, o.hit, o.y - o.r - Y, o.y + o.r - Y), fl = BR.floorAt(q[0], q[1], o.s), ex = q[0] - nx, ez = q[1] - nz, l = Math.hypot(ex, ez);
+        if (l > 1e-5) { const vn = (o.vx * ex + o.vz * ez) / l; if (vn < 0) { o.vx -= 1.65 * vn * ex / l; o.vz -= 1.65 * vn * ez / l; } }
+        if (fl === BR.VOID || fl > o.y - Y - o.r + 0.3) { o.vx *= -0.5; o.vz *= -0.5; break; } o.x = q[0]; o.z = q[1];
+      }
+      if (o.afloat) { const P = PLACES[o.zone], want = Y + sea + BR.swell(o.x, o.z, t % 3600) * P.swell - o.r * 0.12; o.y += (want - o.y) * (1 - Math.exp(-dt * 9)); o.vy = 0; o.m.rotation.set(Math.sin(t * 1.1 + o.seed) * 0.2, o.seed + t * 0.05, Math.cos(t * 0.9 + o.seed) * 0.2); }
+      else {
+        const fl = Y + BR.floorAt(o.x, o.z, o.s); o.vy -= 9.8 * dt; o.y += o.vy * dt; if (o.y - o.r < fl) { o.y = fl + o.r; o.vy = o.vy < -0.6 ? -o.vy * 0.55 : 0; } if (o.zone === BR.Z.MEADOW && o.vy === 0) { const e = 0.3, gx = BR.floorAt(o.x + e, o.z, o.s) - BR.floorAt(o.x - e, o.z, o.s), gz = BR.floorAt(o.x, o.z + e, o.s) - BR.floorAt(o.x, o.z - e, o.s); if (Math.hypot(gx, gz) > 0.06) { o.vx -= gx / (2 * e) * 5 * dt; o.vz -= gz / (2 * e) * 5 * dt; } }
+        o.floor = fl; if (o.ringed) o.m.rotation.y += sp * dt * 1.6; else if (sp > 0.01) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(o.vz / sp, 0, -o.vx / sp), sp * dt / o.r); o.m.quaternion.premultiply(q); }
+      }
+      this.show(o);
+    }
+
+    // Brightness of the baked light at a point (for auto exposure, haze and the lamp hum)
+    lightAt(x, z, s, out) {
+      const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), c = this.get(cx, cz, s), k0 = c && this.lit.get(this.view.atlas.spot(cx, cz, s).join()); if (!k0 || k0.k !== name(cx, cz, s)) return false;
+      const u = BR.mod(x, CHUNK) / CELL, v = BR.mod(z, CHUNK) / CELL, ix = Math.min(N - 1, Math.floor(u)), iz = Math.min(N - 1, Math.floor(v)), q = f => clamp(Math.round(f * 7), 0, 7), k = ((iz * 8 + q(v - iz)) * N * 8 + ix * 8 + q(u - ix)) * 4, h = BR.unhalf, a = k0.d.t0, fl = h(a[k + 3]) * c.level;
+      out[0] = h(a[k]) + fl; out[1] = h(a[k + 1]) + fl * 0.92; out[2] = h(a[k + 2]) + fl * 0.74; return true;
+    }
+
+    // Leave out what is too small or too far away to notice, for the picture itself or for the reflection in the water
+    thin(cam, reflection, plane) {
+      const far = reflection ? 7 : 26, toys = reflection ? 24 : 55;
+      for (const c of this.chunks.values()) {
+        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), show = !c.off && !(reflection && ((c.s + 1) * RISE < plane || d > (this.radius > 3 ? 74 : 44)));
+        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > far ? m.geometry.userData.main : Infinity); } }
+      }
+    }
+  };
+});

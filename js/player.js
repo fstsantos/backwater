@@ -1,0 +1,124 @@
+/* First-person body: walking, climbing stone steps, falling, wading, swimming, diving, and hauling yourself out of the
+   water. y is the absolute height of the feet; s the storey they are on. */
+'use strict';
+BR.module(function (BR) {
+  const { CELL, SUBM, RISE, START, FLOORS, VOID, HALF, PLACES, E, GAP, Z, clamp } = BR, N = BR.BLOCK, SIDE = BR.SIDE, R = 0.27, EYE = 1.64;
+
+  // Where a round thing of radius r may stand: pushed out of walls, columns and whatever else is in the way.
+  // y0, y1: the heights it takes up, from the storey's floor
+  const out = [0, 0];
+  BR.push = function (nx, nz, s, r, y0, y1) {
+    const box = (ax, az, bx, bz) => {
+      const cx = clamp(nx, ax, bx), cz = clamp(nz, az, bz), dx = nx - cx, dz = nz - cz, d2 = dx * dx + dz * dz; if (d2 >= r * r) return;
+      if (d2 > 1e-9) { const d = Math.sqrt(d2); nx = cx + dx / d * r; nz = cz + dz / d * r; }
+      else { const l = nx - ax, q = bx - nx, t = nz - az, b = bz - nz, m = Math.min(l, q, t, b); if (m === l) nx = ax - r; else if (m === q) nx = bx + r; else if (m === t) nz = az - r; else nz = bz + r; }
+    };
+    const gx = Math.floor(nx / CELL), gz = Math.floor(nz / CELL);
+    const wall = (t, axis, line, a) => {                   // the solid parts of one edge of the maze
+      if (!t || (t === E.RAIL && y0 > 0.95)) return; const h = t === E.RAIL ? 0.17 : HALF, g = t === E.HOLE || t === E.RAIL ? null : GAP[t], e = t === E.RAIL ? 0 : HALF, put = (p, q) => { if (q > p) { if (axis) box(p, line - h, q, line + h); else box(line - h, p, line + h, q); } };
+      if (!g) put(a - e, a + CELL + e); else { if (g[0] > 0) put(a - e, a + g[0]); if (g[1] < CELL) put(a + g[1], a + CELL + e); }
+    };
+    for (let it = 0; it < 2; it++) {
+      for (let k = -1; k < 2; k++) for (let i = 0; i < 2; i++) { wall(BR.edgeW(gx + i, gz + k, s), 0, (gx + i) * CELL, (gz + k) * CELL); wall(BR.edgeN(gx + k, gz + i, s), 1, (gz + i) * CELL, (gx + k) * CELL); }
+      const M = r + 1.1, bx0 = Math.floor((nx - M) / SIDE), bx1 = Math.floor((nx + M) / SIDE), bz0 = Math.floor((nz - M) / SIDE), bz1 = Math.floor((nz + M) / SIDE), cell = v => clamp(Math.floor(v / CELL), 0, N - 1);   // a column on the border between two blocks belongs to one of them but stands in both
+      for (let bz = bz0; bz <= bz1; bz++) for (let bx = bx0; bx <= bx1; bx++) {
+        const L = BR.blockAt(bx, bz, s), ox = bx * SIDE, oz = bz * SIDE, x0 = cell(nx - r - ox), x1 = cell(nx + r - ox), z0 = cell(nz - r - oz), z1 = cell(nz + r - oz), seen = [];
+        for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const list = L.hits[x + z * N]; if (list) for (const h of list) {
+          if (seen.includes(h) || y0 >= h.y1 - 0.02 || y1 <= h.y0) continue; seen.push(h);
+          if (h.round) { const cx = ox + (h.x0 + h.x1) / 2, cz = oz + (h.z0 + h.z1) / 2, m = (h.x1 - h.x0) / 2 + r, dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz); if (d < m) { if (d < 1e-4) nx = cx + m; else { nx = cx + dx / d * m; nz = cz + dz / d * m; } } } else box(ox + h.x0, oz + h.z0, ox + h.x1, oz + h.z1);
+        } }
+      }
+    }
+    out[0] = nx; out[1] = nz; return out;
+  };
+
+  BR.Player = class {
+    constructor(world) {
+      this.world = world; this.x = this.z = 3.5 * CELL; this.s = START; this.y = START * RISE; this.here = {}; this.there = {}; this.fell = 0; this.vx = this.vz = this.vy = 0; this.yaw = 0; this.pitch = 0;
+      this.keys = new Set(); this.move = [0, 0]; this.look = [0, 0]; this.stride = 0; this.bob = 0; this.walked = 0; this.dip = 0;
+      this.swim = false; this.under = false; this.wade = 0; this.onGround = true; this.ripples = []; this.ripI = 0; this.events = []; this.tilt = 0; this.rise = 0;
+    }
+    down(...c) { return c.some(k => this.keys.has(k)); }
+    room() { return BR.roomAt(Math.floor(this.x / CELL), Math.floor(this.z / CELL), this.s); }
+    ground(x, z, q) { return BR.ground(x, z, this.y, this.s, q || this.there); }
+    // Height of the water where you are (still, without its swell), or far below when there is none under you
+    sea(floor) { const v = BR.seaAt(this.x, this.z, this.s); return v !== null && floor < this.s * RISE + v ? this.s * RISE + v : -1e6; }
+    // How high the swell lifts it right now
+    lift(x, z, t) { const r = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), this.s); return BR.swell(x, z, t % 3600) * PLACES[r.theme].swell; }
+
+    // Keep the storey in step with the feet: up through a stair opening, down through any hole
+    settle() {
+      const sub = q => BR.subH(Math.floor(this.x / SUBM), Math.floor(this.z / SUBM), q);
+      if (this.s < FLOORS - 1 && this.y > (this.s + 1) * RISE - 0.45 && sub(this.s + 1) === VOID) this.s++;
+      while (this.s > 0 && this.y < this.s * RISE - 0.5 && sub(this.s) === VOID) this.s--;
+    }
+    ripple(t, a) { this.ripples[this.ripI++ % 10] = [this.x, this.z, t % 3600, a]; }
+
+    update(dt, t) {
+      const f = (this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0) + this.move[1], s = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0) + this.move[0];
+      const l = Math.max(1, Math.hypot(f, s)), run = this.down('ShiftLeft', 'ShiftRight') || Math.hypot(...this.move) > 0.95, dive = this.down('KeyC'), up = this.down('Space');
+      this.settle(); let here = this.ground(this.x, this.z, this.here), sea = this.sea(here.y);
+      const ground = here.y, depth = sea - ground, wasSwim = this.swim;
+      this.swim = depth > 0 && ground + EYE < sea + 0.17 && this.y < sea - 0.6; this.wade = depth > 0 && this.y < sea ? Math.min(depth, sea - this.y) : 0;
+      let speed = run ? 4.7 : 2.55; if (this.swim) speed = run ? 2.3 : 1.7; else speed *= 1 - 0.5 * clamp(this.wade / 1.3, 0, 1);
+
+      const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), mx = (-sn * f + cs * s) / l * speed, mz = (-cs * f - sn * s) / l * speed;
+      const k = 1 - Math.exp(-dt * (this.swim ? 2.6 : this.onGround ? 11 : 3)); this.vx += (mx - this.vx) * k; this.vz += (mz - this.vz) * k;
+
+      // Move one axis at a time so ledges can be slid along; water lets you haul yourself out onto a deck
+      const haul = this.wade > 0.25 || this.hauling, deck = this.s * RISE + 0.02, ledge = {}; let hauling = false, top = 0;
+      const fits = (x, z) => { const q = this.ground(x, z); return q.head > this.y + 1.7 && q.y - this.y <= 0.5; };
+      // (px, pz) is a point one body radius ahead: stairs and open landings have parapets, and flights have undersides
+      const ok = (x, z, px, pz) => { if (!fits(x, z)) return false; const q = this.ground(px, pz); return q.head > this.y + 1.7 && !(here.edge && this.y - here.y < 1 && here.y - q.y > 0.75 && !(this.wade > 0 && here.w && (here.w.dir < 2) === (px !== x))); };   // off the foot of a flight into deep water is fine
+      // Something solid ahead that rises out of the water no higher than the floor of this storey: up you go, and then onto it
+      const grab = (px, pz) => { if (!haul) return; BR.ground(px, pz, deck, this.s, ledge); if (ledge.y > this.y - 0.02 && ledge.y > here.y + 0.45 && ledge.y <= deck && ledge.head > ledge.y + 1.7) { hauling = true; top = ledge.y; } };
+      const n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / 0.12)), ox = this.x, oz = this.z, foot = this.y - this.s * RISE;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = BR.push(this.x + this.vx * dt / n, this.z + this.vz * dt / n, this.s, R, foot + 0.12, foot + 1.7), da = Math.sign(a - this.x) * R, db = Math.sign(b - this.z) * R;
+        if (Math.abs(mx) > 0.4) grab(a + Math.sign(mx) * R, this.z); if (ok(a, this.z, a + da, this.z)) this.x = a; else if (!hauling) this.vx = 0;
+        if (Math.abs(mz) > 0.4) grab(this.x, b + Math.sign(mz) * R); if (ok(this.x, b, this.x, b + db)) this.z = b; else if (!hauling) this.vz = 0;
+        here = this.ground(this.x, this.z, this.here);
+      }
+      this.hauling = hauling; const moved = Math.hypot(this.x - ox, this.z - oz); this.walked += moved;
+
+      this.settle(); here = this.ground(this.x, this.z, this.here); const g = here.y; sea = this.sea(g); const heave = sea > -1e5 ? this.lift(this.x, this.z, t) : 0;
+      if (hauling && g < top - 0.02) { this.y = Math.min(top, this.y + 2.3 * dt); this.vy = 0; this.onGround = false; }
+      else if (this.swim && g < sea) {
+        const eye = this.y + EYE, surf = sea + heave + 0.19 + Math.sin(t * 1.7) * 0.02; let want;
+        if (dive) want = -1.5; else if (up) want = 1.5; else want = clamp((surf - eye) * 2.6, -0.9, 0.85);
+        if (this.under && f) want += Math.sin(this.pitch) * f * 1.5;
+        if (eye > surf && want > 0) want = 0;
+        this.vy += (want - this.vy) * (1 - Math.exp(-dt * 4)); this.y += this.vy * dt; if (this.y < g) { this.y = g; this.vy = 0; } this.onGround = false;
+      } else if (this.y < g - 0.001) {                       // stepping or hauling up
+        this.y = Math.min(g, this.y + dt * (g - this.y > 0.6 ? 2.4 : 3.4)); this.vy = 0; this.onGround = true;
+      } else if (this.y > g + 0.001) {
+        const drop = this.y - g;
+        if (this.onGround && drop < 0.45) this.y = Math.max(g, this.y - dt * 3.2);
+        else { if (this.onGround) this.fell = this.y; this.onGround = false; this.vy = Math.max(-24, this.vy - 9.8 * dt * (this.y < sea ? 0.35 : 1)); if (this.y < sea) this.vy *= Math.exp(-dt * 3); this.y += this.vy * dt; if (this.y <= g) { this.land(-this.vy); this.y = g; this.vy = 0; this.onGround = true; } }
+      } else {
+        this.onGround = true; this.vy = 0; if (up && this.wade < 0.3) { this.vy = 3.1; this.y += 0.01; this.onGround = false; }
+      }
+      if (!this.onGround && this.y < sea && g < sea && this.prevY >= sea && this.vy < -1) { this.events.push(['splash', clamp(-this.vy / 5, 0.3, 1.8)]); for (let i = 0; i < (this.vy < -6 ? 4 : 2); i++) this.ripple(t + i * 0.12, 1.6); }
+      if (this.prevWade > 0.25 && this.wade === 0) this.events.push(['emerge', 0.6]);
+      if (!wasSwim && this.swim) this.events.push(['swim', 0.7]);
+      this.prevY = this.y; this.prevWade = this.wade;
+
+      // Footfalls
+      const sp = moved / Math.max(dt, 1e-4), len = this.swim ? 1.5 : run ? 1.15 : 0.78; this.stride += moved;
+      if (this.stride > len && (this.onGround || this.swim)) { this.stride = 0; this.events.push([this.swim ? 'swim' : this.wade > 0.08 ? 'wade' : this.footing(), run ? 1 : 0.6]); if (this.wade > 0.02) this.ripple(t, this.swim ? 0.9 : 0.7); }
+      const amp = this.swim ? 0 : clamp(sp / 4, 0, 1); this.bob += dt * sp * Math.PI / len; this.dip += (0 - this.dip) * (1 - Math.exp(-dt * 7));
+      this.bobY = (Math.abs(Math.sin(this.bob)) - 0.5) * 0.05 * amp; this.bobX = Math.sin(this.bob) * 0.018 * amp;
+      this.tilt += (-s * 0.012 * Math.min(1, sp / 2) - this.tilt) * (1 - Math.exp(-dt * 6));
+      this.pitch = clamp(this.pitch, -1.5, 1.5);
+    }
+    footing() { const h = this.here.on; if (h) return h; const th = this.room(); return th.theme === Z.MEADOW ? 'grass' : th.theme === Z.WELL ? 'stone' : th.floor[0] === BR.T.CARPET ? 'carpet' : 'tile'; }
+    land(v) { if (v > 1.5) { this.dip = -Math.min(0.22, v * 0.035); if (this.wade <= 0) this.events.push([this.footing(), clamp(v * 0.3, 1.4, 3)]); } if (v > 6) this.dip = -0.75; }
+
+    place(cam, t) {
+      const idle = Math.sin(t * 0.9) * 0.006, x = this.x + Math.cos(this.yaw) * (this.bobX || 0), z = this.z - Math.sin(this.yaw) * (this.bobX || 0), still = this.sea(this.here.y === undefined ? this.y : this.here.y), sea = still > -1e5 ? still + this.lift(x, z, t) : -1e6;
+      let ey = this.y + EYE + (this.bobY || 0) + this.dip + idle;
+      if (Math.abs(ey - sea) < 0.10) ey = sea + (ey > sea ? 0.10 : -0.10);   // never let the near plane straddle the surface
+      cam.position.set(x, ey, z); cam.rotation.set(this.pitch, this.yaw, this.tilt + Math.sin(t * 0.37) * 0.0025); this.under = ey < sea; this.surface = still;
+    }
+  };
+});

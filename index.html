@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Backwater</title>
+<meta name="description" content="An endless first-person walk through a flooded, liminal building: yellow offices, tiled halls, an indoor sea. Every maze is different, and everything in it is made by code.">
+<meta property="og:title" content="Backwater">
+<meta property="og:type" content="website">
+<meta property="og:description" content="An endless first-person walk through a flooded, liminal building: yellow offices, tiled halls, an indoor sea. Every maze is different, and everything in it is made by code.">
+<meta name="theme-color" content="#06282b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23cdbd48'/%3E%3Cpath d='M10 4h12l5 7H5z' fill='%23fffef2'/%3E%3Ccircle cx='21.5' cy='18' r='5' fill='%23e2231a'/%3E%3Cpath d='M0 20q4-3 8 0t8 0 8 0 8 0v6a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z' fill='%233fb0c0'/%3E%3C/svg%3E">
+<meta name="claude:search" content="A first-person walk through an endless, randomly generated liminal building seen through an old wide-angle camcorder: yellow wallpaper offices, flooded white-tile halls, an indoor sea with a tiled walkway and a sunken marble head, a mosaic cavern under a winding skylight, mint, violet and night-blue baths, white panelled corridors and a playground under a painted sky. The player walks, climbs stone stairs, wades and swims through eight floors while distant songs play from hidden radios, gramophones and loudspeakers. Everything is drawn and synthesised by code.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="where" role="status"><b id="place1"></b><span id="floor"></span></div>
+<div id="hint" role="status"></div>
+<div id="rec" role="status"></div>
+<div id="guide" role="status" hidden><svg id="arrow" viewBox="-12 -12 24 24" width="30" height="30" aria-hidden="true"><path d="M0 -10 L7 8 L0 4 L-7 8 Z" fill="currentColor"/></svg><span id="guideText"></span></div>
+<form id="con" hidden autocomplete="off">
+  <div id="conLog" role="log"></div>
+  <label for="conLine">Command</label><input id="conLine" type="text" spellcheck="false" autocapitalize="off" autocomplete="off">
+</form>
+<form id="desk" hidden>
+  <img id="deskPic" alt="The picture that goes with this report">
+  <label for="deskNote">What is wrong here, or what should change?</label>
+  <textarea id="deskNote" rows="3"></textarea>
+  <p>It is saved as one file in your downloads folder, with the exact spot. Nothing is sent anywhere.</p>
+  <div class="row"><button id="deskSave" type="submit">Save report</button><button id="deskCopy" type="button">Copy picture</button><button id="deskNo" type="button">Cancel</button></div>
+</form>
+<div id="stick" aria-hidden="true"><i></i></div>
+<div id="touch"><button id="bJump" type="button">Up</button><button id="bDive" type="button">Down</button><button id="bMenu" type="button">Menu</button></div>
+
+<main id="menu">
+  <section>
+    <h1>Backwater</h1>
+    <p id="lead">You slipped through a wall. The rooms do not end, the water is warm, and somewhere behind the tiles a song is playing.</p>
+    <p id="walked" hidden></p>
+    <button id="enter" type="button" disabled><span id="enterText">Painting walls</span><b id="bar"></b></button>
+    <button id="reportHere" class="plain" type="button" hidden>Report a problem here</button>
+    <button id="openCon" class="plain" type="button" hidden>Open the console</button>
+    <p class="note">Wear headphones. Songs play in only a few places, so follow them. The building has eight floors. Stone stairs join them, behind doors marked EXIT. One window, and only one, looks out on Saturn.</p>
+    <p class="note">Some lamps flicker, and now and then the power or the picture fails. If flashing light is a problem for you, turn on reduced motion in your system settings: all of that stops.</p>
+    <dl class="keys">
+      <div><dt>W A S D</dt><dd>walk</dd></div><div><dt>Mouse</dt><dd>look</dd></div><div><dt>Shift</dt><dd>run</dd></div>
+      <div><dt>Space</dt><dd>jump, swim up</dd></div><div><dt>C</dt><dd>dive</dd></div><div><dt>Esc</dt><dd>this menu</dd></div>
+      <div><dt>P</dt><dd>report a problem</dd></div><div><dt>R</dt><dd>record a problem</dd></div><div><dt>/</dt><dd>console</dd></div>
+    </dl>
+    <dl class="thumbs">
+      <div><dt>Left thumb</dt><dd>walk, push far to run</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Up, Down</dt><dd>jump, swim, dive</dd></div>
+    </dl>
+    <form id="opts">
+      <label for="vol">Volume<input id="vol" type="range" min="0" max="1" step="0.01"></label>
+      <label for="mus">Songs<input id="mus" type="range" min="0" max="1.5" step="0.01"></label>
+      <label for="sens">Look speed<input id="sens" type="range" min="0.3" max="2.5" step="0.01"></label>
+      <label for="tapeAmt">Camcorder look<input id="tapeAmt" type="range" min="0" max="1" step="0.01"></label>
+      <label for="qual">Graphics<select id="qual"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label for="place">Wake up in<select id="place"><option value="">The usual place</option></select></label>
+      <label for="seed">Maze seed<span class="row"><input id="seed" type="text" maxlength="40" autocomplete="off" spellcheck="false"><button id="reseed" type="submit">Go</button></span></label>
+    </form>
+  </section>
+</main>
+
+<script src="js/vendor/three.js"></script>
+<script src="js/util.js"></script>
+<script src="js/report.js"></script>
+<script src="js/places.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/dress.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/sculpt.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/build.js"></script>
+<script src="js/lightbake.js"></script>
+<script src="js/workers.js"></script>
+<script src="js/paint.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/render.js"></script>
+<script src="js/world.js"></script>
+<script src="js/player.js"></script>
+<script src="js/songs.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/console.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

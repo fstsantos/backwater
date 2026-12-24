@@ -1,0 +1,75 @@
+/* The ten kinds of place the building is made of, and what each is made from. Colours were measured off the
+   reference footage. To change how a place looks start here; layout.js decides where it goes, build.js what stands in it. */
+'use strict';
+BR.module(function (BR) {
+  // Numbers double as the zone index in the shaders
+  const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9 };
+
+  // Surface layers. The first twelve are painted by paint.js. The rest are tilings that the surface shader draws
+  // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
+  const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, SKY: 30, SPACE: 31 };
+  BR.TILINGS = [[0.15, 0.15, 0.0048, 0], [0.3, 0.3, 0.0066, 0], [0.3, 0.3, 0.0032, 0], [0.4, 0.4, 0.0050, 0], [0.04, 0.04, 0.0019, 0], [0.18, 0.18, 0.0036, 0], [0.2, 0.2, 0.0028, 0], [0.9, 0.45, 0.0060, 0.5]];
+
+  const W1 = [1, 1, 1], INF = 99;
+  /* ceil    ceiling height        deep   floor of the flooded part        sea    water level
+     fog     haze colour at full light, haze: density     see  auto-exposure bias
+     water   absorb (per metre), scatter (colour of the water itself), murk (how fast the depths go dark), swell in metres, caustic
+     lamp    radiance of the fittings, as seen directly and in reflections     lift  how bright the ceiling is for its light
+     wall    the colour that shiny things find around them     gloss  polish of painted surfaces     mirror, ripple  of the water: extra reflection, slow unevenness     vig  how dark the corners of the picture get     sight  how far one usually sees: shiny things mirror no lamp beyond it */
+  BR.PLACES = [
+    { key: 'yellow', name: 'Level 0', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.50, 0.455, 0.150], haze: 0.0085, see: 1.68,
+      absorb: [0.9, 0.5, 0.6], scatter: [0.03, 0.05, 0.02], murk: 0.6, swell: 0, caustic: 0.3, light: [1.0, 1.0, 0.89], lamp: 11, lift: 1.3, wall: [0.80, 0.74, 0.36], gloss: 0.6, vig: 0.55, sight: 9, mirror: 0, ripple: 1 },
+    { key: 'flood', name: 'Flooded halls', ceil: 3.2, deep: -1.3, sea: -0.1, fog: [0.46, 0.535, 0.585], haze: 0.0072, see: 1.42,
+      absorb: [0.26, 0.040, 0.032], scatter: [0.034, 0.088, 0.096], murk: 0.30, swell: 0.155, caustic: 0.16, light: [0.95, 0.993, 1.04], lamp: 13, lift: 0.76, wall: [0.74, 0.79, 0.83], gloss: 1, vig: 1.35, sight: 34, mirror: 0, ripple: 1 },
+    { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.90, 1.14, 1.29], haze: 0.0062, see: 1.55,
+      absorb: [0.42, 0.10, 0.085], scatter: [0.0030, 0.0145, 0.0148], murk: 0.75, swell: 0.21, caustic: 0.12, light: [0.86, 0.985, 1.10], lamp: 11, lift: 1.3, wall: [0.62, 0.68, 0.74], gloss: 1, vig: 1.15, sight: 60, mirror: 0.02, ripple: 1 },
+    { key: 'cave', name: 'The cavern', ceil: 4.3, deep: -1.5, sea: -0.1, fog: [0.25, 0.47, 0.57], haze: 0.0135, see: 1.08,
+      absorb: [0.32, 0.075, 0.060], scatter: [0.012, 0.062, 0.084], murk: 0.42, swell: 0.022, caustic: 1.7, light: [0.90, 1.0, 1.05], lamp: 6, lift: 2.6, wall: [0.55, 0.68, 0.72], gloss: 1, vig: 1.1, sight: 22, mirror: 0.05, ripple: 1.6 },
+    { key: 'mint', name: 'Mint baths', ceil: 3.5, deep: -1.3, sea: -0.1, fog: [0.52, 0.66, 0.60], haze: 0.0052, see: 1.68,
+      absorb: [1.0, 0.42, 0.52], scatter: [0.004, 0.034, 0.024], murk: 3.2, swell: 0.020, caustic: 0.25, light: [1.0, 1.0, 0.98], lamp: 9, lift: 1.95, wall: [0.98, 0.84, 0.82], gloss: 4.5, vig: 0.95, sight: 24, mirror: 0.05, ripple: 2.6 },
+    { key: 'violet', name: 'Violet baths', ceil: 4.3, deep: -0.75, sea: -0.1, fog: [0.20, 0.17, 0.46], haze: 0.0055, see: 1.15,
+      absorb: [0.44, 0.42, 0.10], scatter: [0.040, 0.064, 0.126], murk: 0.8, swell: 0.012, caustic: 0.2, light: [0.92, 0.93, 1.06], lamp: 9, lift: 2.05, wall: [0.66, 0.66, 0.84], gloss: 2, vig: 1.05, sight: 14, mirror: 0.14, ripple: 2.0 },
+    { key: 'night', name: 'Night pool', ceil: 3.6, deep: -1.0, sea: -0.1, fog: [0.022, 0.085, 0.165], haze: 0.0062, see: 0.88,
+      absorb: [0.30, 0.10, 0.045], scatter: [0.004, 0.018, 0.052], murk: 0.1, swell: 0.012, caustic: 0.25, light: [0.80, 0.93, 1.10], lamp: 7, lift: 1.1, wall: [0.30, 0.48, 0.62], gloss: 2, vig: 1.0, sight: 22, mirror: 0.08, ripple: 1.8 },
+    { key: 'white', name: 'White corridors', ceil: 4.2, deep: -0.8, sea: -0.1, fog: [0.46, 0.46, 0.40], haze: 0.0045, see: 1.72,
+      absorb: [0.75, 0.70, 0.80], scatter: [0.027, 0.039, 0.034], murk: 3.2, swell: 0.014, caustic: 0.15, light: [1.0, 0.985, 0.94], lamp: 7, lift: 1.35, wall: [0.92, 0.88, 0.76], gloss: 4, vig: 0.95, sight: 14, mirror: 0.22, ripple: 2.4 },
+    { key: 'meadow', name: 'The playground', ceil: 5.0, deep: 0, sea: -0.1, fog: [0.42, 0.58, 0.86], haze: 0.0022, see: 1.75,
+      absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.97, 0.90], lamp: 0, lift: 1, wall: [0.5, 0.6, 0.5], gloss: 1, vig: 0.6, sight: 40, mirror: 0, ripple: 1 },
+    { key: 'well', name: 'Stairwell', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.36, 0.35, 0.31], haze: 0.0085, see: 1.5,
+      absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.95, 0.82], lamp: 7, lift: 1, wall: [0.55, 0.52, 0.46], gloss: 0.5, vig: 0.8, sight: 5, mirror: 0, ripple: 1 },
+  ];
+
+  // A little of every floor is its own: the yellow drifts a shade from storey to storey, and so does how gloomy it gets
+  const FLOOR = BR.FLOOR = [
+    { paper: [0.95, 1.00, 0.95], rug: [0.93, 0.98, 0.95], gloom: 0.08 }, { paper: [1.03, 0.98, 0.93], rug: [1.02, 0.97, 0.94], gloom: 0.05 },
+    { paper: [0.98, 1.00, 1.05], rug: [0.97, 0.98, 1.02], gloom: 0.02 }, { paper: [1.00, 1.00, 1.00], rug: [1.00, 1.00, 1.00], gloom: 0 },
+    { paper: [0.97, 1.01, 0.98], rug: [0.96, 0.99, 0.98], gloom: 0.03 }, { paper: [1.03, 0.98, 0.99], rug: [1.02, 0.97, 0.97], gloom: 0 },
+    { paper: [0.97, 0.98, 1.05], rug: [0.95, 0.96, 1.01], gloom: 0.06 }, { paper: [1.04, 1.03, 1.06], rug: [1.03, 1.02, 1.04], gloom: -0.15 },
+  ];
+
+  // What a room is lined with. walls: from the bottom up, [upper height, layer, tint]; under: walls below the water;
+  // floor: dry floor; basin: floor under water; top: ceiling; base: skirting [height, tint, capped]; sill: inside of openings
+  BR.line = function (r, rng, storey) {
+    const F = FLOOR[storey], mul = (a, b) => a.map((v, i) => v * b[i]); r.base = null;
+    switch (r.theme) {
+      case Z.YELLOW: {
+        const paper = mul([1, 1, 1.10], F.paper), rug = mul([1, 1, 1], F.rug), rough = r.kind !== 'nave' && rng.chance(0.05);
+        r.walls = [[INF, rough ? T.STUCCO : T.PAPER, rough ? mul([0.62, 0.55, 0.30], F.paper) : paper]]; r.floor = [T.CARPET, rug]; r.top = [T.PANEL, mul([1.02, 0.95, 0.54], F.paper)];
+        r.base = rng.chance(0.62) ? [0.3, mul([0.76, 0.70, 0.105], F.paper), false] : [0.3, mul([0.92, 0.87, 0.44], F.paper), true]; r.sill = [T.PAINT, mul([0.80, 0.745, 0.34], F.paper)]; r.basin = r.floor; break;
+      }
+      case Z.FLOOD: r.walls = [[INF, T.TILE, [0.80, 0.83, 0.86]]]; r.floor = [T.POOL, [0.84, 0.87, 0.89]]; r.basin = [T.POOL, [0.86, 0.90, 0.92]]; r.top = [T.TILE, [0.72, 0.75, 0.78]]; r.sill = r.walls[0].slice(1); break;
+      case Z.SEA: r.walls = [[INF, T.BIG, [0.80, 0.83, 0.88]]]; r.floor = [T.DECK, [0.92, 0.94, 1.0]]; r.basin = [T.DECK, [0.9, 0.92, 0.95]]; r.top = [T.PANEL, [1.0, 1.0, 1.0]]; r.sill = r.walls[0].slice(1); break;
+      case Z.CAVE: r.walls = [[INF, T.TILE, [0.66, 0.78, 0.80]]]; r.floor = [T.POOL, [0.80, 0.86, 0.86]]; r.basin = [T.POOL, [0.78, 0.86, 0.86]]; r.top = [T.TILE, [0.66, 0.78, 0.80]]; r.sill = r.walls[0].slice(1); break;
+      case Z.MINT: r.walls = [[INF, T.MOSAIC, rng.chance(0.8) ? [1.18, 0.98, 0.97] : [1.05, 1.03, 1.02]]]; r.floor = [T.MOSAIC, [0.78, 0.84, 0.82]]; r.basin = [T.MOSAIC, [0.40, 0.62, 0.54]]; r.top = [T.PAINT, [0.47, 0.82, 0.75]]; r.sill = r.walls[0].slice(1); break;
+      case Z.VIOLET: r.walls = [[INF, T.BATH, [0.82, 0.83, 0.88]]]; r.floor = [T.BATH, [0.80, 0.82, 0.88]]; r.basin = [T.POOL, [0.58, 0.70, 0.84]]; r.top = [T.PAINT, [0.96, 0.94, 1.04]]; r.sill = r.walls[0].slice(1); break;
+      case Z.NIGHT: r.walls = [[INF, T.BATH, [0.50, 0.68, 0.74]]]; r.floor = [T.BATH, [0.46, 0.62, 0.70]]; r.basin = [T.CHECK, W1]; r.top = [T.PAINT, [0.045, 0.16, 0.34]]; r.sill = r.walls[0].slice(1); break;
+      case Z.WHITE: r.walls = [[INF, T.PAINT, [0.93, 0.92, 0.875]]]; r.floor = [T.DECK, [0.76, 0.75, 0.70]]; r.basin = [T.DECK, [0.52, 0.53, 0.49]]; r.top = [T.PAINT, [0.86, 0.86, 0.81]]; r.sill = r.walls[0].slice(1); break;
+      case Z.MEADOW: r.walls = [[INF, T.SKY, W1]]; r.floor = [T.TURF, W1]; r.basin = r.floor; r.top = [T.SKY, W1]; r.sill = [T.PAINT, mul([0.60, 0.545, 0.175], F.paper)]; break;
+      default: r.walls = [[INF, T.BLOCK, [0.95, 0.92, 0.86]]]; r.floor = [T.STONE, [0.95, 0.93, 0.88]]; r.basin = r.floor; r.top = [T.STONE, [0.80, 0.78, 0.74]]; r.sill = [T.STONE, W1];
+    }
+    r.under = r.theme === Z.SEA ? [T.BIG, [0.74, 0.80, 0.86]] : r.theme === Z.FLOOD ? [T.TILE, [0.80, 0.85, 0.88]] : r.theme === Z.MINT ? [T.MOSAIC, [0.42, 0.62, 0.56]] : r.walls[0].slice(1);
+  };
+
+  // Stone, everywhere there are steps: the same quarry, a different bed for every place
+  BR.STONE = { [Z.YELLOW]: [0.98, 0.90, 0.66], [Z.FLOOD]: [1.0, 1.0, 0.98], [Z.SEA]: [1.04, 1.06, 1.06], [Z.CAVE]: [1.26, 1.27, 1.25], [Z.MINT]: [0.98, 0.98, 0.94], [Z.VIOLET]: [1.12, 1.12, 1.18], [Z.NIGHT]: [0.92, 1.02, 1.08], [Z.WHITE]: [1.02, 0.99, 0.90], [Z.MEADOW]: [0.95, 0.94, 0.90], [Z.WELL]: [0.92, 0.88, 0.80] };
+}, true);

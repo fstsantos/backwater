@@ -1,0 +1,205 @@
+/* Every surface is painted here, pixel by pixel, into two texture arrays (colour, and normal + roughness), together with
+   the sheet of wall drawings, the noises the shaders use and the writing in the sky. No image files are loaded.
+   Tilings are not painted: the surface shader draws them joint by joint (BR.TILINGS). */
+'use strict';
+BR.module(function (BR) {
+  const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 12;
+  // Repeats per metre of each painted layer; shaders.js reads this
+  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1];
+
+  // Tileable fractal noise, 0..1, as a full S x S map
+  function fbm(period, octaves, seed, gain) {
+    const out = new Float32Array(S * S); let amp = 1, tot = 0;
+    for (let o = 0; o < octaves && period <= S; o++, period *= 2) {
+      const r = new Rng(seed + o * 977), p = period, lat = new Float32Array(p * p); for (let i = 0; i < lat.length; i++) lat[i] = r.f();
+      const step = p / S;
+      for (let y = 0; y < S; y++) {
+        const fy = y * step, y0 = fy | 0, y1 = (y0 + 1) % p; let v = fy - y0; v = v * v * (3 - 2 * v);
+        for (let x = 0; x < S; x++) {
+          const fx = x * step, x0 = fx | 0, x1 = (x0 + 1) % p; let u = fx - x0; u = u * u * (3 - 2 * u);
+          const a = lat[x0 + y0 * p], b = lat[x1 + y0 * p], c = lat[x0 + y1 * p], d = lat[x1 + y1 * p]; out[x + y * S] += amp * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v);
+        }
+      }
+      tot += amp; amp *= gain || 0.5;
+    }
+    for (let i = 0; i < out.length; i++) out[i] /= tot; return out;
+  }
+  // Distances to the nearest and second nearest of n x n scattered points, tileable: f1, f2 and which point
+  function cells(n, seed, wa, wb, warp) {
+    const r = new Rng(seed), pts = new Float32Array(n * n * 2); for (let i = 0; i < pts.length; i++) pts[i] = r.f(); const f1 = new Float32Array(S * S), f2 = new Float32Array(S * S), id = new Uint16Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = x + y * S, u = x / S * n + (wa ? (wa[i] - 0.5) * warp : 0), v = y / S * n + (wb ? (wb[i] - 0.5) * warp : 0), cx = Math.floor(u), cy = Math.floor(v); let a1 = 9, a2 = 9, who = 0;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const k = BR.mod(cx + a, n) + BR.mod(cy + b, n) * n, dx = cx + a + pts[k * 2] - u, dy = cy + b + pts[k * 2 + 1] - v, d = Math.sqrt(dx * dx + dy * dy); if (d < a1) { a2 = a1; a1 = d; who = k; } else if (d < a2) a2 = d; }
+      f1[i] = a1; f2[i] = a2; id[i] = who;
+    }
+    return { f1, f2, id };
+  }
+  const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }); };
+
+  // ---- a hand ----------------------------------------------------------------------------------
+  // Letters as strokes: x to the right, y up, capitals 1 high, small letters 0.6
+  const FONT = {
+    W: [[0, 1, 0.22, 0, 0.42, 0.7, 0.62, 0, 0.85, 1]], A: [[0, 0, 0.35, 1, 0.7, 0], [0.12, 0.38, 0.6, 0.38]], K: [[0, 1, 0, 0], [0.6, 1, 0.02, 0.45, 0.65, 0]], E: [[0.55, 1, 0, 1, 0, 0, 0.6, 0], [0, 0.52, 0.45, 0.52]], I: [[0.14, 1, 0.14, 0], [0, 0.98, 0.28, 1], [0, 0.02, 0.28, 0]], "'": [[0, 1, -0.04, 0.8]], M: [[0, 0, 0.05, 1, 0.35, 0.35, 0.65, 1, 0.72, 0]],
+    T: [[0, 1, 0.7, 1], [0.35, 1, 0.35, 0]], H: [[0, 1, 0, 0], [0.6, 1, 0.6, 0], [0, 0.5, 0.6, 0.52]], Y: [[0, 1, 0.3, 0.45, 0.62, 1], [0.3, 0.45, 0.28, 0]], R: [[0, 0, 0, 1, 0.45, 0.95, 0.5, 0.65, 0.05, 0.5, 0.55, 0]], O: [[0.3, 1, 0.05, 0.75, 0.05, 0.25, 0.3, 0, 0.58, 0.25, 0.58, 0.75, 0.3, 1]], N: [[0, 0, 0, 1, 0.55, 0, 0.55, 1]], S: [[0.5, 0.88, 0.25, 1, 0.05, 0.75, 0.45, 0.4, 0.4, 0.05, 0, 0.1]], L: [[0, 1, 0, 0, 0.5, 0]], D: [[0, 0, 0, 1, 0.45, 0.8, 0.5, 0.3, 0, 0]],
+    e: [[0.02, 0.3, 0.45, 0.32, 0.4, 0.55, 0.2, 0.6, 0.02, 0.4, 0.05, 0.1, 0.25, 0, 0.48, 0.1]], u: [[0, 0.6, 0.03, 0.12, 0.2, 0, 0.4, 0.15, 0.42, 0.6], [0.42, 0.6, 0.45, 0]], p: [[0, 0.6, 0, -0.45], [0, 0.5, 0.25, 0.62, 0.45, 0.4, 0.3, 0.05, 0, 0.1]], i: [[0, 0.6, 0, 0], [0, 0.82, 0.02, 0.86]], r: [[0, 0.6, 0, 0], [0, 0.35, 0.15, 0.58, 0.35, 0.56]],
+    d: [[0.4, 1, 0.42, 0], [0.4, 0.45, 0.2, 0.6, 0.02, 0.35, 0.1, 0.03, 0.4, 0.12]], h: [[0, 1, 0, 0], [0, 0.4, 0.2, 0.6, 0.38, 0.45, 0.4, 0]], y: [[0, 0.6, 0.22, 0.1], [0.45, 0.6, 0.1, -0.42]], s: [[0.42, 0.52, 0.2, 0.62, 0.03, 0.45, 0.35, 0.25, 0.3, 0.02, 0, 0.08]], t: [[0.15, 0.95, 0.15, 0.1, 0.35, 0], [0, 0.62, 0.35, 0.62]], a: [[0.38, 0.5, 0.2, 0.6, 0.02, 0.3, 0.15, 0, 0.38, 0.15, 0.4, 0.6, 0.42, 0]], w: [[0, 0.6, 0.12, 0, 0.26, 0.45, 0.4, 0, 0.55, 0.6]],
+    v: [[0, 0.6, 0.2, 0, 0.42, 0.6]], o: [[0.2, 0.6, 0.02, 0.4, 0.05, 0.08, 0.25, 0, 0.42, 0.2, 0.4, 0.5, 0.2, 0.6]], n: [[0, 0.6, 0, 0], [0, 0.4, 0.2, 0.6, 0.38, 0.45, 0.4, 0]], l: [[0, 1, 0, 0]], m: [[0, 0.6, 0, 0], [0, 0.4, 0.15, 0.6, 0.28, 0.45, 0.28, 0], [0.28, 0.4, 0.45, 0.6, 0.56, 0.45, 0.58, 0]], c: [[0.42, 0.5, 0.2, 0.6, 0.02, 0.32, 0.15, 0, 0.42, 0.1]], k: [[0, 1, 0, 0], [0.38, 0.6, 0.02, 0.28, 0.4, 0]], g: [[0.38, 0.5, 0.2, 0.6, 0.02, 0.32, 0.18, 0.02, 0.38, 0.15, 0.4, 0.6, 0.36, -0.3, 0.05, -0.36]], b: [[0, 1, 0, 0], [0, 0.45, 0.22, 0.6, 0.42, 0.3, 0.25, 0, 0, 0.1]], f: [[0.4, 0.95, 0.2, 1, 0.14, 0.7, 0.14, 0], [0, 0.55, 0.35, 0.55]],
+  };
+  function drawInk() {
+    const g = sheet(2048, 2048), r = new Rng(31337); g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 2048); g.lineCap = g.lineJoin = 'round';
+    let ox = 0, oy = 0, W = 1, H = 1; const at = id => { [ox, oy, W, H] = INK[id]; g.save(); g.beginPath(); g.rect(ox, oy, W, H); g.clip(); }, out = () => g.restore(), J = k => (r.f() - 0.5) * k;
+    // One charcoal line through pts (flat list, pixels), gone over a few times by an unsteady hand
+    const line = (pts, w, o) => {
+      const { over = 2, shake = 1, hard = 0.9, bold = false } = o || {}, many = bold ? over : over * 2 + 1, thin = bold ? 1 : 0.42, ph = r.f() * 6;
+      for (let k = 0; k < many; k++) {
+        const dx = bold ? 0 : J(w * 1.5), dy = bold ? 0 : J(w * 1.5), P = []; for (let i = 0; i < pts.length; i += 2) P.push([pts[i] + dx + J(shake * w * 1.2), pts[i + 1] + dy + J(shake * w * 1.2)]);
+        if (!bold && P.length > 1) { const a = P[0], b = P[1], c = P[P.length - 1], d = P[P.length - 2], u = r.f() * 0.10, v = r.f() * 0.12; a[0] += (a[0] - b[0]) * u; a[1] += (a[1] - b[1]) * u; c[0] += (c[0] - d[0]) * v; c[1] += (c[1] - d[1]) * v; }   // the hand overshoots
+        for (let i = 0; i + 1 < P.length; i++) {
+          const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(3, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / Math.max(2.5, w * 0.6))); let px = b[0], py = b[1];
+          for (let j = 1; j <= n; j++) {
+            const t = j / n, t2 = t * t, t3 = t2 * t, q = v => 0.5 * (2 * b[v] + (c[v] - a[v]) * t + (2 * a[v] - 5 * b[v] + 4 * c[v] - d[v]) * t2 + (3 * b[v] - a[v] - 3 * c[v] + d[v]) * t3), x = q(0) + J(w * 0.25) + (bold ? 0 : Math.sin((i + t) * 3.1 + ph + k) * w * 0.22), y = q(1) + J(w * 0.25) + (bold ? 0 : Math.cos((i + t) * 2.7 + ph - k) * w * 0.22);
+            g.strokeStyle = `rgba(255,255,255,${(hard * (bold ? 0.55 + 0.45 * r.f() : 0.42 + 0.5 * r.f())).toFixed(2)})`; g.lineWidth = Math.max(0.9, w * thin * (0.65 + 0.7 * r.f())); g.beginPath(); g.moveTo(ox + px, oy + py); g.lineTo(ox + x, oy + y); g.stroke(); px = x; py = y;
+          }
+        }
+      }
+    };
+    const ring = (cx, cy, rx, ry, a0, a1, n) => { const p = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); } return p; };
+    // Writing: size = height of a capital in pixels, slant to the right
+    const write = (s, x, y, size, w, o) => { let X = x, len = 0.12; for (const ch of s) len += ch === ' ' ? 0.42 : Math.max(...(FONT[ch] || [[0]]).flatMap(st => st.filter((_, i) => i % 2 === 0))) + 0.18; size = Math.min(size, (W - x - 14) / (len * 1.05)); for (const ch of s) { if (ch === ' ') { X += size * 0.42; continue; } const f = FONT[ch]; if (!f) continue; let wide = 0; const k = size * (0.92 + r.f() * 0.16), up = J(size * 0.07); for (const st of f) { const p = []; for (let i = 0; i < st.length; i += 2) { p.push(X + st[i] * k + st[i + 1] * k * 0.10, y - st[i + 1] * k + up); wide = Math.max(wide, st[i]); } line(p, w, o); } X += wide * k + size * 0.17; } return X; };
+    const fill = (pts, a) => { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); for (let i = 0; i < pts.length; i += 2) g.lineTo(ox + pts[i], oy + pts[i + 1]); g.fill(); };
+    const scribble = (cx, cy, rx, ry, n, w) => { const p = []; for (let i = 0; i < n; i++) { const a = r.f() * 6.283, q = Math.sqrt(r.f()); p.push(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q); } line(p, w, { over: 1 }); };
+    const eye = (cx, cy, rx, ry, w) => { for (let k = 0; k < 2; k++) { line(ring(cx, cy + ry * 0.55, rx, ry * 1.5, Math.PI * 1.12, Math.PI * 1.88, 12), w, { over: 1 }); line(ring(cx, cy - ry * 0.55, rx, ry * 1.45, Math.PI * 0.12, Math.PI * 0.88, 12), w, { over: 1 }); } line(ring(cx, cy, ry * 0.72, ry * 0.72, 0, 6.5, 18), w * 0.8, { over: 2 }); scribble(cx, cy, ry * 0.42, ry * 0.42, 22, w); for (let i = 0; i < 9; i++) { const a = r.f() * 6.283; line([cx + Math.cos(a) * ry * 0.42, cy + Math.sin(a) * ry * 0.42, cx + Math.cos(a) * ry * 0.68, cy + Math.sin(a) * ry * 0.68], w * 0.5, { over: 1 }); } };
+
+    at('smile'); { const c = 256; line(ring(c, 262, 150, 178, -2.75, -0.4, 16), 5); line(ring(c, 262, 156, 170, -0.1, 3.25, 18), 6); line(ring(c, 200, 118, 135, Math.PI * 0.16, Math.PI * 0.84, 14), 11, { over: 3 }); line(ring(c, 172, 128, 130, Math.PI * 0.2, Math.PI * 0.8, 14), 6); line([140, 266, 128, 238], 7); line([372, 266, 386, 236], 7);
+      for (const s of [-1, 1]) { fill([c + s * 26, 196, c + s * 62, 182, c + s * 100, 200, c + s * 66, 222], 0.95); line([c + s * 22, 200, c + s * 62, 180, c + s * 104, 202, c + s * 64, 226, c + s * 22, 200], 6); line([c + s * 40, 140, c + s * 92, 116], 6); const hx = c + s * 176, hy = 392; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + s * (0.95 - i * 0.42), l = 86 - Math.abs(i - 2) * 9; fill([hx + Math.cos(a - 0.12) * 24, hy + Math.sin(a - 0.12) * 24, hx + Math.cos(a) * l, hy + Math.sin(a) * l, hx + Math.cos(a + 0.12) * 24, hy + Math.sin(a + 0.12) * 24], 0.75); line([hx + Math.cos(a) * 14, hy + Math.sin(a) * 14, hx + Math.cos(a) * l, hy + Math.sin(a) * l], 7); } line(ring(hx, hy + 8, 26, 20, 0.2, 2.9, 7), 6); } } out();
+    at('tired'); write("I'M TIRED", 26, 176, 104, 6.5); out(); at('they'); write('THEY', 34, 210, 170, 11, { over: 3 }); out(); at('stay'); write('stay with us', 22, 168, 116, 7.5); out(); at('ever'); write('ever', 30, 190, 210, 10, { over: 3 }); out();
+    at('wakeA'); write('WAKE up', 18, 178, 142, 8, { over: 3, shake: 1.5 }); out(); at('wakeB'); write('WAKE up', 22, 170, 132, 7, { over: 4, shake: 1.8 }); out();
+    at('girl'); { const c = 128; line(ring(c, 150, 62, 84, 0, 6.4, 22), 5); for (let i = 0; i < 26; i++) { const s = i & 1 ? 1 : -1, x = c + s * (18 + r.f() * 60); line([c + s * r.f() * 20, 62 + r.f() * 16, x, 110, x + s * 10 * r.f(), 210, x + s * 8 + J(14), 270 + r.f() * 60], 3.4, { over: 1 }); } for (const s of [-1, 1]) { scribble(c + s * 27, 148, 17, 27, 46, 5); line(ring(c + s * 27, 148, 20, 30, 0, 6.4, 12), 4); } line([c - 22, 208, c, 216, c + 24, 206], 4); line([c - 16, 218, c + 16, 218], 3); line([c - 2, 176, c - 6, 192, c + 4, 194], 3); line([c - 14, 234, c - 16, 290, c - 60, 318, c - 74, 420], 5); line([c + 14, 234, c + 16, 290, c + 58, 316, c + 76, 424], 5); line([c - 34, 340, c - 30, 470], 4); line([c + 34, 340, c + 32, 474], 4); for (let i = 0; i < 12; i++) line([c - 40 + r.f() * 80, 330 + r.f() * 60, c - 40 + r.f() * 80, 400 + r.f() * 70], 2.5, { over: 1 }); } out();
+    at('eyeA'); eye(128, 96, 112, 48, 5); out(); at('eyeB'); eye(128, 96, 104, 40, 5); for (let i = 0; i < 6; i++) line([50 + i * 30, 52 - Math.sin((i + 0.5) / 6 * 3.1) * 14, 40 + i * 34, 22 - Math.sin((i + 0.5) / 6 * 3.1) * 14], 4); out(); at('eyeC'); eye(128, 96, 110, 52, 7); out(); at('eyeD'); eye(128, 96, 108, 50, 8); out();
+    for (const id of ['noteA', 'noteB']) { at(id); for (let l = 0; l < (id === 'noteA' ? 6 : 8); l++) { const y = 28 + l * (id === 'noteA' ? 38 : 29), h = id === 'noteA' ? 15 : 11; let x = 16 + r.f() * 50; const end = 512 - r.f() * 170; while (x < end) { const n = 2 + r.int(7), p = []; for (let i = 0; i <= n * 2; i++) p.push(x + i * h * 0.42, y + (i & 1 ? -h * (r.f() < 0.22 ? 1.5 : 0.75) : r.f() < 0.1 ? h * 0.7 : 0) + J(3)); line(p, 2.3, { over: 1, shake: 0.4, hard: 1 }); x += n * h * 0.84 + h * 1.1; } } out(); }
+    at('tally'); for (let q = 0; q < 6; q++) { const x = 18 + (q % 3) * 80, y = 34 + (q > 2 ? 112 : 0) + J(8); for (let i = 0; i < 4; i++) line([x + i * 14, y, x + i * 14 + J(8), y + 78], 4.5); if (q !== 5) line([x - 8, y + 66, x + 56, y + 8], 4.5); } out();
+    at('big'); { const x = 246, y = 160; for (let k = 0; k < 3; k++) { line(ring(x, y + 74, 214 - k * 9, 168 - k * 12, Math.PI * 1.13, Math.PI * 1.87, 18), 5); line(ring(x, y - 70, 212 - k * 8, 160 - k * 12, Math.PI * 0.13, Math.PI * 0.87, 18), 5); } for (const q of [78, 62, 44]) line(ring(x, y, q, q * 0.95, 0, 6.5, 22), 5); scribble(x, y, 40, 36, 90, 7); line(ring(x - 20, y + 142, 72, 16, 0, 6.3, 14), 5); for (const [a, b, c, d] of [[70, 280, 14, 372], [152, 300, 150, 366], [330, 270, 440, 330], [400, 236, 470, 262], [90, 60, 40, 14], [390, 66, 440, 20], [246, 14, 250, -20]]) line([a, b, (a + c) / 2 + J(20), (b + d) / 2, c, d], 5); } out();
+    // Saturn, three ways: scribbled, as a sign the size of a wallpaper motif, and as an inlay of small square tiles
+    at('saturn'); { const x = 256, y = 160, tilt = -0.30, C = Math.cos(tilt), Q = Math.sin(tilt), el = (rx, ry, a0, a1, n) => { const p = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, u = Math.cos(a) * rx, v = Math.sin(a) * ry; p.push(x + u * C - v * Q, y + u * Q + v * C); } return p; };
+      line(ring(x, y, 78, 74, 0, 6.5, 22), 6, { over: 3 }); for (const [a, b] of [[196, 52], [172, 43], [140, 33]]) line(el(a, b, -0.42, 3.56, 22), 5, { over: 2 }); for (const [a, b] of [[196, 52], [150, 36]]) { line(el(a, b, 3.52, 4.02, 6), 5); line(el(a, b, 5.40, 5.90, 6), 5); } for (let i = 0; i < 5; i++) line(el(70 - Math.abs(i - 2) * 9, 10, 0.5, 2.6, 7).map((v, k) => (k & 1 ? v - 44 + i * 19 : v)), 3, { over: 1 }); for (let i = 0; i < 7; i++) { const a = r.f() * 512, b = r.f() * 320; if (Math.hypot(a - x, b - y) > 130) { line([a - 6, b, a + 6, b], 2.5, { over: 1 }); line([a, b - 6, a, b + 6], 2.5, { over: 1 }); } } } out();
+    { const grid = (id, nx, ny, f) => { const [X, Y, w, h] = INK[id], a = w / nx, b = h / ny; g.fillStyle = '#fff'; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (f((i + 0.5) / nx * 2 - 1, (j + 0.5) / ny * 2 - 1)) g.fillRect(X + i * a, Y + j * b, a, b); }, part = (u, v, k) => { const x = u * 2.5, y = v * 1.6, c = Math.cos(-0.30), s = Math.sin(-0.30), p = x * c + y * s, q = (y * c - x * s), globe = Math.hypot(x, y * 1.08) < 1, e = Math.hypot(p, q * 3.3), ringed = e > 1.32 && e < 2.36 && !(e > 1.86 && e < 2.0), front = q > 0; return k === 'globe' ? globe && !(ringed && front) : ringed && (front || !globe); };
+      grid('inlayGlobe', 50, 32, (u, v) => part(u, v, 'globe')); grid('inlayRing', 50, 32, (u, v) => part(u, v, 'ring')); }
+    at('motif'); { const x = 64, y = 40; line(ring(x, y, 17, 17, 0, 6.4, 20), 4, { bold: true, over: 3, shake: 0.2 }); const p = []; for (let i = 0; i <= 24; i++) { const a = -0.5 + i / 24 * 4.15, u = Math.cos(a) * 42, v = Math.sin(a) * 11; p.push(x + u * 0.96 + v * 0.28, y - u * 0.28 + v * 0.96); } line(p, 4, { bold: true, over: 3, shake: 0.2 }); } out();
+    // painted with a wide brush
+    const bold = (pts, w) => { for (let k = 0; k < 5; k++) line(pts.map(v => v + J(w * 0.24)), w * 0.62, { over: 1, shake: 0.25, hard: 1, bold: true }); };
+    at('wink'); bold([18, 74, 60, 116, 130, 146, 210, 146, 288, 110, 354, 42], 25); for (const [a, b, c, d] of [[44, 108, 26, 164], [100, 142, 88, 204], [166, 156, 162, 224], [232, 148, 252, 204], [294, 112, 334, 152]]) bold([a, b, c, d], 21); out();
+    at('open'); bold([18, 146, 104, 92, 192, 66, 280, 92, 366, 146, 280, 206, 192, 244, 104, 206, 18, 146], 23); { const p = ring(192, 150, 36, 42, 0, 6.283, 20); fill(p, 1); bold(p, 10); } for (const [a, b, c, d] of [[92, 76, 48, 28], [130, 58, 104, 6], [254, 58, 282, 8], [292, 76, 338, 30], [92, 222, 50, 268], [292, 222, 336, 266]]) bold([a, b, c, d], 15); out();
+    at('scrawl'); { const p = []; for (let i = 0; i < 150; i++) { const a = i * 0.42, q = 12 + i * 0.95; p.push(256 + Math.cos(a) * q * (1 + J(0.1)), 226 + Math.sin(a) * q * (1 + J(0.1))); } line(p, 4); write('do not', 90, 420, 74, 6); write('look', 300, 470, 74, 6); for (let i = 0; i < 9; i++) line([r.f() * 512, r.f() * 512, r.f() * 512, r.f() * 512, r.f() * 512, r.f() * 512], 3, { over: 1 }); } out();
+    // soft shapes
+    const soft = (id, f) => { const [x, y, w, h] = INK[id], d = g.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = clamp(f((i + 0.5) / w, (j + 0.5) / h), 0, 1) * 255, k = (i + j * w) * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = v; d.data[k + 3] = 255; } g.putImageData(d, x, y); }, N = (x, y, s) => BR.noise(x, y, s);
+    soft('blob', (u, v) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; return Math.pow(clamp(1 - d, 0, 1), 1.6) * 1.15; });
+    soft('patch', (u, v) => smooth(0.02, 0.10, u) * smooth(0.02, 0.10, 1 - u) * smooth(0.02, 0.10, v) * smooth(0.02, 0.10, 1 - v));
+    soft('arch', (u, v) => { const x = Math.abs(u - 0.5), top = 0.12 + 0.34 * (1 - Math.sqrt(Math.max(0, 1 - (x / 0.42) * (x / 0.42)))), in0 = smooth(0.43, 0.37, x) * smooth(top - 0.03, top + 0.05, v) * smooth(0.98, 0.86, v), bars = smooth(0.012, 0.03, x) * smooth(0.012, 0.03, Math.abs(v - 0.52)); return in0 * (0.35 + 0.65 * bars) * (0.75 + 0.25 * N(u * 9, v * 9, 4)); });
+    soft('drip', (u, v) => { let s = 0; for (let i = 0; i < 9; i++) { const x = 0.08 + i * 0.105 + N(i * 3.1, v * 5, 8) * 0.03, l = 0.35 + N(i * 7.7, 1, 9) * 0.6; s += Math.exp(-Math.pow((u - x) / (0.012 + 0.012 * N(i, 2, 3)), 2)) * smooth(l, l - 0.25, v); } return (s * 0.5 + 0.5 * smooth(0.3, 0, v)) * 0.7 * smooth(0, 0.05, u) * smooth(1, 0.95, u); });
+    soft('smudge', (u, v) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; const a = u * 0.8 + v * 0.6, b = v * 0.8 - u * 0.6; return clamp((N(u * 4, v * 4, 21) * 0.45 + N(a * 9 + 3, b * 9, 22) * 0.3 + N(b * 21, a * 21 + 7, 23) * 0.25 - 0.28) * 1.4 * smooth(1, 0.25, d), 0, 1); });
+    const px = g.getImageData(0, 0, 2048, 2048).data, d = new Uint8Array(2048 * 2048); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; return d;
+  }
+
+  // ---- signs -----------------------------------------------------------------------------------
+  // Places as in BR.shapes.SIGN, in eighths of the sheet
+  function drawSigns() {
+    const g = sheet(S, S), F = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif', at = (x, y, w, h, bg) => { g.fillStyle = bg; g.fillRect(x * 64, y * 64, w * 64, h * 64); return [x * 64, y * 64, w * 64, h * 64]; }, txt = (s, x, y, size, col, weight) => { g.fillStyle = col; g.font = `${weight || 'bold'} ${size}px ${F}`; g.fillText(s, x, y); };
+    g.fillStyle = '#ddd'; g.fillRect(0, 0, S, S); g.textAlign = 'center'; g.textBaseline = 'middle';
+    at(0, 0, 4, 2, '#0b8a47'); txt('EXIT', 112, 68, 78, '#eafff2'); g.beginPath(); g.moveTo(206, 40); g.lineTo(240, 66); g.lineTo(206, 92); g.fill();
+    at(4, 0, 4, 2, '#ffcf7a'); ['55', '70', '90', '120', '160'].forEach((s, i) => txt(s, 286 + i * 49, 32, 22, '#4a2708')); for (let i = 0; i < 41; i++) g.fillRect(272 + i * 5.6, 56, 2, i % 5 ? 12 : 24); g.fillStyle = '#c02010'; g.fillRect(424, 10, 5, 108);
+    at(0, 2, 8, 2, '#12307e'); g.strokeStyle = '#dfe9ff'; g.lineWidth = 5; g.strokeRect(10, 138, 492, 108); txt('SWIMMING POOL', 256, 194, 56, '#e9f1ff');
+    at(0, 4, 2, 2, '#f4f4f2'); g.fillStyle = '#b01c16'; g.fillRect(4, 260, 120, 30); txt('NO DIVING', 64, 276, 19, '#fff'); g.strokeStyle = '#1a1a1c'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(42, 312); g.lineTo(72, 336); g.lineTo(92, 366); g.stroke(); g.fillStyle = '#1a1a1c'; g.beginPath(); g.arc(34, 306, 8, 0, 7); g.fill(); g.strokeStyle = '#b01c16'; g.lineWidth = 7; g.beginPath(); g.arc(64, 338, 38, 0, 7); g.stroke(); g.beginPath(); g.moveTo(38, 364); g.lineTo(92, 312); g.stroke();
+    at(2, 4, 2, 2, '#f1f1ee'); txt('RULES', 192, 274, 22, '#22222a'); for (let i = 0; i < 9; i++) { g.fillStyle = '#4a4a55'; g.fillRect(142, 294 + i * 9, 92 - (i * 37 % 31), 4); }
+    at(4, 4, 4, 2, '#1d0f12'); g.fillStyle = '#a3161c'; g.fillRect(256, 256, 256, 128); g.fillStyle = '#17090b'; g.fillRect(262, 262, 244, 116); g.fillStyle = '#efe6d8'; g.beginPath(); g.arc(404, 320, 44, 0, 7); g.fill(); g.fillStyle = '#17090b'; g.beginPath(); g.ellipse(390, 312, 7, 11, 0, 0, 7); g.ellipse(418, 312, 7, 11, 0, 0, 7); g.fill(); g.strokeStyle = '#17090b'; g.lineWidth = 5; g.beginPath(); g.arc(404, 322, 24, 0.35, 2.8); g.stroke(); txt('STAY', 308, 296, 30, '#efe6d8'); txt('A WHILE', 308, 326, 20, '#efe6d8'); g.save(); g.translate(404, 322); g.rotate(-0.3); g.lineWidth = 6; g.strokeStyle = '#c9555a'; g.beginPath(); g.ellipse(0, 0, 82, 19, 0, -0.45, Math.PI + 0.45); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#efe6d8'; g.beginPath(); g.ellipse(0, 0, 70, 14, 0, -0.35, Math.PI + 0.35); g.stroke(); g.restore(); for (let i = 0; i < 3; i++) { g.fillStyle = '#c9555a'; g.fillRect(276, 346 + i * 9, 64 - i * 12, 3); }
+    at(4, 6, 4, 2, '#8d86a0'); g.strokeStyle = '#2b2738'; g.lineWidth = 4; g.strokeRect(262, 390, 244, 116); txt('PUBLIC BATHS', 384, 418, 31, '#221e30'); txt('OPEN ALL NIGHT', 384, 452, 23, '#221e30'); txt('since before you', 384, 484, 18, '#221e30', 'normal');
+    at(0, 6, 2, 2, '#efe9d6'); g.fillStyle = '#1c1a16'; for (let i = 0; i < 12; i++) { g.save(); g.translate(64, 448); g.rotate(i * Math.PI / 6); g.fillRect(-2, -56, 4, i % 3 ? 8 : 15); g.restore(); } for (const [a, l, w] of [[5.24, 30, 6], [1.62, 46, 4]]) { g.save(); g.translate(64, 448); g.rotate(a); g.fillRect(-w / 2, -l, w, l + 6); g.restore(); }
+    at(2, 6, 2, 2, '#fff1d0'); g.fillStyle = '#8a7a5c'; for (const [x, y, w, h] of [[136, 470, 112, 5], [136, 432, 112, 4], [146, 398, 5, 110], [232, 398, 5, 110]]) g.fillRect(x, y, w, h); g.fillStyle = '#a88f68'; for (let i = 0; i < 9; i++) { g.fillRect(152 + i * 9, 446 + (i * 7 % 9), 6, 24 - (i * 7 % 9)); g.fillRect(153 + i * 9, 410 + (i * 5 % 8), 5, 22 - (i * 5 % 8)); }
+    return g.getImageData(0, 0, S, S).data;
+  }
+
+  // The message in the sky when the power fails, white on nothing
+  // A strip of lawn seen from the side, a metre long and a quarter high: red how bright, green how pale, alpha where there is grass
+  function drawBlades() {
+    const W = 1024, H = 256, g = sheet(W, H), k = sheet(W, H), r = new Rng(4242), n = 300; g.fillStyle = 'rgb(66,50,0)'; g.fillRect(0, 0, W, H); k.fillStyle = '#000'; k.fillRect(0, 0, W, H); k.fillStyle = '#fff'; k.fillRect(0, H - 14, W, 14);
+    for (let i = 0; i < n; i++) {
+      const front = i / n, x = r.f() * W, len = H * (0.40 + 0.55 * Math.pow(r.f(), 0.8)) * (1 - 0.20 * front), lean = (r.f() - 0.42) * 150 * len / H, w = 2.4 + r.f() * 2.8, b = (0.42 + 0.58 * front) * (0.62 + 0.38 * r.f()), pale = Math.pow(r.f(), 3) * 255;
+      const side = (q0, q1) => { const p = []; for (let j = 0; j <= 9; j++) { const t = j / 9; p.push([x + lean * t * t + q0 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } for (let j = 9; j >= 0; j--) { const t = j / 9; p.push([x + lean * t * t + q1 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } return p; };
+      for (const off of [-W, 0, W]) for (const [c, q0, q1, m] of [[g, -1, 1, 1], [g, 0.1, 1, 1.25], [k, -1, 1, 0]]) {
+        if (c === g) { const e = c.createLinearGradient(0, H, 0, H - len), v = t => `rgb(${Math.min(255, b * m * t * 255) | 0},${pale | 0},0)`; e.addColorStop(0, v(0.42)); e.addColorStop(0.45, v(0.78)); e.addColorStop(1, v(1)); c.fillStyle = e; }
+        c.beginPath(); side(q0, q1).forEach((p, j) => (j ? c.lineTo(p[0] + off, p[1]) : c.moveTo(p[0] + off, p[1]))); c.fill();
+      }
+    }
+    const a = g.getImageData(0, 0, W, H).data, m = k.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H * 4); for (let i = 0; i < d.length; i += 4) { d[i] = a[i]; d[i + 1] = a[i + 1]; d[i + 3] = m[i]; }
+    const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  }
+  function drawFault() {
+    const g = sheet(1024, 1024); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#fff'; g.font = 'bold 21px "Lucida Console", Consolas, "DejaVu Sans Mono", monospace'; g.textBaseline = 'top';
+    const say = ['A fault has been found and the sky has been switched off', 'to keep the rooms from coming apart.', '', 'UNEXPECTED_VISITOR_IN_OPEN_AIR', '', 'If this is the first time you have seen this sky, lie down', 'in the grass and count to ten. If it comes back, follow', 'these steps:', '', 'Check that every door you came through is still there. If', 'a door is new, do not use it. Ask whoever put it up for', 'the rooms you might need.', '', 'If the fault goes on, remove any newly added clouds. Turn', 'off the sun and the shadows. If you have to use the slide,', 'hold on to the rail, wait for the hum to stop, and then', 'pick another floor. Do not count the rings.', '', 'Technical information:', '', '*** STOP: 0x00000003 (0x0000BACC, 0x00000008, 0x00000000)', '', ''];
+    let y = 6; for (let i = 0; y < 1010; i++, y += 25) g.fillText(say[i % say.length], 10, y);
+    const px = g.getImageData(0, 0, 1024, 1024).data, d = new Uint8Array(1024 * 1024); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; return d;
+  }
+
+  // ---- all of it -------------------------------------------------------------------------------
+  BR.makeTextures = async function (renderer, progress) {
+    const px = S * S, alb = new Uint8Array(px * 4 * LAYERS), nrm = new Uint8Array(px * 4 * LAYERS), h = new Float32Array(px), low = fbm(4, 6, 11), mid = fbm(16, 5, 22), hi = fbm(96, 3, 33, 0.7), fine = fbm(256, 2, 44, 0.9), at = (m, x, y) => m[(x & M) + (y & M) * S], rest = () => new Promise(r => setTimeout(r)); let done = 0;
+    // Each painter fills c with r g b (0..1, sRGB), height, roughness
+    async function layer(id, bump, fn) {
+      const c = [0, 0, 0, 0, 0.5], A = id * px * 4;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4; c[3] = 0; c[4] = 0.8; fn(x, y, i, c); alb[k] = clamp(c[0], 0, 1) * 255; alb[k + 1] = clamp(c[1], 0, 1) * 255; alb[k + 2] = clamp(c[2], 0, 1) * 255; alb[k + 3] = 255; h[i] = c[3]; nrm[k + 2] = clamp(c[4], 0, 1) * 255; }
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4, dx = (h[((x + 1) & M) + y * S] - h[((x - 1) & M) + y * S]) * bump, dy = (h[x + ((y + 1) & M) * S] - h[x + ((y - 1) & M) * S]) * bump, l = 1 / Math.sqrt(dx * dx + dy * dy + 1); nrm[k] = (-dx * l * 0.5 + 0.5) * 255; nrm[k + 1] = (-dy * l * 0.5 + 0.5) * 255; nrm[k + 3] = 255; }
+      progress(++done / (LAYERS + 3)); await rest();
+    }
+
+    // The famous yellow: every 20 cm a tall pale lozenge with a scalloped fan at its foot, and a set of pinstripes beside it
+    await layer(T.PAPER, 0.8, (x, y, i, c) => {
+      const cx = x & 127, cy = y & 127, u = Math.abs(cx - 34), v = cy - 64; let t = 0;
+      const cap = u < 24 ? 1 : 0, dy = Math.max(0, Math.abs(v) - 32), e = Math.sqrt(u * u + dy * dy) - 23;                      // the lozenge
+      t += 0.055 * clamp(0.5 - e / 2.5, 0, 1); if (e > -3 && e < 1.5) t -= 0.05;
+      const q = Math.sqrt(u * u + (cy - 4) * (cy - 4) * 1.3); if (cy > 3 && cy < 30 && cap) { t -= 0.075 * smooth(24, 17, q); if (Math.abs(q - 17) < 1.3 || Math.abs(q - 10.5) < 1.2) t -= 0.055; }   // the fan
+      const k = Math.sqrt(u * u + (124 - cy) * (124 - cy)); if (k < 5) t -= 0.05;
+      const s = cx - 72; if (s > -3 && s < 46) { t += 0.018; for (const p of [0, 7, 21, 28, 42]) if (Math.abs(s - p) < 1.2) t -= p === 21 ? 0.05 : 0.10; }                                            // the pinstripes
+      const b = 1 + t * 0.72 + (fine[i] - 0.5) * 0.04 + (at(mid, x, y >> 2) - 0.5) * 0.045 + (low[i] - 0.5) * 0.05; c[0] = 0.905 * b; c[1] = 0.870 * b; c[2] = 0.560 * b * (1 - (low[i] - 0.5) * 0.10); c[3] = t * 3 + fine[i] * 0.25; c[4] = 0.72;
+    });
+    const R = []; { const r = new Rng(5); for (let i = 0; i < 4096; i++) R.push(r.f()); }
+    await layer(T.CARPET, 1.6, (x, y, i, c) => { const f = fine[i], g = R[(x * 7 + y * 131 + ((x * y) >> 3)) & 4095], tuft = hi[i], b = 0.88 + (f - 0.5) * 0.16 + (g - 0.5) * 0.10 + (tuft - 0.5) * 0.10 + (mid[i] - 0.5) * 0.08 + (low[i] - 0.5) * 0.08; c[0] = 0.800 * b; c[1] = 0.755 * b; c[2] = 0.610 * b; c[3] = f * 0.8 + tuft * 0.7 + g * 0.5; c[4] = 1; });
+    await layer(T.PANEL, 1.2, (x, y, i, c) => {              // one smooth ceiling panel, 1.2 m square, with a thin shadow gap around it
+      const e = Math.min(x + 0.5, y + 0.5, S - 0.5 - x, S - 0.5 - y), gap = smooth(2.7, 1.2, e), lip = smooth(9, 2.5, e) * (1 - gap), b = 0.90 + (mid[i] - 0.5) * 0.030 + (low[i] - 0.5) * 0.035 + (fine[i] - 0.5) * 0.03;
+      const k = b * (1 - gap * 0.27 - lip * 0.045); c[0] = k * (1 + gap * 0.10); c[1] = k * (1 - gap * 0.06); c[2] = k * (1 - gap * 0.30); c[3] = -gap * 0.7 - lip * 0.4 + fine[i] * 0.12; c[4] = 0.62;
+    });
+    { const wa = fbm(8, 3, 71), wb = fbm(8, 3, 72), A = cells(11, 73, wa, wb, 1.6), B = cells(23, 74, wb, wa, 1.2); await rest();
+      await layer(T.STUCCO, 2.6, (x, y, i, c) => {           // plaster dabbed on in overlapping flakes
+        const a = R[A.id[i] * 5 % 4096], b = R[B.id[i] * 3 % 4096], f = clamp((A.f2[i] - A.f1[i]) * 2.2, 0, 1), g = clamp((B.f2[i] - B.f1[i]) * 2.2, 0, 1), H = Math.sqrt(f) * (1.6 + a) + a * 1.5 + Math.sqrt(g) * (0.6 + 0.5 * b) + b * 0.5 + mid[i] * 0.7 + fine[i] * 0.18;
+        const v = 0.70 + (H - 3.6) * 0.055 + (hi[i] - 0.5) * 0.07; c[0] = v; c[1] = v * 0.985; c[2] = v * 0.93; c[3] = H; c[4] = 0.85; }); }
+    await layer(T.PAINT, 0.5, (x, y, i, c) => { const b = 0.93 + (mid[i] - 0.5) * 0.035 + (low[i] - 0.5) * 0.045; c[0] = b; c[1] = b; c[2] = b * 0.99; c[3] = hi[i] * 0.55 + mid[i] * 0.8; c[4] = 0.42; });
+    { const wa = fbm(4, 4, 81), wb = fbm(4, 4, 82), V = cells(5, 83, wa, wb, 2.4), P = cells(64, 84); await rest();
+      await layer(T.STONE, 2.0, (x, y, i, c) => {            // limestone: beds of slightly different grey, fossils, pores and a few hairline veins
+        const vein = Math.exp(-Math.pow((V.f2[i] - V.f1[i]) * 26, 2)), bed = 0.5 + 0.5 * Math.sin((y / S * 5 + low[i] * 2.6) * 6.28319), k = P.id[i], pore = R[k % 4096] > 0.90 ? smooth(0.26, 0.14, P.f1[i]) : 0, grit = (fine[i] - 0.5) * 0.16 + (R[(x * 13 + y * 57 + ((x * y) >> 4)) & 4095] - 0.5) * 0.06, fleck = R[(k * 7) % 4096] > 0.93 ? smooth(0.42, 0.3, P.f1[i]) * 0.07 : 0;
+        const b = 0.850 + bed * 0.035 + (low[i] - 0.5) * 0.13 + (mid[i] - 0.5) * 0.12 + grit * 0.7 + fleck - pore * 0.15 - vein * 0.08; c[0] = b; c[1] = b * (0.982 + (low[i] - 0.5) * 0.03); c[2] = b * (0.935 + (mid[i] - 0.5) * 0.06); c[3] = mid[i] * 1.5 + hi[i] * 0.8 + fine[i] * 0.4 - pore * 0.8 - vein * 0.4; c[4] = 0.70 - vein * 0.1; }); }
+    { const wa = fbm(4, 5, 91), wb = fbm(4, 5, 92), V = cells(4, 93, wa, wb, 3.2); await rest(); await layer(T.MARBLE, 0.7, (x, y, i, c) => { const vein = Math.exp(-Math.pow((V.f2[i] - V.f1[i]) * 15, 2)) * smooth(0.35, 0.65, wa[i]), b = 0.93 + (low[i] - 0.5) * 0.12 + (mid[i] - 0.5) * 0.06 - vein * 0.13; c[0] = b; c[1] = b * 0.998; c[2] = b * (0.985 + vein * 0.02); c[3] = mid[i] * 0.8 + hi[i] * 0.3; c[4] = 0.36; }); }
+    { const g = sheet(S, S), r = new Rng(17); g.fillStyle = '#26330f'; g.fillRect(0, 0, S, S); g.lineCap = 'round';                                   // grass, blade by blade
+      for (let i = 0; i < 9000; i++) { const k = i / 9000, x = r.f() * S, y = r.f() * S, a = r.f() * 6.283, l = 6 + r.f() * 11, v = 0.30 + k * 0.46 + r.f() * 0.22, w = r.f(), dry = r.f() < 0.025; g.strokeStyle = dry ? `rgb(${150 * v | 0},${135 * v | 0},${70 * v | 0})` : `rgb(${(74 + w * 46) * v | 0},${(118 + w * 40) * v | 0},${(30 + w * 16) * v | 0})`; g.lineWidth = 0.9 + r.f() * 1.3; const dx = Math.cos(a) * l, dy = Math.sin(a) * l; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { const X = x + ox, Y = y + oy; if (X < -30 || Y < -30 || X > S + 30 || Y > S + 30) continue; g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + dx * 0.5 - dy * 0.18, Y + dy * 0.5 + dx * 0.18, X + dx, Y + dy); g.stroke(); } }
+      const q = g.getImageData(0, 0, S, S).data; await layer(T.TURF, 2.2, (x, y, i, c) => { c[0] = q[i * 4] / 255; c[1] = q[i * 4 + 1] / 255; c[2] = q[i * 4 + 2] / 255; c[3] = c[1] * 4; c[4] = 0.85; }); }
+    await layer(T.GRILLE, 1.0, (x, y, i, c) => {             // a square louvre: frames within frames, each a step deeper
+      const e = Math.min(x, y, M - x, M - y), side = e === x ? 0 : e === M - x ? 1 : e === y ? 2 : 3, k = e / 33, n = Math.floor(k), f = k - n; if (n > 6) { c[0] = c[1] = c[2] = 0.70 + (mid[i] - 0.5) * 0.04; c[3] = 6; c[4] = 0.6; return; }
+      const tone = 0.86 - n * 0.016 + [0.03, -0.05, -0.02, 0.04][side], gap = smooth(0.80, 0.86, f) * 0.72, b = tone * (1 - gap) * (0.93 + 0.10 * f); c[0] = c[1] = c[2] = b; c[3] = n + f * 0.7 - gap * 2; c[4] = 0.55;
+    });
+    await layer(T.METAL, 0.3, (x, y, i, c) => { const b = 0.86 + (at(fine, x, y >> 5) - 0.5) * 0.08; c[0] = b; c[1] = b; c[2] = b * 1.01; c[4] = 0.16; });
+    await layer(T.PLUSH, 2.4, (x, y, i, c) => { const f = at(fine, x + ((mid[i] * 40) | 0), y >> 1), b = 0.80 + (f - 0.5) * 0.42 + (hi[i] - 0.5) * 0.24; c[0] = b; c[1] = b * 0.99; c[2] = b * 0.97; c[3] = f * 1.4 + hi[i]; c[4] = 0.95; });
+    const sg = drawSigns(); await layer(T.SIGNS, 0, (x, y, i, c) => { c[0] = sg[i * 4] / 255; c[1] = sg[i * 4 + 1] / 255; c[2] = sg[i * 4 + 2] / 255; c[4] = 0.3; });
+
+    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const array = (data, srgb) => { const t = new THREE.DataArrayTexture(data, S, S, LAYERS); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+    const flat = (d, n, format, wrap) => { const t = new THREE.DataTexture(d, n, n, format, THREE.UnsignedByteType); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+
+    // Utility noise: R blotches, G web of caustics, B medium noise, A white noise
+    const nz = new Uint8Array(px * 4), r = new Rng(77), web = cells(7, 77, fbm(4, 2, 501), fbm(4, 2, 502), 1.5); for (let i = 0; i < px; i++) { nz[i * 4] = low[i] * 255; nz[i * 4 + 1] = Math.exp(-(web.f2[i] - web.f1[i]) * 5.5) * 255; nz[i * 4 + 2] = mid[i] * 255; nz[i * 4 + 3] = r.f() * 255; }
+    progress((LAYERS + 1) / (LAYERS + 3)); await rest();
+    // Ripples: a sum of waves with whole-number frequencies, so it tiles; stored as slope and height
+    const W = 256, wn = new Uint8Array(W * W * 4), waves = []; for (let i = 0; i < 30; i++) { const k = 1.5 + r.f() * r.f() * 13, a = r.f() * 6.283; waves.push([Math.round(Math.cos(a) * k), Math.round(Math.sin(a) * k), r.f() * 6.283]); }
+    const sin = new Float32Array(4096); for (let i = 0; i < 4096; i++) sin[i] = Math.sin(i / 4096 * 6.283185307);
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { let sx = 0, sy = 0, ht = 0; for (const [a, b, p] of waves) { const am = 1 / (Math.hypot(a, b) || 1), q = Math.round(((a * x + b * y) / W + p / 6.2832) * 4096); ht += sin[q & 4095] * am; const co = sin[(q + 1024) & 4095] * am; sx += co * a; sy += co * b; } const j = (x + y * W) * 4; wn[j] = clamp(sx * 0.045 + 0.5, 0, 1) * 255; wn[j + 1] = clamp(sy * 0.045 + 0.5, 0, 1) * 255; wn[j + 2] = clamp(ht * 0.12 + 0.5, 0, 1) * 255; wn[j + 3] = 255; }
+    progress((LAYERS + 2) / (LAYERS + 3)); await rest();
+    const ink = drawInk(); await rest(); const out = { albedo: array(alb, true), normal: array(nrm, false), noise: flat(nz, S, THREE.RGBAFormat, true), water: flat(wn, W, THREE.RGBAFormat, true), ink: flat(ink, 2048, THREE.RedFormat, false), fault: flat(drawFault(), 1024, THREE.RedFormat, true), blades: drawBlades() };
+    progress(1); return out;
+  };
+});

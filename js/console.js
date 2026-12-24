@@ -1,0 +1,78 @@
+/* A line to type in, opened with / or with the key to the left of 1. It can say where things are, above all where Saturn
+   is, take you there, and hand a note to the report tool. Commands also answer to their Portuguese names. */
+'use strict';
+BR.module(function (BR) {
+  const { PLACES, CELL, RISE, SIDE, FLOORS, VOID } = BR, $ = id => document.getElementById(id), body = document.body, N = BR.BLOCK;
+  const ALIAS = { ajuda: 'help', '?': 'help', saturno: 'saturn', onde: 'where', aqui: 'where', ir: 'go', va: 'go', vá: 'go', andar: 'floor', semente: 'seed', relato: 'report', reportar: 'report', gravar: 'record', luz: 'lights', luzes: 'lights', light: 'lights', limpar: 'clear', sair: 'close', fechar: 'close', exit: 'close', quit: 'close', amarelo: 'yellow', inundado: 'flood', piscina: 'flood', mar: 'sea', caverna: 'cave', menta: 'mint', violeta: 'violet', noite: 'night', noturno: 'night', branco: 'white', parquinho: 'meadow', campo: 'meadow' };
+  const HELP = [['saturn', 'say where Saturn is, and point the way'], ['saturn go', 'stand in front of its window'], ['saturn off', 'hide the arrow'], ['where', 'say where you are'], ['go PLACE', 'yellow, flood, sea, cave, mint, violet, night, white, meadow or saturn'], ['floor 1-8', 'the same spot on another floor'], ['seed WORD', 'another maze'], ['lights off, lights on', 'the power'], ['report WORDS', 'save a picture with your note'], ['record', 'start or stop recording'], ['clear, close', 'this console']];
+  const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], wind = (dx, dz) => WINDS[Math.round(Math.atan2(dx, -dz) / (Math.PI / 4) + 8) % 8], metres = d => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'), floors = n => (n === 1 ? 'one floor' : n + ' floors');
+
+  BR.Console = class {
+    constructor(game) {
+      this.game = game; this.past = []; this.at = 0; this.guide = null; this.shown = '';
+      $('con').addEventListener('submit', e => { e.preventDefault(); const s = $('conLine').value.trim(); $('conLine').value = ''; if (s) this.run(s); });
+      $('conLine').addEventListener('keydown', e => {
+        e.stopPropagation(); if (e.key === 'Escape' || (e.code === 'Backquote' && !$('conLine').value)) { e.preventDefault(); this.close(); }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.at = BR.clamp(this.at + (e.key === 'ArrowUp' ? -1 : 1), 0, this.past.length); $('conLine').value = this.past[this.at] || ''; }
+        else if (e.key === 'Tab') { e.preventDefault(); const v = $('conLine').value, h = HELP.map(q => q[0].split(' ')[0].replace(',', '')).find(q => v && q.startsWith(v)); if (h) $('conLine').value = h + ' '; }
+      });
+      $('openCon').addEventListener('click', () => this.open()); window.saturn = what => this.run('saturn ' + (what || ''), true); this.say('Type help for the commands, or saturn to find Saturn.');
+    }
+    say(text, kind) { const p = document.createElement('p'); if (kind) p.className = kind; p.textContent = text; $('conLog').append(p); while ($('conLog').children.length > 60) $('conLog').firstChild.remove(); $('conLog').scrollTop = 1e6; return text; }
+    open() { if (this.on || !this.game.player) return; this.on = true; this.back = this.game.playing; this.game.hold(true); $('con').hidden = false; $('conLine').focus(); }
+    close(play) { if (!this.on) return; this.on = false; $('con').hidden = true; this.game.hold(false, this.back || play); }
+
+    // Does what a line says and returns the answer
+    run(line, quiet) {
+      const [head, ...rest] = line.trim().split(/\s+/), what = rest.join(' '), name = head.toLowerCase(), cmd = ALIAS[name] || name, out = []; this.past.push(line); this.at = this.past.length; if (!quiet) this.say(line, 'typed');
+      const say = s => { out.push(s); this.say(s); }; if (typeof this['do_' + cmd] !== 'function') say(`There is no "${head}". Type help for the commands.`); else this['do_' + cmd](what, say); return out.join('\n');
+    }
+    do_help(_, say) { for (const [a, b] of HELP) say(`${a}: ${b}`); }
+    do_clear() { $('conLog').textContent = ''; }
+    do_close() { this.close(); }
+
+    // ---- Saturn ----------------------------------------------------------------------------------
+    do_saturn(what, say) {
+      const S = this.game.saturn, p = this.game.player, w = (ALIAS[what] || what).toLowerCase(); if (!S) { say('There is no Saturn in this maze.'); return; }
+      if (w === 'off' || w === 'hide' || w === 'esconder') { this.guide = null; this.draw(''); say('The arrow is gone.'); return; }
+      if (w === 'go' || w === 'ir') { this.game.jump({ x: S.x + S.nx * 3.5, z: S.z + S.nz * 3.5, s: S.s, yaw: Math.atan2(S.nx, S.nz), pitch: 0 }); say('Look up.'); this.guide = null; this.draw(''); this.close(true); return; }
+      const dx = S.x - p.x, dz = S.z - p.z, d = Math.hypot(dx, dz), up = S.s - p.s;
+      say(`Saturn is outside one window, on floor ${S.s + 1}, in a dark room of ${PLACES[BR.Z.YELLOW].name}.`); say(`From where you stand: ${metres(d)} to the ${wind(dx, dz)}${up ? `, ${floors(Math.abs(up))} ${up > 0 ? 'up' : 'down'}` : ', on this floor'}. Position x ${S.x.toFixed(1)}, z ${S.z.toFixed(1)}.`);
+      say('The arrow at the top of the picture leads the way, by the stairs if need be. Type "saturn go" to be there at once.'); this.guide = S;
+    }
+    // The nearest stairwell that goes one floor the right way
+    stairs(up) {
+      const p = this.game.player, bx = Math.floor(p.x / SIDE), bz = Math.floor(p.z / SIDE), to = p.s + (up ? 1 : -1); let best = null, bd = 1e9;
+      for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const w = BR.wellOf(bx + a, bz + b); if (!w || Math.min(p.s, to) < w.s0 || Math.max(p.s, to) > w.s0 + w.n - 1) continue; const [cx, cz] = BR.doorstep(w), x = ((bx + a) * N + cx + 0.5) * CELL, z = ((bz + b) * N + cz + 0.5) * CELL, d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = { x, z, d }; } } return best;
+    }
+    // The arrow, once per frame
+    frame() {
+      const S = this.guide; if (!S) return; const p = this.game.player, up = S.s - p.s, d = Math.hypot(S.x - p.x, S.z - p.z); if (!up && d < 9) { this.guide = null; this.draw(''); this.game.hint('There it is.'); return; }
+      if (up && (!this.way || this.way.s !== p.s || performance.now() - this.way.t > 700)) this.way = Object.assign({ s: p.s, t: performance.now() }, this.stairs(up > 0)); const T = up ? this.way : S, D = Math.hypot(T.x - p.x, T.z - p.z), a = Math.atan2(T.x - p.x, -(T.z - p.z)) + p.yaw;
+      $('arrow').style.transform = `rotate(${a.toFixed(3)}rad)`; this.draw(up ? `Stairs ${up > 0 ? 'up' : 'down'}, ${metres(D)}. Saturn is ${floors(Math.abs(up))} ${up > 0 ? 'above' : 'below'}.` : `Saturn, ${metres(D)}`);
+    }
+    draw(s) { if (s === this.shown) return; this.shown = s; $('guide').hidden = !s; $('guideText').textContent = s; }
+
+    // ---- places ----------------------------------------------------------------------------------
+    do_where(_, say) { const g = this.game, p = g.player, r = p.room(); say(`${PLACES[r.theme].name}, floor ${p.s + 1}. x ${p.x.toFixed(1)}, z ${p.z.toFixed(1)}, looking ${wind(-Math.sin(p.yaw), -Math.cos(p.yaw))}. Maze seed: ${g.seed}.`); say(`To come back: ${g.desk.link(g.desk.state())}`); }
+    do_go(what, say) {
+      const w = what.toLowerCase(), q = ALIAS[w] || w; if (q === 'saturn') { this.do_saturn('go', say); return; } const n = q.split(/[\s,]+/).map(Number);
+      if (n.length >= 2 && n.every(Number.isFinite)) { this.drop(n[0], n[1], n.length > 2 ? BR.clamp(Math.round(n[2]) - 1, 0, FLOORS - 1) : this.game.player.s, say); return; }
+      const P = PLACES.find(p => p.key === q || p.name.toLowerCase() === q) || PLACES.find(p => q && p.name.toLowerCase().includes(q)), at = P && this.game.wake(P.key); if (!at) { say(`I do not know "${what}". Places: ${PLACES.filter(p => p.key !== 'well').map(p => p.key).join(', ')}, saturn.`); return; }
+      this.game.jump(at); say(`${P.name}, floor ${at.s + 1}.`); this.close(true);
+    }
+    do_floor(what, say) { const n = Math.round(Number(what)); if (!(n >= 1 && n <= FLOORS)) { say(`Floors go from 1 to ${FLOORS}.`); return; } this.drop(this.game.player.x, this.game.player.z, n - 1, say); }
+    // The free floor nearest to a point
+    drop(x, z, s, say) {
+      const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL); let best = null, bd = 1e9;
+      for (let b = -7; b <= 7; b++) for (let a = -7; a <= 7; a++) { const X = gx + a, Q = gz + b, bx = Math.floor(X / N), bz = Math.floor(Q / N), L = BR.blockAt(bx, bz, s), i = X - bx * N + (Q - bz * N) * N, d = a * a + b * b, h = BR.subH(X * 4 + 1, Q * 4 + 1, s); if (d >= bd || L.cv[i] || h === VOID || h < -3 || L.hits[i] || L.bins[i] || L.rooms[L.cell[i]].kind === 'tunnel') continue; bd = d; best = { x: (X + 0.5) * CELL, z: (Q + 0.5) * CELL, s }; }
+      if (!best) { say('There is nothing to stand on there.'); return; } this.game.jump(best); say(`Floor ${s + 1}.`); this.close(true);
+    }
+    do_seed(what, say) { if (!what) { say(`This maze is "${this.game.seed}". Type a word after seed for another.`); return; } this.guide = null; this.draw(''); this.on = false; $('con').hidden = true; body.classList.remove('reporting'); this.game.held = false; this.game.fresh(what); }
+    do_lights(what, say) { const off = /^(off|out|apagar|desligar)/.test(what); this.game.dark = off ? 1e12 : 0; if (this.game.audio) this.game.audio.outage(off); say(off ? 'The power is off. Out on the grass, look at the sky.' : 'The power is back.'); }
+
+    // ---- notes -----------------------------------------------------------------------------------
+    do_report(what, say) { if (!what) { say('Say what is wrong: report the corner is open'); return; } say('Saving a picture with your note.'); this.game.desk.picture(what); }
+    do_record(what, say) { const D = this.game.desk; if (D.rec) { D.stop(what || ''); say('Recording stopped and saved.'); } else { D.start(); say('Recording. Close this, do it again, then press R.'); this.close(true); } }
+  };
+});
