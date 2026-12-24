@@ -47,8 +47,16 @@ BR.module(function (BR) {
   }
   BR.region = region;
 
+  // Now and then a whole district of one storey is a neighbourhood under the painted sky, open from end to end (streets.js).
+  // One is always right above the district you wake up in. It is two storeys high, with nothing but air in the upper one
+  const settled = (D, s) => (!D.i && !D.j && zone(s) === zone(START) ? s === START + 1 : s + 1 < FLOORS && zone(s + 1) === zone(s) && hash01(D.i * 3 + s, D.j, seed + 88) < 0.13);
+  function town(bx, bz, s) { const D = region(bx, bz, s); return !D.pool && settled(D, s) && !(s > 0 && zone(s - 1) === zone(s) && settled(D, s - 1)); }
+  const aloft = (bx, bz, s) => s > 0 && zone(s - 1) === zone(s) && town(bx, bz, s - 1);
+  BR.town = town; BR.aloft = aloft;
+
   // A few blocks of Level 0 are not rooms at all but a playground under a painted sky. One is always next door to the start
   function outside(bx, bz, s) {
+    if (town(bx, bz, s) || aloft(bx, bz, s)) return true;
     if ((!bx && !bz && s === START) || region(bx, bz, s).pool) return false;
     if (s === START && Math.abs(bx) + Math.abs(bz) === 1) {
       let d = miscCache.get('home'); if (d === undefined) { const o = hash(3, 5, seed) % 4; d = miscCache.set('home', [0, 1, 2, 3].map(i => (i + o) % 4).find(i => !region([1, 0, -1, 0][i], [0, 1, 0, -1][i], s).pool) ?? -1); }
@@ -58,7 +66,7 @@ BR.module(function (BR) {
   }
   const themeAt = (bx, bz, s) => { const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
   BR.themeAt = themeAt;
-  const dead = (bx, bz, s) => s === 1 && themeAt(bx, bz, 1) === Z.SEA;   // nothing but air above the sea
+  const dead = (bx, bz, s) => (s === 1 && themeAt(bx, bz, 1) === Z.SEA) || aloft(bx, bz, s);   // nothing but air above the sea, and above a neighbourhood
 
   // ---- one room --------------------------------------------------------------------------------
   // How many floors high rooms want to be: [enormous, large]
@@ -71,7 +79,7 @@ BR.module(function (BR) {
   function makeRoom(bx, bz, s, rng, r, n, theme) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0, area = w * d, min = Math.min(w, d), max = Math.max(w, d), D = region(bx, bz, s), P = PLACES[theme], big = area > BIG;
     const gx = bx * N + (r.x0 + r.x1) / 2 + s * 61.7, gz = bz * N + (r.z0 + r.z1) / 2 - s * 47.3;
-    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA, look: hash(D.i, D.j, seed + 24 + s) });
+    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA || theme === Z.MEADOW && town(bx, bz, s), look: hash(D.i, D.j, seed + 24 + s) });
     const mood = noise(gx / 13, gz / 13, seed + 31) + rng.range(-0.1, 0.1) + BR.FLOOR[s].gloom;
 
     // Sound: about half of the building is dead quiet. Elsewhere the lamps hum, some rooms far louder than others.
@@ -96,9 +104,9 @@ BR.module(function (BR) {
       if (theme === Z.CAVE && n > 1) r.kind = 'cavern';
       if (theme === Z.VIOLET && n > 1) r.ceil = 4.9;
       if (theme === Z.CAVE && n === 1) r.ceil = min >= 3 ? 4.2 : 3.4;
-    } else if (theme === Z.MEADOW) { r.kind = 'meadow'; r.hum = 0; r.lap = 0; }
+    } else if (theme === Z.MEADOW) { r.kind = 'meadow'; r.town = r.vast; r.hum = 0; r.lap = 0; }
     r.lid = r.ceil;                                        // ceiling height on its top floor
-    if (n > 1 && theme !== Z.SEA) tall(r, rng, big); else r.gal = 0;
+    if (n > 1 && theme !== Z.SEA && theme !== Z.MEADOW) tall(r, rng, big); else r.gal = 0;
     BR.line(r, rng, s);
   }
 
@@ -205,9 +213,9 @@ BR.module(function (BR) {
       for (const r of fresh) {
         const w = r.x1 - r.x0, d = r.z1 - r.z0, big = w * d > BIG, all = w * d === N * N; let n = 1;
         if (w * d >= 9 && Math.min(w, d) >= 3 && !r.dawn) {
-          const want = rng.weighted(TALL[theme][big ? 0 : 1]);
+          const open = theme === Z.MEADOW && town(bx, bz, s), want = Math.max(open ? 2 : 1, rng.weighted(TALL[theme][big ? 0 : 1]));
           for (let q = s + 1; n < want && q < FLOORS; q++, n++) {
-            if (outside(bx, bz, q)) break;
+            if (outside(bx, bz, q) && !open) break;
             if (!big && themeAt(bx, bz, q) !== theme) break;                              // only the enormous halls join two worlds
             const f = fixed(q); if (all ? !f.every(o => o.well) : f.some(o => hits(o, r)) || !separable(f.concat(r), 0, 0, N, N)) break;
           }
@@ -231,7 +239,7 @@ BR.module(function (BR) {
     const each = (r, fn) => { for (let z = r.z0; z < r.z1; z++) for (let x = r.x0; x < r.x1; x++) if (own(r, x, z)) fn(x, z, x + z * N); };
     for (const r of S.rooms) if (r.well) each(r, (x, z, i) => { S.cv[i] = 2; });
     if (!slices.length) return;
-    if (slices[0].theme === Z.SEA) {
+    if (slices[0].theme === Z.SEA || slices[0].theme === Z.MEADOW) {
       each(slices[0], (x, z, i) => { S.cv[i] = 1; });
       for (const w of S.rooms) if (w.well) { const [x, z] = doorstep(w); if (x >= 0 && z >= 0 && x < N && z < N) S.cv[x + z * N] = 0; }
       return;
@@ -342,7 +350,8 @@ BR.module(function (BR) {
         const kind = opening(A, B, rng);
         while (n-- > 0) { const e = rng.pick(ok); if (!used.has(e)) { used.add(e); e.set(kind); } }
       }
-      if (hole || wild) continue;
+      if (hole) continue;
+      if (wild) { if (A.town || B.town) for (const e of g) if (!e.ok && e.ledge) { if (rng.chance(0.10)) e.set(E.HOLE); else if (rng.chance(0.04)) e.set(E.LEAP); } continue; }   // small windows high up in the painted sky, and now and then a door
       const pw = yy ? 0.055 : alike ? (A.theme === Z.FLOOD ? 0.05 : 0.02) : 0;             // square holes through the wall
       for (const e of g) if (!used.has(e) && rng.chance(e.ok ? pw : A.theme === Z.SEA || B.theme === Z.SEA ? 0.16 : 0.22)) e.set(E.HOLE);   // and many looking out over the tall halls
       if (A.theme === Z.SEA || B.theme === Z.SEA) for (const e of g) if (!e.ok && e.ledge && rng.chance(0.07)) e.set(E.LEAP);               // a doorway five metres above the water
@@ -616,7 +625,7 @@ BR.module(function (BR) {
         if (fy <= y + 0.55) { if (fy > out.y) { out.y = fy; out.edge = w.guard; out.fly = true; out.w = w; out.on = w.stone ? 'stone' : w.on || 'tile'; } } else out.head = Math.min(out.head, w.solid ? -1e9 : fy - w.t);
       }
       const h = L.h[i];
-      if (h !== VOID) { const fl = Y + h + (L.meadow && h === 0 ? BR.hill(L.meadow, lx, lz) : 0); if (fl > out.y) { out.y = fl; out.fly = false; out.w = null; out.edge = L.cv[cx + cz * N] > 0; out.on = null; } break; }
+      if (h !== VOID) { const T = L.meadow && L.meadow.town, fl = Y + h + (T ? BR.streets.stand(L.meadow, lx, lz, y - Y, Y, out) : L.meadow && h === 0 ? BR.hill(L.meadow, lx, lz) : 0); if (fl > out.y) { out.y = fl; out.fly = false; out.w = null; out.edge = L.cv[cx + cz * N] > 0; out.on = T ? BR.streets.tread(L.meadow, lx, lz, y - Y) : null; } break; }
       if (out.y > -1e8) break;
     }
     return out;
@@ -625,9 +634,17 @@ BR.module(function (BR) {
   // The nearest place of a kind to the start, for the menu: a cell with floor well inside such a room
   BR.findPlace = function (theme) {
     for (let d = 0; d < 9; d++) for (const s of [START, 0, 2, 5, 6, 7, 4, 1]) for (let bz = -d; bz <= d; bz++) for (let bx = -d; bx <= d; bx++) {
-      if (Math.max(Math.abs(bx), Math.abs(bz)) !== d || themeAt(bx, bz, s) !== theme) continue;
+      if (Math.max(Math.abs(bx), Math.abs(bz)) !== d || themeAt(bx, bz, s) !== theme || (theme === Z.MEADOW && town(bx, bz, s))) continue;
       const L = full(bx, bz, s), r = L.rooms.filter(q => q.theme === theme && q.k === 0 && q.light !== 'black').sort((a, b) => b.area - a.area)[0]; if (!r || (r.area < 24 && theme !== Z.WELL)) continue;
       return { bx, bz, s, room: r, block: L };
+    }
+    return null;
+  };
+  // The middle of a street in the neighbourhood nearest to the start
+  BR.findStreet = function () {
+    for (let d = 0; d < 9; d++) for (const s of [START + 1, START, START + 2, START - 1, 1, 6, 0, 7]) for (let bz = -d; bz <= d; bz++) for (let bx = -d; bx <= d; bx++) {
+      if (Math.max(Math.abs(bx), Math.abs(bz)) !== d || !town(bx, bz, s)) continue; const M = full(bx, bz, s).meadow; if (!M || !M.lines.length) continue;
+      const l = M.lines.slice().sort((a, b) => Math.hypot(a[0] - SIDE / 2, a[1] - SIDE / 2) - Math.hypot(b[0] - SIDE / 2, b[1] - SIDE / 2))[0]; return { x: bx * SIDE + l[0] + 0.4, z: bz * SIDE + l[1] + 0.4, s };
     }
     return null;
   };

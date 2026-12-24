@@ -13,10 +13,10 @@ BR.module(function (BR) {
 
   BR.World = class {
     constructor(view) {
-      this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0;
+      this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
       this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
-    clear() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
+    clear() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
     drop(c) { for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
     get(cx, cz, s) { return this.chunks.get(name(cx, cz, s)); }
 
@@ -67,9 +67,12 @@ BR.module(function (BR) {
     // How many chunks within r of (x, z) are not there yet
     missing(x, z, s, r) { const a = Math.floor(x / CHUNK), b = Math.floor(z / CHUNK); let n = 0; for (const [cx, cz, q] of this.wanted(x, z, s)) if (Math.max(Math.abs(cx - a), Math.abs(cz - b)) <= r && !this.get(cx, cz, q)) n++; return n; }
 
-    // Hand out the nearest missing chunks, and take in finished ones until the time is up
-    update(x, z, s, budget) {
-      const R = this.radius, pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), t0 = performance.now(), list = this.wanted(x, z, s);
+    // How far the chunks within r of (x, z) have come, all together: 0 to 1
+    progress(x, z, s, r) { const a = Math.floor(x / CHUNK), b = Math.floor(z / CHUNK); let n = 0, f = 0; for (const [cx, cz, q] of this.wanted(x, z, s)) if (Math.max(Math.abs(cx - a), Math.abs(cz - b)) <= r) { n++; f += this.get(cx, cz, q) ? 1 : (this.part.get(name(cx, cz, q)) || 0) * 0.95; } return n ? f / n : 1; }
+
+    // Hand out the nearest missing chunks, and take in finished ones until the time is up. first: those within this many chunks before all others
+    update(x, z, s, budget, first) {
+      const R = this.radius, pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), t0 = performance.now(), all = this.wanted(x, z, s), close = e => Math.max(Math.abs(e[0] - pcx), Math.abs(e[1] - pcz)) <= first, list = first === undefined ? all : [...all.filter(close), ...all.filter(e => !close(e))];
       for (const [k, c] of this.chunks) {
         const off = !this.names.has(k); if (off !== c.off) c.off = off;   // kept for a while in case you turn back
         if (!off) { c.idle = t0; continue; }
@@ -77,15 +80,15 @@ BR.module(function (BR) {
       }
       const need = e => ({ light: !this.has(e[0], e[1], e[2]), up: e[2] < FLOORS - 1 && !this.has(e[0], e[1], e[2] + 1) }), open = e => { const k = name(e[0], e[1], e[2]); return !this.chunks.has(k) && !this.pending.has(k); };
       for (const e of list) {
-        if (!this.crew.room) break; if (!open(e)) continue; const k = name(e[0], e[1], e[2]), turn = this.turn; this.pending.add(k);
-        this.crew.run(e[0], e[1], e[2], need(e), d => { if (turn !== this.turn) return; this.ready.push(d); }, () => { if (turn === this.turn) this.pending.delete(k); });
+        if (!open(e)) continue; if (!this.crew.room) break; const k = name(e[0], e[1], e[2]), turn = this.turn; this.pending.add(k);
+        this.crew.run(e[0], e[1], e[2], need(e), d => { if (turn !== this.turn) return; this.ready.push(d); }, () => { if (turn === this.turn) this.pending.delete(k); }, f => { if (turn === this.turn) this.part.set(k, f); });
       }
       do {
         const d = this.ready.shift();
-        if (d) { const k = name(d.cx, d.cz, d.s); this.pending.delete(k); if (this.names.has(k) && !this.chunks.has(k)) this.finish(d); continue; }
+        if (d) { const k = name(d.cx, d.cz, d.s); this.pending.delete(k); this.part.delete(k); if (this.names.has(k) && !this.chunks.has(k)) this.finish(d); continue; }
         if (this.crew.men.length) break;                    // nobody to help: do it here, a slice at a time
-        if (!this.job) { const e = list.find(open); if (!e) break; this.job = BR.work(e[0], e[1], e[2], need(e)); }
-        const r = this.job.next(); if (r.done) { this.job = null; this.ready.push(r.value); }
+        if (!this.job) { const e = list.find(open); if (!e) break; this.job = BR.work(e[0], e[1], e[2], need(e)); this.jobFor = name(e[0], e[1], e[2]); }
+        const r = this.job.next(); this.part.set(this.jobFor, r.done ? 1 : r.value); if (r.done) { this.job = null; this.ready.push(r.value); }
       } while (performance.now() - t0 < budget);
       this.stats.ms = performance.now() - t0;
     }
@@ -93,7 +96,10 @@ BR.module(function (BR) {
     // Heights of all water in view, the likeliest to be looked at first; that one gets the mirror
     waters(x, y, z, s) {
       const seen = new Map(), own = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), s), here = own.pool && !own.well ? own.s0 * RISE + own.sea : null;
-      this.sea = 0; for (const c of this.chunks.values()) if (!c.off && c.L.rooms[0].theme === BR.Z.SEA) { const r = c.L.rooms[0]; this.sea = (r.s0 + r.n - 1) * RISE + (r.n > 1 ? r.lid : r.ceil); break; }   // how high its ceiling hangs
+      // What may lie on the horizon: the sea or a neighbourhood, if one is in it, or looks out on it from a room that is not itself a great hall
+      const looks = (c, theme) => !c.off && (own.theme === theme || ((c.s === s || c.s === s - 1) && own.area <= 64 && !!this.seen && this.seen.has(name(c.cx, c.cz, c.s))));
+      this.sea = 0; for (const c of this.chunks.values()) if (c.L.rooms[0].theme === BR.Z.SEA && looks(c, BR.Z.SEA)) { const r = c.L.rooms[0]; this.sea = (r.s0 + r.n - 1) * RISE + (r.n > 1 ? r.lid : r.ceil); break; }   // how high its ceiling hangs
+      this.wide = -1e6; for (const c of this.chunks.values()) if ((c.s === s || c.s === s - 1) && c.L.meadow && c.L.meadow.town && looks(c, BR.Z.MEADOW)) { this.wide = c.s * RISE; break; }   // and where the lawns of a neighbourhood lie
       for (const c of this.chunks.values()) if (c.water !== null && !c.off) { const dx = Math.max(c.cx * CHUNK - x, 0, x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - z, 0, z - (c.cz + 1) * CHUNK), k = Math.round(c.water * 100), d = (here !== null && Math.abs(c.water - here) < 0.01 ? -100 : 0) + Math.hypot(dx, dz) + Math.abs(c.water - y) * 1.5; if (d < 90 && (!seen.has(k) || d < seen.get(k)[1])) seen.set(k, [c.water, d]); }
       return [...seen.values()].sort((a, b) => a[1] - b[1]).slice(0, 3);
     }

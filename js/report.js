@@ -34,7 +34,7 @@ BR.module(function (BR) {
     state() {
       const { player: p, view: v, world: w, opt, seed } = this.game, r = p.room(), P = BR.PLACES[r.theme], gx = Math.floor(p.x / BR.CELL), gz = Math.floor(p.z / BR.CELL), c = v.camera, gl = v.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
       return {
-        app: 'Backwater', build: this.build, seed, at: [n3(p.x), n3(p.y), n3(p.z), p.s, n4(p.yaw), n4(p.pitch)], place: P.name, kind: P.key, floor: p.s + 1,
+        app: 'Backwater', build: this.build, seed, at: [n3(p.x), n3(p.y), n3(p.z), p.s, n4(p.yaw), n4(p.pitch)], place: BR.placeName(r), kind: r.town ? 'street' : P.key, floor: p.s + 1,
         camera: [c.position.x, c.position.y, c.position.z, c.rotation.y, c.rotation.x, c.rotation.z, c.fov, c.aspect].map(n4), body: { speed: [p.vx, p.vy, p.vz].map(n3), swimming: p.swim, underWater: p.under, onGround: p.onGround, wading: n3(p.wade), on: (p.here && p.here.on) || null },
         room: { kind: r.kind, cells: r.area, storeys: r.n, storey: r.k, light: r.light, cell: [gx, gz], edges: { west: BR.edgeW(gx, gz, p.s), east: BR.edgeW(gx + 1, gz, p.s), north: BR.edgeN(gx, gz, p.s), south: BR.edgeN(gx, gz + 1, p.s) } },
         world: { chunks: w.chunks.size, waiting: w.pending.size, missing: w.missing(p.x, p.z, p.s, 2), helpers: w.crew.men.length }, picture: { framesPerSecond: Math.round(this.fps), exposure: n4(v.exposure), power: n3(this.game.power), size: [v.size.x, v.size.y], scale: v.scale, samples: v.samples, water: v.levels.map(n3) },

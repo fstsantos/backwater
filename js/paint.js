@@ -3,9 +3,9 @@
    Tilings are not painted: the surface shader draws them joint by joint (BR.TILINGS). */
 'use strict';
 BR.module(function (BR) {
-  const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 12;
+  const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 16;
   // Repeats per metre of each painted layer; shaders.js reads this
-  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1];
+  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1, 1 / 1.6, 1 / 1.6, 1 / 0.64, 1 / 0.9];
 
   // Tileable fractal noise, 0..1, as a full S x S map
   function fbm(period, octaves, seed, gain) {
@@ -155,14 +155,16 @@ BR.module(function (BR) {
   }
 
   // ---- all of it -------------------------------------------------------------------------------
-  BR.makeTextures = async function (renderer, progress) {
-    const px = S * S, alb = new Uint8Array(px * 4 * LAYERS), nrm = new Uint8Array(px * 4 * LAYERS), h = new Float32Array(px), low = fbm(4, 6, 11), mid = fbm(16, 5, 22), hi = fbm(96, 3, 33, 0.7), fine = fbm(256, 2, 44, 0.9), at = (m, x, y) => m[(x & M) + (y & M) * S], rest = () => new Promise(r => setTimeout(r)); let done = 0;
+  // Milliseconds each step takes on an ordinary computer, in the order of the steps below. The loading bar goes by these: some are ten times as long as others
+  const COST = [268, 28, 17, 191, 18, 196, 117, 68, 17, 13, 18, 30, 185, 18, 15, 175, 98, 86, 160, 160, 160], ALL = COST.reduce((a, b) => a + b);
+  BR.makeTextures = async function (renderer, tell) {
+    const px = S * S, alb = new Uint8Array(px * 4 * LAYERS), nrm = new Uint8Array(px * 4 * LAYERS), h = new Float32Array(px), low = fbm(4, 6, 11), mid = fbm(16, 5, 22), hi = fbm(96, 3, 33, 0.7), fine = fbm(256, 2, 44, 0.9), at = (m, x, y) => m[(x & M) + (y & M) * S], rest = () => new Promise(r => setTimeout(r)); let done = 0, spent = 0; const progress = () => { spent += COST[done++] || 0; tell(Math.min(1, spent / ALL)); };
     // Each painter fills c with r g b (0..1, sRGB), height, roughness
     async function layer(id, bump, fn) {
       const c = [0, 0, 0, 0, 0.5], A = id * px * 4;
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4; c[3] = 0; c[4] = 0.8; fn(x, y, i, c); alb[k] = clamp(c[0], 0, 1) * 255; alb[k + 1] = clamp(c[1], 0, 1) * 255; alb[k + 2] = clamp(c[2], 0, 1) * 255; alb[k + 3] = 255; h[i] = c[3]; nrm[k + 2] = clamp(c[4], 0, 1) * 255; }
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4, dx = (h[((x + 1) & M) + y * S] - h[((x - 1) & M) + y * S]) * bump, dy = (h[x + ((y + 1) & M) * S] - h[x + ((y - 1) & M) * S]) * bump, l = 1 / Math.sqrt(dx * dx + dy * dy + 1); nrm[k] = (-dx * l * 0.5 + 0.5) * 255; nrm[k + 1] = (-dy * l * 0.5 + 0.5) * 255; nrm[k + 3] = 255; }
-      progress(++done / (LAYERS + 3)); await rest();
+      progress(); await rest();
     }
 
     // The famous yellow: smooth strips 7 cm wide, with a soft dark dome in them every 20 cm, and a set of pinstripes between
@@ -202,19 +204,29 @@ BR.module(function (BR) {
     await layer(T.PLUSH, 2.4, (x, y, i, c) => { const f = at(fine, x + ((mid[i] * 40) | 0), y >> 1), b = 0.80 + (f - 0.5) * 0.42 + (hi[i] - 0.5) * 0.24; c[0] = b; c[1] = b * 0.99; c[2] = b * 0.97; c[3] = f * 1.4 + hi[i]; c[4] = 0.95; });
     const sg = drawSigns(); await layer(T.SIGNS, 0, (x, y, i, c) => { c[0] = sg[i * 4] / 255; c[1] = sg[i * 4 + 1] / 255; c[2] = sg[i * 4 + 2] / 255; c[4] = 0.3; });
 
+    { const P = cells(72, 121); await rest();                // asphalt: grey chippings in black, worn paler, with a crack here and there
+      const wa = fbm(4, 5, 122), wb = fbm(4, 5, 123), V = cells(3, 124, wa, wb, 2.6); await rest();
+      await layer(T.ASPHALT, 1.8, (x, y, i, c) => { const s = smooth(0.62, 0.30, P.f1[i]), tone = R[P.id[i] * 3 % 4096], crack = Math.exp(-Math.pow((V.f2[i] - V.f1[i]) * 60, 2)) * smooth(0.50, 0.62, wb[i]), b = 0.36 + s * (0.02 + 0.16 * tone) + (low[i] - 0.5) * 0.10 + (mid[i] - 0.5) * 0.08 + (fine[i] - 0.5) * 0.08 - crack * 0.18; c[0] = b; c[1] = b * 1.005; c[2] = b * 1.03; c[3] = s * (0.8 + tone) - crack * 2; c[4] = 0.92; }); }
+    await layer(T.SHINGLE, 2.0, (x, y, i, c) => {            // eight courses of four tabs, each course half a tab further on; dark under every lower edge
+      const row = y >> 6, u = (x + (row & 1) * 64) & M, tab = u >> 7, t = (y & 63) / 64, e = Math.min(u & 127, 127 - (u & 127)), slot = smooth(3.5, 1.0, e), id = R[(row * 37 + tab * 101 + 13) & 4095], b = 0.72 + (id - 0.5) * 0.20 + (fine[i] - 0.5) * 0.26 + (mid[i] - 0.5) * 0.12 + (low[i] - 0.5) * 0.08 + 0.05 * t, k = 1 - 0.62 * smooth(0.09, 0.01, t) - 0.5 * slot * smooth(1.0, 0.8, t); c[0] = b * k; c[1] = b * k; c[2] = b * k; c[3] = (1 - t) * 2.2 - slot * 1.6 + fine[i] * 0.6; c[4] = 0.93; });
+    await layer(T.CLAP, 1.6, (x, y, i, c) => {               // boards one over the other, 16 cm each, a line of shadow under each lower edge
+      const t = (y & 127) / 128, grain = at(mid, x >> 2, y * 3), b = 0.93 + (grain - 0.5) * 0.035 + (low[i] - 0.5) * 0.03, k = 1 - 0.42 * smooth(0.925, 0.975, t) - 0.06 * smooth(0.05, 0.0, t); c[0] = b * k; c[1] = b * k; c[2] = b * k * 1.005; c[3] = (1 - t) * 1.1 - 2.4 * smooth(0.93, 0.98, t) + grain * 0.12; c[4] = 0.55; });
+    { const A = cells(20, 131, mid, hi, 1.0), B = cells(33, 132, hi, mid, 0.8); await rest();                                 // clipped leaves, two layers deep
+      await layer(T.LEAF, 2.4, (x, y, i, c) => { const a = smooth(0.62, 0.12, A.f1[i]), b = smooth(0.62, 0.12, B.f1[i]), top = a > 0.22, id = R[(top ? A.id[i] * 7 : B.id[i] * 11 + 500) & 4095], v = top ? 0.42 + 0.42 * a : 0.16 + 0.34 * b, k = v * (0.80 + 0.42 * id) + (fine[i] - 0.5) * 0.08; c[0] = k * (0.42 + 0.20 * id); c[1] = k * 0.86; c[2] = k * 0.20; c[3] = top ? 1.6 + a * 2 : b * 1.6; c[4] = 0.86; }); }
+
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const array = (data, srgb) => { const t = new THREE.DataArrayTexture(data, S, S, LAYERS); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
     const flat = (d, n, format, wrap) => { const t = new THREE.DataTexture(d, n, n, format, THREE.UnsignedByteType); t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 
     // Utility noise: R blotches, G web of caustics, B medium noise, A white noise
     const nz = new Uint8Array(px * 4), r = new Rng(77), web = cells(7, 77, fbm(4, 2, 501), fbm(4, 2, 502), 1.5); for (let i = 0; i < px; i++) { nz[i * 4] = low[i] * 255; nz[i * 4 + 1] = Math.exp(-(web.f2[i] - web.f1[i]) * 5.5) * 255; nz[i * 4 + 2] = mid[i] * 255; nz[i * 4 + 3] = r.f() * 255; }
-    progress((LAYERS + 1) / (LAYERS + 3)); await rest();
+    progress(); await rest();
     // Ripples: a sum of waves with whole-number frequencies, so it tiles; stored as slope and height
     const W = 256, wn = new Uint8Array(W * W * 4), waves = []; for (let i = 0; i < 30; i++) { const k = 1.5 + r.f() * r.f() * 13, a = r.f() * 6.283; waves.push([Math.round(Math.cos(a) * k), Math.round(Math.sin(a) * k), r.f() * 6.283]); }
     const sin = new Float32Array(4096); for (let i = 0; i < 4096; i++) sin[i] = Math.sin(i / 4096 * 6.283185307);
     for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { let sx = 0, sy = 0, ht = 0; for (const [a, b, p] of waves) { const am = 1 / (Math.hypot(a, b) || 1), q = Math.round(((a * x + b * y) / W + p / 6.2832) * 4096); ht += sin[q & 4095] * am; const co = sin[(q + 1024) & 4095] * am; sx += co * a; sy += co * b; } const j = (x + y * W) * 4; wn[j] = clamp(sx * 0.045 + 0.5, 0, 1) * 255; wn[j + 1] = clamp(sy * 0.045 + 0.5, 0, 1) * 255; wn[j + 2] = clamp(ht * 0.12 + 0.5, 0, 1) * 255; wn[j + 3] = 255; }
-    progress((LAYERS + 2) / (LAYERS + 3)); await rest();
-    const ink = drawInk(); await rest(); const out = { albedo: array(alb, true), normal: array(nrm, false), noise: flat(nz, S, THREE.RGBAFormat, true), water: flat(wn, W, THREE.RGBAFormat, true), ink: flat(ink, 2048, THREE.RedFormat, false), fault: flat(drawFault(), 1024, THREE.RedFormat, true), blades: drawBlades() };
-    progress(1); return out;
+    progress(); await rest();
+    const ink = drawInk(); progress(); await rest(); const fault = drawFault(); progress(); await rest(); const blades = drawBlades(); progress(); await rest(); const out = { albedo: array(alb, true), normal: array(nrm, false), noise: flat(nz, S, THREE.RGBAFormat, true), water: flat(wn, W, THREE.RGBAFormat, true), ink: flat(ink, 2048, THREE.RedFormat, false), fault: flat(fault, 1024, THREE.RedFormat, true), blades };
+    tell(1); return out;
   };
 });

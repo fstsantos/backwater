@@ -107,6 +107,7 @@ BR.module(function (BR) {
 
       this.settle(); here = this.ground(this.x, this.z, this.here); const g = here.y; sea = this.sea(g); const heave = sea > -1e5 ? this.lift(this.x, this.z, t) : 0;
       if (!this.onGround && !this.swim && this.vy > 0 && this.y < g && g - this.y < 0.3) this.y = g + 0.002;   // jumping up a staircase: the steps rise with you
+      if (this.vy > 0 && here.head > this.y + 1 && this.y + 1.72 > here.head) { this.y = Math.max(g, here.head - 1.72); this.vy = 0; }   // mind your head
       if (leap) {                                            // hands on the coping, legs over, and down on the other side
         if (g > leap.top - OVER && g < leap.top) leap.top = g + OVER; this.y += clamp((leap.top + 0.06 - this.y) * 9, 0, 3.8) * dt; if (this.y > leap.top) this.y = leap.top; this.vy = 0; this.onGround = false; this.dip += (-0.2 - this.dip) * (1 - Math.exp(-dt * 16));
         leap.left -= (this.x - ox) * leap.dx + (this.z - oz) * leap.dz; if (leap.left <= 0 || leap.t > 1.1) { this.balked = leap.left > 0; this.vault = null; }

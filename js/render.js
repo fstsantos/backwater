@@ -11,7 +11,7 @@ BR.module(function (BR) {
       const mk = (Type, n, m, type, filter, fill) => { const a = new Type(n * m * 4); if (fill) for (let i = 0; i < a.length; i += 4) a.set(fill, i); const t = new THREE.DataTexture(a, n, m, THREE.RGBAFormat, type); t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
       const pair = (Type, k, type, filter, fill) => { const t = mk(Type, W * k, H * k, type, filter, fill), s = mk(Type, k, k, type, filter); renderer.initTexture(t); t.image = { data: null, width: W * k, height: H * k }; return { t, s, k }; };
       this.light0 = pair(Uint16Array, RES, half, THREE.LinearFilter); this.light1 = pair(Uint16Array, RES, half, THREE.LinearFilter);
-      this.beds = pair(Uint16Array, N * SUB, half, THREE.NearestFilter, [BR.half(-20), BR.half(-99), BR.half(9), 0]); this.cells = pair(Uint8Array, N, byte, THREE.NearestFilter);
+      this.beds = pair(Uint16Array, N * SUB, half, THREE.LinearFilter, [BR.half(-20), BR.half(-99), BR.half(9), 0]); this.cells = pair(Uint8Array, N, byte, THREE.NearestFilter);
       this.flick = mk(Uint8Array, W, H, byte, THREE.NearestFilter, [255, 255, 255, 255]); this.pos = new THREE.Vector2(); this.dry = new Uint16Array(N * SUB * N * SUB * 4); for (let i = 0; i < this.dry.length; i += 4) this.dry.set([BR.half(-20), BR.half(-99), BR.half(9), 0], i);
     }
     spot(cx, cz, s) { return [BR.mod(cx, ATLAS) + (s % 4) * ATLAS, BR.mod(cz, ATLAS) + (s >> 2) * ATLAS]; }
@@ -46,7 +46,7 @@ BR.module(function (BR) {
       const mk = (vs, fs, u, o) => new THREE.ShaderMaterial(Object.assign({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: u }, o));
       this.surface = mk(G.surfVS, G.surfFS, this.U); this.marks = mk(G.surfVS, G.markFS, this.U, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor });
       this.water = mk(G.waterVS, G.waterFS, this.U, { side: THREE.DoubleSide }); const sheet = waterSheet(); this.sheets = [0, 1, 2].map(() => { const m = new THREE.Mesh(sheet, this.water); m.frustumCulled = false; m.visible = false; this.wet.add(m); return m; });
-      this.U.uOpen = V(0); this.U.uLawn = V(0); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
+      this.U.uOpen = V(0); this.U.uWide = V(-1e6); this.wide = -1e6; this.U.uLawn = V(0); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
       this.lawns = [[102, 0.14, 0, 6.9, 2], [134, 0.36, 6.2, 24, 1]].map(([n, sp, from, to, parts]) => {
         const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= parts; i++) p.push(-1, i / parts, 0, 1, i / parts, 0); for (let i = 0; i < parts; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); g.instanceCount = n * n;
         const m = new THREE.Mesh(g, mk(G.grassVS, G.grassFS, Object.assign({}, this.U, { uTuft: V(new THREE.Vector4(n, sp, from || -9, to)) }), { side: THREE.DoubleSide, alphaToCoverage: true })); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m;
@@ -65,13 +65,28 @@ BR.module(function (BR) {
       this.lens = fs(G.lensFS, { tSrc: V(null), tBloom: V(null), tWater: V(null), tNoise: V(null), tRays: V(null), uRays: V(0), uHalo: V(.21), uVig: V(1), uTime: V(0), uExp: V(1), uUnder: V(0), uTape: V(0), uFade: V(1), uAspect: V(1), uGlitch: V(0), uRes: V(new THREE.Vector2()), uTurn: V(new THREE.Vector2()) });
       this.U.uRoof = V(0); this.U.uRayS = V(0); this.shafts = fs(G.raysFS, this.U); this.sunny = null;   // sunny: { roof, s } under a skylight
       this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0;   // open: how high the ceiling of the sea hangs, if that is where we are
-      this.size = new THREE.Vector2(); this.targets = null;
+      this.size = new THREE.Vector2(); this.targets = null; this.heaven = fs(G.skyFS, { uSun: this.U.uSun });
+    }
+
+    // While other things go on: have the graphics card translate all the programs, side by side (on Windows that takes seconds,
+    // and what is not ready when it is first needed stops everything), and lay out the light atlas
+    prepare() {
+      const r = this.renderer, U = this.U, s = new THREE.Scene(), all = [this.surface, this.marks, this.water, this.copy.material, this.dust.material, this.beyond.material, ...this.lawns.map(l => l.material), this.heaven, this.down, this.up, this.lens, this.shafts];
+      const room = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 4], ['uv', 2]]) room.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));   // three.js makes another program for things with other attributes than these
+      for (const m of all) s.add(new THREE.Mesh(m === this.surface || m === this.marks ? room : this.quad.geometry, m)); r.compile(s, this.camera); this.making = all.map(m => ({ p: r.properties.get(m).currentProgram, n: m.fragmentShader.length }));
+      const a = this.atlas = new BR.Atlas(r); U.tLM0.value = a.light0.t; U.tLM1.value = a.light1.t; U.tFlick.value = a.flick; U.tCell.value = a.cells.t; U.tBed.value = a.beds.t;
+    }
+    // How much of that is there, 0 to 1
+    prepared() { let n = 0, f = 0; for (const o of this.making) { n += o.n; if (o.ok || (o.ok = o.p.isReady())) f += o.n; } return f / n; }
+    // When the card has really finished what it was last told to draw
+    drawn() {
+      const gl = this.renderer.getContext(), q = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush();
+      return new Promise(ok => { const look = () => { if (!q || gl.getSyncParameter(q, gl.SYNC_STATUS) === gl.SIGNALED || performance.now() - t > 4000 || gl.isContextLost()) { gl.deleteSync(q); ok(); } else setTimeout(look, 4); }; look(); });
     }
 
     setTextures(t) {
-      const U = this.U, a = this.atlas = new BR.Atlas(this.renderer); U.tAlb.value = t.albedo; U.tNrm.value = t.normal; U.tNoise.value = this.lens.uniforms.tNoise.value = t.noise; U.tWater.value = this.lens.uniforms.tWater.value = t.water; U.tInk.value = t.ink; U.tFault.value = t.fault; U.tBlade.value = t.blades;
-      U.tLM0.value = a.light0.t; U.tLM1.value = a.light1.t; U.tFlick.value = a.flick; U.tCell.value = a.cells.t; U.tBed.value = a.beds.t;
-      const sky = new THREE.WebGLRenderTarget(4096, 1024, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping }), m = this.fs(G.skyFS, { uSun: U.uSun }); this.pass(m, sky); m.dispose(); U.tSky.value = sky.texture; this.skyMap = sky;
+      const U = this.U; U.tAlb.value = t.albedo; U.tNrm.value = t.normal; U.tNoise.value = this.lens.uniforms.tNoise.value = t.noise; U.tWater.value = this.lens.uniforms.tWater.value = t.water; U.tInk.value = t.ink; U.tFault.value = t.fault; U.tBlade.value = t.blades;
+      const sky = new THREE.WebGLRenderTarget(4096, 1024, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping }), m = this.heaven; this.pass(m, sky); U.tSky.value = sky.texture; this.skyMap = sky;
     }
 
     resize(w, h, dpr) {
@@ -91,7 +106,7 @@ BR.module(function (BR) {
     render(time) {
       const { renderer: r, U, camera: cam, mirror: m, targets: t } = this, p = cam.position; r.info.reset(); cam.updateMatrixWorld(); r.setClearColor(this.farCol, 1);
       U.uTime.value = time % 3600; U.uEdge.value = this.edge; const plane = this.mirrorY; this.look(); const useMirror = this.mirrorOn && p.y > plane + 0.02 && (this.waterClose || this.frameNo - this.watch[0].last < 40); U.uMirY.value = plane;
-      this.dust.visible = this.beyond.visible = false; this.dust.material.uniformsNeedUpdate = this.beyond.material.uniformsNeedUpdate = true; U.uOpen.value = this.open; if (this.open) r.setClearColor(this.farCol, 0);
+      this.dust.visible = this.beyond.visible = false; this.dust.material.uniformsNeedUpdate = this.beyond.material.uniformsNeedUpdate = true; U.uOpen.value = this.open; U.uWide.value = this.wide; if (this.open) r.setClearColor(this.farCol, 0);
       for (const l of this.lawns) { l.visible = false; l.material.uniformsNeedUpdate = true; } this.U.uLawn.value = this.grass; this.U.uTurf.value = this.scale > 0.6 ? 24 : 6.9; this.U.uCut.value = this.samples ? 0.06 : 0.5;
       if (useMirror) {                                      // the camera, reflected in the water
         const e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], ux = e[4], uy = e[5], uz = e[6];
@@ -101,7 +116,7 @@ BR.module(function (BR) {
         if (this.thin) this.thin(p, true, plane); U.uCamW.value = -1e6; U.uPass.value = 1; U.uReflOn.value = 0; U.uCam.value.copy(m.position); U.tRefl.value = null; this.touch();
         r.setRenderTarget(t.refl); r.clear(); r.render(this.scene, m); U.tRefl.value = t.refl.texture;
       }
-      if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.beyond.visible = this.open > 0; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0 && (i === 0 || this.scale > 0.6); });
+      if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.beyond.visible = this.open > 0 || this.wide > -1e4; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0 && (i === 0 || this.scale > 0.6); });
       U.uCamW.value = this.camW; U.uPass.value = 0; U.uReflOn.value = useMirror ? 1 : 0; U.uCam.value.copy(p); U.tScene.value = U.tDepth.value = null; this.touch();
       r.setRenderTarget(t.main); r.clear(); r.render(this.scene, cam);
 

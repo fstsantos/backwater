@@ -286,7 +286,7 @@ BR.module(function (BR) {
         if ((f.x + f.z) % 2 === 0 || r.area < 4) { const [a, b] = f.at(1.8 - HALF * 0.2, 0); L.trims.push({ kind: 'sconce', x: a, z: b, y: 2.05, nx: f.nx, nz: f.nz }); L.lamps.push({ room: r.id, kind: 'none', on: 1, flick: 0, buzz: 0, x: a + f.nx * 0.35, z: b + f.nz * 0.35, y: 2.2, hw: 0.1, hd: 0.1, c: [1.0, 0.83, 0.56], i: 0.72, reach: 4.6, lofty: false }); }
       }
     },
-    [Z.MEADOW](L, rng, r) { meadow(L, rng, r); },
+    [Z.MEADOW](L, rng, r) { if (!r.town) meadow(L, rng, r); else if (r.k === 0) BR.streets.dress(L, rng, r); },
   };
 
   // Is there room for something of radius q on the dry floor here?
@@ -389,7 +389,7 @@ BR.module(function (BR) {
   // Height of the grass. Flat along the walls, where the doors are, and on the hilltop that carries the tower
   const wellGap = (M, x, z) => { let d = 99; for (const w of M.wells) d = Math.min(d, Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1))); return d; };   // metres to the nearest stairwell
   BR.hill = function (M, x, z) {
-    if (!M) return 0; const e = Math.min(x, z, SIDE - x, SIDE - z); if (e < 2.4) return 0;
+    if (!M) return 0; if (M.town) return BR.streets.height(M, x, z); const e = Math.min(x, z, SIDE - x, SIDE - z); if (e < 2.4) return 0;
     let h = 0; for (const b of M.bumps) { const dx = x - b[0], dz = z - b[1], q = (dx * dx + dz * dz) / (b[2] * b[2]); if (q < 1) { const w = 1 - q; h += b[3] * w * w * (1 + 0.5 * q); } }
     h += (Math.sin(x * 0.31 + M.p) + Math.sin(z * 0.37 - M.p) + Math.sin((x + z) * 0.21)) * 0.07 + 0.15; h = Math.max(0, h); if (h > 1.2) h = 1.2 + 1.1 * (1 - Math.exp((1.2 - h) / 1.1));                  // the sky is painted on a ceiling: nobody may put their head through it
     h *= smooth(1.4, 6.5, wellGap(M, x, z));                 // level with the door of a stairwell, or you would look out from under the grass
@@ -411,6 +411,7 @@ BR.module(function (BR) {
     for (let x = 0; x < N; x++) for (const [z, d] of [[0, 2], [N - 1, 3]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });
     for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
   }
+  BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower };   // for streets.js
   // Two platforms with stone stairs up to them. Local axes: u along the stairs, v across, turned in quarters
   function tower(L, M, r) {
     const T = M.tower, k = T.turn, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k], at = (u, v) => [T.x + u * c - v * s, T.z + u * s + v * c], rect = (u0, u1, v0, v1) => { const a = at(u0, v0), b = at(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };

@@ -254,7 +254,7 @@ BR.module(function (BR) {
         let wet = 0; const ws = room0.pool ? room0.s0 : player.s; for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [4, 0], [-4, 0], [0, 4], [0, -4]]) if (BR.seaAt(player.x + a, player.z + b, ws) !== null) wet = Math.max(wet, 1 - Math.hypot(a, b) / 6);
         if (room0.pool && room0.k) wet /= 1 + room0.k;         // water far below a gallery
         this.nearWater = wet; this.set(this.gLap.gain, wet * 0.5 * room0.lap, 0.6);
-        const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? 0.15 : 1 - room * 0.9, 0.35);
+        const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
       if (!env.playing) return;

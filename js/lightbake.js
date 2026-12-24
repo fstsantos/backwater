@@ -105,7 +105,7 @@ BR.module(function (BR) {
     }
     yield;
 
-    const t0 = new Uint16Array(RES * RES * 4), t1 = new Uint16Array(RES * RES * 4), segs = [], AIR = new Map();
+    const t0 = new Uint16Array(RES * RES * 4), t1 = new Uint16Array(RES * RES * 4), segs = [], near4 = new Float32Array(4), AIR = new Map();
     const seen = (l, X0, Z0) => {                         // is a lamp on another storey seen by the whole cell, by none of it, or partly (then every sample looks for itself)
       let some = false, all = true; for (const u of [0.02, 1.8, 3.58]) for (const v of [0.02, 1.8, 3.58]) { const q = clear(X0 + u, Z0 + v, l); if (q) some = true; if (q < 1) all = false; } l.part = all ? 0 : 1; return some;
     };
@@ -123,11 +123,12 @@ BR.module(function (BR) {
           return seen(l, X0, Z0);
         });
         segs.length = 0;                                  // nearby wall pieces, for occlusion
-        const seg = (t, x, z, dx, dz) => {
+        const seg = (t, x, z, dx, dz, line) => {
           if (!t || t === E.BEAM || t === E.RAIL) return; const g = t === E.HOLE ? [1.8, 1.8] : GAP[t] || [1.8, 1.8];
-          if (g[0] > HALF) segs.push([x, z, x + dx * g[0], z + dz * g[0]]); if (g[1] < 3.4) segs.push([x + dx * g[1], z + dz * g[1], x + dx * 3.6, z + dz * 3.6]);
+          if (g[0] > HALF) segs.push([x, z, x + dx * g[0], z + dz * g[0], line]); if (g[1] < 3.4) segs.push([x + dx * g[1], z + dz * g[1], x + dx * 3.6, z + dz * 3.6, line]);
         };
-        for (let a = 0; a < 2; a++) for (let b = -1; b < 2; b++) { seg(EX[i + a + (j + b) * W], (i + a) * CELL, (j + b) * CELL, 0, 1); seg(EZ[i + b + (j + a) * W], (i + b) * CELL, (j + a) * CELL, 1, 0); }
+        const shutX = b => b && EX[k + (b > 0 ? 1 : 0)] === E.WALL, shutZ = b => b && EZ[k + (b > 0 ? W : 0)] === E.WALL;   // what stands behind the wall of this cell is somebody else's
+        for (let a = 0; a < 2; a++) for (let b = -1; b < 2; b++) { if (!shutZ(b)) seg(EX[i + a + (j + b) * W], (i + a) * CELL, (j + b) * CELL, 0, 1, a); if (!shutX(b)) seg(EZ[i + b + (j + a) * W], (i + b) * CELL, (j + a) * CELL, 1, 0, 2 + a); }
         const posts = pillars.filter(p => Math.abs(p[0] - mx) < p[2] + 3.4 && Math.abs(p[1] - mz) < p[2] + 3.4);
         const wW = EX[k], wE = EX[k + 1], wN = EZ[k], wS = EZ[k + W], hollow = me.cv[ci + cj * N] === 1 && !wW && !wE && !wN && !wS;
         // A tunnel swallows the light: a step or two from its mouth there is next to nothing left
@@ -146,7 +147,9 @@ BR.module(function (BR) {
           const tx = CELLT[u < 0 ? wW : wE], tz = CELLT[v < 0 ? wN : wS], tx2 = CELLT[EX[u < 0 ? nz : nz + 1]], tz2 = CELLT[EZ[v < 0 ? nx : nx + W]];
           const w0 = (1 - wx) * (1 - wz), w1 = wx * (1 - wz) * tx, w2 = (1 - wx) * wz * tz, w3 = wx * wz * Math.max(tx * tz2, tz * tx2), ws = 1 / (w0 + w1 + w2 + w3);
           let ao = 1, aos = 1;
-          for (const g of segs) { const ax = g[2] - g[0], az = g[3] - g[1], t = clamp(((px - g[0]) * ax + (pz - g[1]) * az) / (ax * ax + az * az), 0, 1), ex = px - g[0] - ax * t, ez = pz - g[1] - az * t, d = Math.max(0, Math.sqrt(ex * ex + ez * ez) - HALF); ao *= 1 - 0.34 * Math.exp(-d * 4.2); aos *= 1 - 0.18 * Math.exp(-d * 1.5); }
+          near4.fill(99);                                   // the nearest piece of each of the four walls: a wall made of several pieces is still one wall
+          for (const g of segs) { const ax = g[2] - g[0], az = g[3] - g[1], t = clamp(((px - g[0]) * ax + (pz - g[1]) * az) / (ax * ax + az * az), 0, 1), ex = px - g[0] - ax * t, ez = pz - g[1] - az * t, d = Math.max(0, Math.sqrt(ex * ex + ez * ez) - HALF); if (d < near4[g[4]]) near4[g[4]] = d; }
+          for (const d of near4) if (d < 9) { ao *= 1 - 0.34 * Math.exp(-d * 4.2); aos *= 1 - 0.18 * Math.exp(-d * 1.5); }
           for (const p of posts) { const d = Math.max(0, Math.max(Math.abs(px - p[0]), Math.abs(pz - p[1])) - p[2]); ao *= 1 - 0.34 * Math.exp(-d * 4); aos *= 1 - 0.16 * Math.exp(-d * 1.8); }
           const sum = acc[0] * 0.3 + acc[1] * 0.6 + acc[2] * 0.1 + acc[3] * 0.85 + 0.03, dark = mouths ? swallow(lx, lz) : 1; let bounced = 0, all = 0;
           for (let c = 0; c < 4; c++) { const ind = (G[k * 4 + c] * w0 + G[nx * 4 + c] * w1 + G[nz * 4 + c] * w2 + G[nd * 4 + c] * w3) * ws * ao, t = (acc[c] * (0.35 + 0.65 * ao) + ind) * aos; t0[q + c] = half(Math.min(60, t * dark)); bounced += ind * aos; all += t; }

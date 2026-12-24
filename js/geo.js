@@ -6,13 +6,13 @@ BR.module(function (BR) {
   class Geo {
     constructor(cap) {
       const n = this.cap = cap || 2048; this.p = new Float32Array(n * 3); this.n = new Int8Array(n * 4); this.t = new Float32Array(n * 2); this.a = new Uint8Array(n * 4); this.s = new Float32Array(n * 2); this.c = new Uint8Array(n * 4);
-      this.ix = new Uint32Array(n * 2); this.ni = 0; this.sx = new Uint32Array(n); this.ns = 0; this.v = 0; this.fine = false; this.span = [0, 3]; this.tall = 0; this.zone = 0; this.shade = 1; this.mat(T.PAINT, W1);
+      this.ix = new Uint32Array(n * 2); this.ni = 0; this.sx = new Uint32Array(n); this.ns = 0; this.v = 0; this.fine = false; this.span = [0, 3]; this.tall = 0; this.zone = 0; this.shade = 1; this.within = 0; this.mat(T.PAINT, W1);
     }
     // layer: see BR.T. glow: radiance 0..8. mode: 0 steady, 1 follows the chunk's flicker, 2 cut open by the skylight,
     // 3 a lit pane that keeps its colour. tall: 1 for surfaces of a hall that goes on above this storey (their light blends
     // into the next storey's), 2 for things that hang below floor level without being under water. fine: small detail that
-    // is left out of reflections and of distant chunks. zone: the kind of place. shade: baked darkening
-    mat(layer, tint, glow, mode) { this.layer = layer; this.tint = tint || W1; this.glow = glow || 0; this.mode = mode || 0; return this; }
+    // is left out of reflections and of distant chunks. zone: the kind of place. shade: baked darkening. within: the mode of everything that asks for none
+    mat(layer, tint, glow, mode) { this.layer = layer; this.tint = tint || W1; this.glow = glow || 0; this.mode = mode || this.within; return this; }
     grow() {
       const n = this.cap *= 2; for (const [k, Type, m] of [['p', Float32Array, 3], ['n', Int8Array, 4], ['t', Float32Array, 2], ['a', Uint8Array, 4], ['s', Float32Array, 2], ['c', Uint8Array, 4]]) { const o = new Type(n * m); o.set(this[k]); this[k] = o; }
     }

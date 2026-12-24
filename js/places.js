@@ -5,9 +5,9 @@ BR.module(function (BR) {
   // Numbers double as the zone index in the shaders
   const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9 };
 
-  // Surface layers. The first twelve are painted by paint.js. The rest are tilings that the surface shader draws
+  // Surface layers. The first sixteen are painted by paint.js. The rest are tilings that the surface shader draws
   // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
-  const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, SKY: 30, SPACE: 31 };
+  const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, ASPHALT: 12, SHINGLE: 13, CLAP: 14, LEAF: 15, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, SKY: 30, SPACE: 31 };
   BR.TILINGS = [[0.15, 0.15, 0.0048, 0], [0.2, 0.2, 0.0052, 0], [0.3, 0.3, 0.0032, 0], [0.4, 0.4, 0.0050, 0], [0.04, 0.04, 0.0019, 0], [0.18, 0.18, 0.0036, 0], [0.2, 0.2, 0.0028, 0], [0.9, 0.45, 0.0060, 0.5]];
 
   const W1 = [1, 1, 1], INF = 99;
@@ -21,7 +21,7 @@ BR.module(function (BR) {
       absorb: [0.9, 0.5, 0.6], scatter: [0.03, 0.05, 0.02], murk: 0.6, swell: 0, caustic: 0.3, light: [1.0, 1.0, 0.89], lamp: 11, lift: 0.95, wall: [0.80, 0.74, 0.36], gloss: 0.6, vig: 0.55, sight: 9, mirror: 0, ripple: 1 },
     { key: 'flood', name: 'Flooded halls', ceil: 3.2, deep: -1.3, sea: -0.1, fog: [0.46, 0.535, 0.585], haze: 0.0072, see: 1.42,
       absorb: [0.225, 0.036, 0.030], scatter: [0.074, 0.158, 0.168], murk: 0.17, swell: 0.155, caustic: 0.16, light: [0.95, 0.993, 1.04], lamp: 13, lift: 0.76, wall: [0.74, 0.79, 0.83], gloss: 1, vig: 1.12, sight: 34, mirror: 0, ripple: 1 },
-    { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.90, 1.14, 1.29], haze: 0.0046, see: 1.55,
+    { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.76, 0.96, 1.08], haze: 0.0046, see: 1.80,
       absorb: [0.24, 0.062, 0.052], scatter: [0.0030, 0.0145, 0.0148], murk: 0.42, swell: 0.21, caustic: 0.12, light: [0.86, 0.985, 1.10], lamp: 11, lift: 1.3, wall: [0.62, 0.68, 0.74], gloss: 1, vig: 1.15, sight: 60, mirror: 0.02, ripple: 1 },
     { key: 'cave', name: 'The cavern', ceil: 4.3, deep: -1.5, sea: -0.1, fog: [0.25, 0.47, 0.57], haze: 0.0135, see: 1.18,
       absorb: [0.32, 0.075, 0.060], scatter: [0.010, 0.050, 0.067], murk: 0.42, swell: 0.022, caustic: 1.7, light: [0.90, 1.0, 1.05], lamp: 6, lift: 2.6, wall: [0.55, 0.68, 0.72], gloss: 1, vig: 1.1, sight: 22, mirror: 0.05, ripple: 1.6 },
@@ -38,6 +38,8 @@ BR.module(function (BR) {
     { key: 'well', name: 'Stairwell', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.36, 0.35, 0.31], haze: 0.0085, see: 1.5,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.95, 0.82], lamp: 7, lift: 1, wall: [0.55, 0.52, 0.46], gloss: 0.5, vig: 0.8, sight: 5, mirror: 0, ripple: 1 },
   ];
+
+  BR.placeName = r => (r.town ? 'The neighbourhood' : BR.PLACES[r.theme].name);
 
   // A little of every floor is its own: the yellow drifts a shade from storey to storey, and so does how gloomy it gets
   const FLOOR = BR.FLOOR = [
