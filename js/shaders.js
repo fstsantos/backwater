@@ -47,6 +47,11 @@ BR.module(function (BR) {
       float a = texture(tNoise, p * .19 + uTime * vec2(.013, .009)).g, b = texture(tNoise, p * .23 - uTime * vec2(.011, .012) + .37).g;
       float c = min(a, b); return c * c * 3.4;
     }
+    // The same light through still water in full sun: a smaller mesh of thinner threads, as bright on the whole
+    float threads(vec2 p) {
+      p *= 1.55; float a = texture(tNoise, p * .19 + uTime * vec2(.013, .009)).g, b = texture(tNoise, p * .23 - uTime * vec2(.011, .012) + .37).g;
+      float c = a * .72 + b * .42; return c * c * c * 1.77;
+    }
     vec2 chop(vec2 p) { return texture(tWater, p * .14 + uTime * vec2(.011, .007)).xy + texture(tWater, p * .33 - uTime * vec2(.014, .019)).xy - 1.; }
     // Wind-drawn ripples: long along one slanting direction, short and steep across it
     vec2 streak(vec2 p) { const mat2 M = mat2(.82, -.57, .57, .82); vec2 q = M * p, a = texture(tWater, q * vec2(.09, .40) + uTime * vec2(.010, .034)).xy - .5, b = texture(tWater, q * vec2(.21, .90) - uTime * vec2(.012, .047) + .4).xy - .5; return (vec2(a.x * .22, a.y) + vec2(b.x * .22, b.y) * .75) * M; }
@@ -296,7 +301,7 @@ BR.module(function (BR) {
       // ---- water light: bright threads on what is under water, and their reflection crawling over what is above
       float dep = W - P.y;
       if (sunk) {
-        vec2 cp = wall ? vec2(P.x + P.z, P.y * 1.3) : P.xz; float c = web(cp + chop(cp * .5) * .5); light *= exp(-dep * (.4 + .35 * dep) * vAbs.w) * (1. + (c - .42) * web_ * exp(-dep * .22)); if (zone == ${Z.FLOOD}) light *= mix(1., .36, smoothstep(1.35, 2.2, dep)) * (1. - .93 * smoothstep(2.4, 3.0, dep)); light *= mix(vec3(1.), exp(-dep * vAbs.rgb), .7);
+        vec2 cp = wall ? vec2(P.x + P.z, P.y * 1.3) : P.xz; float c = zone == ${Z.CAVE} ? threads(cp + chop(cp * .5) * .35) : web(cp + chop(cp * .5) * .5); light *= exp(-dep * (.4 + .35 * dep) * vAbs.w) * (1. + (c - .42) * web_ * exp(-dep * .22)); if (zone == ${Z.FLOOD}) light *= mix(1., .36, smoothstep(1.35, 2.2, dep)) * (1. - .93 * smoothstep(2.4, 3.0, dep)); light *= mix(vec3(1.), exp(-dep * vAbs.rgb), .7);
       } else if (l1.b * vSca.w > .02 && dist < 45.) {
         float hgt = max(-dep, 0.); vec2 cp = wall ? vec2((P.x + P.z) * .8, P.y * .55) : P.xz * .7; float c = web(cp + chop(P.xz * .5) * .3); light += E * vec3(.8, 1., 1.03) * c * l1.b * web_ * (N.y > .5 ? .05 : .22) * exp(-hgt * .16);
       }
@@ -403,7 +408,7 @@ BR.module(function (BR) {
       vec2 rim = smoothstep(vec2(-.0), vec2(.05), u) * smoothstep(vec2(-.0), vec2(.05), 1. - u); float seen = rim.x * rim.y * (1. - blind);
       if (seen < 1. && !sea) {                              // off the edge of the picture: work out the floor there
         vec3 q = flood ? X : P + T * max(vW.x - base - bed.r, .05) / max(-T.y, .2); vec4 b = bedAt(q.xz, s); if (b.g < -50.) b = bed; float dp = max(vW.x - base - b.r, .05); vec4 fl = place(bed.a, 5); vec2 t = q.xz / fl.a, w = fwidth(t) + .02, j = abs(fract(t + .5) - .5); float line = max(1. - smoothstep(.012, .02 + w.x, j.x), 1. - smoothstep(.012, .02 + w.y, j.y));
-        vec3 fc = fl.rgb * mix(1., .2, line * .8 * (1. - smoothstep(.25, .8, max(w.x, w.y)))) * lightAt(q.xz, s, lp.w) * .92 * exp(-dp * (.4 + .35 * dp) * ab.w) * mix(vec3(1.), exp(-dp * ab.rgb), .7) * (1. + (web(q.xz) - .42) * sc.w); if (b.r < -4. || pit > .5) fc *= .02; low = mix(fc, low, seen);
+        vec3 fc = fl.rgb * mix(1., .2, line * .8 * (1. - smoothstep(.25, .8, max(w.x, w.y)))) * lightAt(q.xz, s, lp.w) * .92 * exp(-dp * (.4 + .35 * dp) * ab.w) * mix(vec3(1.), exp(-dp * ab.rgb), .7) * (1. + ((abs(bed.a - ${f(Z.CAVE)}) < .5 ? threads(q.xz) : web(q.xz)) - .42) * sc.w); if (b.r < -4. || pit > .5) fc *= .02; low = mix(fc, low, seen);
       }
       if (flood) low *= 1. + clamp(dot(g, vec2(.80, .45)) * 1.5, -.26, .40) * smoothstep(1.5, 5., dist);
       if (flood) { sc.rgb *= mix(1., .10, pit); if (pit > .5) len = max(len, 3.); }   // no light gets down into the pits
