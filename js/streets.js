@@ -26,12 +26,17 @@ BR.module(function (BR) {
   function dress(L, rng, r) {
     const kit = BR.kit, seed = BR.getSeed(), G = grid(L.bx, L.bz, L.s), D = G.D, look = new Rng(BR.hash(D.i * 7 + L.s, D.j, seed + 880));   // what the houses of one district have in common
     const paints = look.pick(PAINTS), roof = look.pick(ROOFS), deep = 4 + look.int(2), wide = 5 + look.int(2), yard = 3, porch = look.chance(0.5), louvres = look.chance(0.65), door = look.int(3), park = !(!L.bx && !L.bz) && rng.chance(0.2);
-    const M = L.meadow = { town: true, p: rng.f() * 6, bumps: [], flat: [], wells: L.rooms.filter(q => q.well).map(q => ({ x0: q.x0 * CELL, z0: q.z0 * CELL, x1: q.x1 * CELL, z1: q.z1 * CELL })), tower: null, wheel: null, map: new Uint8Array(K * K), gap: null, houses: [], trees: [], posts: [], letters: [], hedges: [], lines: [] };
+    const more = new Rng(BR.hash(L.bx * 11 + L.s, L.bz, seed + 881)), white = look.chance(0.65), tap = look.pick([[0.86, 0.12, 0.09], [0.98, 0.74, 0.10]]);   // fences, hydrants and hoops are drawn from lots of their own
+    const M = L.meadow = { town: true, p: rng.f() * 6, bumps: [], flat: [], wells: L.rooms.filter(q => q.well).map(q => ({ x0: q.x0 * CELL, z0: q.z0 * CELL, x1: q.x1 * CELL, z1: q.z1 * CELL })), tower: null, wheel: null, map: new Uint8Array(K * K), gap: null, houses: [], trees: [], posts: [], letters: [], hedges: [], lines: [], fences: [], bars: [], taps: [], hoops: [] };
     const map = M.map, busy = new Uint8Array(K * K), cells = (x0, z0, x1, z1, fn) => { for (let z = Math.max(0, z0); z < Math.min(K, z1); z++) for (let x = Math.max(0, x0); x < Math.min(K, x1); x++) fn(x + z * K, x, z); }, fill = (x0, z0, x1, z1, v) => cells(x0, z0, x1, z1, i => { map[i] = v; });
     const roads = [], add = (x0, z0, x1, z1) => roads.push([x0, z0, x1, z1]), a0 = G.north ? 0 : 5, a1 = G.south ? K : K - 5, b0 = G.west ? 0 : 5, b1 = G.east ? K : K - 5;
     add(G.X, a0, G.X + 4, a1); if (!G.north) add(G.X - 2, 5, G.X + 6, 12); if (!G.south) add(G.X - 2, K - 12, G.X + 6, K - 5);
     if (G.Z >= 0) { add(b0, G.Z, b1, G.Z + 4); if (!G.west) add(5, G.Z - 2, 12, G.Z + 6); if (!G.east) add(K - 12, G.Z - 2, K - 5, G.Z + 6); }
     const past = (v, open, d) => (v === 0 || v === K ? v : v + d); for (const [x0, z0, x1, z1] of roads) fill(past(x0, 0, -1), past(z0, 0, -1), past(x1, 0, 1), past(z1, 0, 1), PAVE); for (const q of roads) fill(...q, ROAD);
+    // A little green with a tree in the middle of every turning place
+    const isle = (x, z) => { fill(x, z, x + 2, z + 2, LAWN); cells(x, z, x + 2, z + 2, i => { busy[i] = 1; }); const r = more.range(1.1, 1.5), t = { x: (x + 1) * U, z: (z + 1) * U, y: 0, r, h: more.range(2.5, 3.0) + r * 0.75 }; M.trees.push(t); kit.round(L, t.x, t.z, 0.16, -1, 5); };
+    if (!G.north) isle(G.X + 1, 7); if (!G.south) isle(G.X + 1, K - 9); if (G.Z >= 0) { if (!G.west) isle(7, G.Z + 1); if (!G.east) isle(K - 9, G.Z + 1); }
+    const fence = (x0, z0, x1, z1) => { const o = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1) }; M.fences.push(o); L.solids.push({ x0: o.x0 - 0.06, z0: o.z0 - 0.06, x1: o.x1 + 0.06, z1: o.z1 + 0.06, y0: -1, y1: 0.92, rail: true }); };
     for (const w of L.rooms) if (w.well) { fill(w.x0 * 2, w.z0 * 2, w.x1 * 2, w.z1 * 2, WELL); const [x, z] = BR.doorstep(w); cells(w.x0 * 2 - 1, w.z0 * 2 - 1, w.x1 * 2 + 1, w.z1 * 2 + 1, i => { busy[i] = 1; }); cells(x * 2 - 1, z * 2 - 1, x * 2 + 3, z * 2 + 3, i => { busy[i] = 1; }); }
     for (let i = 0; i < K; i++) for (const [x, z, d] of [[i, 0, 2], [i, K - 1, 3], [0, i, 0], [K - 1, i, 1]]) { const e = kit.edge(L, x >> 1, z >> 1, d); if (e !== BR.E.WALL && e !== BR.E.OPEN) cells(x - 1, z - 1, x + 2, z + 2, k => { busy[k] = 1; }); }   // whoever comes in from the building finds the way clear
 
@@ -48,9 +53,14 @@ BR.module(function (BR) {
       // Some have a cellar, with a way in from outside like a storm shelter: double doors on a slope against the back wall
       { let i = 0; for (let q = 1; q < w; q++) if (Math.abs(mid(q) - (H.flip ? -0.2 : 0.2)) < Math.abs(mid(i) - (H.flip ? -0.2 : 0.2))) i = q; const out = box(yard + dp, yard + dp + 2, a + i, a + i + 1);
         if (rng.chance(0.5) && free(...box(yard + dp, yard + dp + 3, a + i - 1, a + i + 2)) && hollow(...h) && hollow(...out)) { fill(...out, STAIRS); const [p, q, u, o] = out.map(e => e * U); H.cellar = { u: mid(i), x0: p, z0: q, x1: u, z1: o, along: v, wall: v ? (sg > 0 ? p : u) : sg > 0 ? q : o }; cells(...box(yard + dp + 2, yard + dp + 4, a + i, a + i + 1), e => { busy[e] = 1; }); } }
-      M.houses.push(H); solids(L, H, kit, r);
+      M.houses.push(H); solids(L, H, kit, r); const pale = white && more.chance(0.6);
+      if (pale) {                                          // white palings round the front garden, open where the path comes in
+        const e = 0.07, at_ = (p, u) => (v ? [(kerb + sg * p) * U, u * U] : [u * U, (kerb + sg * p) * U]), run = (p, u, q, w) => fence(...at_(p, u), ...at_(q, w)); cells(...box(0, yard, a, a + w), i => { busy[i] = 1; });
+        run(e, a + e, e, a + at - 0.03); run(e, a + at + 1.03, e, a + w - e); run(e, a + e, yard - 0.03, a + e); run(e, a + w - e, yard - 0.03, a + w - e);
+      }
+      if (more.chance(0.35)) { const u = (drive[0] + drive[1]) / 2 * U, c = (kerb + sg * (yard + 2.1)) * U, q = v ? [c, u] : [u, c]; M.hoops.push({ x: q[0], z: q[1], nx: v ? -sg : 0, nz: v ? 0 : -sg }); kit.round(L, q[0], q[1], 0.07, -1, 3.4); }
       if ((H.cellar ? free(...garden.map((e, i) => (v ? i === (sg > 0 ? 0 : 2) : i === (sg > 0 ? 1 : 3)) ? e + sg * 3 : e)) : free(...garden)) && rng.chance(0.6)) {            // a hedge round the back garden, with a way in beside the house
-        cells(...garden, i => { busy[i] = 2; }); const [gx0, gz0, gx1, gz1] = garden.map(q => q * U), t = 0.35, far = v ? (sg > 0 ? gx1 : gx0) : sg > 0 ? gz1 : gz0, put = (p, q, u, w) => { const o = { x0: Math.min(p, u), z0: Math.min(q, w), x1: Math.max(p, u), z1: Math.max(q, w) }; M.hedges.push(o); L.solids.push(Object.assign({ y0: -1, y1: 0.98, rail: true }, o)); };
+        cells(...garden, i => { busy[i] = 2; }); const [gx0, gz0, gx1, gz1] = garden.map(q => q * U), t = 0.35, far = v ? (sg > 0 ? gx1 : gx0) : sg > 0 ? gz1 : gz0, put = (p, q, u, w) => { const o = { x0: Math.min(p, u), z0: Math.min(q, w), x1: Math.max(p, u), z1: Math.max(q, w) }; if (pale) { const mx = (o.x0 + o.x1) / 2, mz = (o.z0 + o.z1) / 2; if (o.x1 - o.x0 > o.z1 - o.z0) fence(o.x0 + 0.35, mz, o.x1 - 0.35, mz); else fence(mx, o.z0 + 0.35, mx, o.z1 - 0.35); return; } M.hedges.push(o); L.solids.push(Object.assign({ y0: -1, y1: 0.98, rail: true }, o)); };
         if (v) { put(far - sg * t * 2, gz0, far, gz1); put(sg > 0 ? gx0 + 1.6 : gx0, gz0, sg > 0 ? gx1 : gx1 - 1.6, gz0 + t * 2); put(gx0, gz1 - t * 2, gx1, gz1); } else { put(gx0, far - sg * t * 2, gx1, far); put(gx0, sg > 0 ? gz0 + 1.6 : gz0, gx0 + t * 2, sg > 0 ? gz1 : gz1 - 1.6); put(gx1 - t * 2, gz0, gx1, gz1); }
       }
       { const u = (drive[0] < a ? drive[1] + 0.3 : drive[0] - 0.3) * U, c = (kerb + sg * 0.25) * U, q = v ? [c, u] : [u, c]; M.letters.push({ x: q[0], z: q[1], d, c: H.leaf }); kit.round(L, q[0], q[1], 0.09, -1, 1.15); }
@@ -67,8 +77,18 @@ BR.module(function (BR) {
 
     // Street lamps on the pavement, and the broken line down the middle of the road
     const isRoad = (x, z) => x >= 0 && z >= 0 && x < K && z < K && map[x + z * K] === ROAD, walk = (x, z) => x >= 0 && z >= 0 && x < K && z < K && map[x + z * K] === PAVE;
-    for (let i = 3; i < K; i += 9) for (const [x, z, nx, nz, on] of [[(G.X + (i % 2 ? 0 : 4)) * U + (i % 2 ? -0.35 : 0.35), (i + 0.5) * U, i % 2 ? 1 : -1, 0, walk(G.X + (i % 2 ? -1 : 4), i)], [(i + 0.5) * U, (G.Z + (i % 2 ? 0 : 4)) * U + (i % 2 ? -0.35 : 0.35), 0, i % 2 ? 1 : -1, G.Z >= 0 && walk(i, G.Z + (i % 2 ? -1 : 4))]]) if (on) { M.posts.push({ x, z, nx, nz }); kit.round(L, x, z, 0.11, -1, 5); }
-    for (let i = 0; i < K; i += 2) { if (isRoad(G.X - 1, i) || isRoad(G.X - 1, i + 1)) { /* a crossing or a turning place */ } else if (isRoad(G.X, i) && isRoad(G.X, i + 1)) M.lines.push([(G.X + 2) * U, (i + 1) * U, 0]); if (G.Z >= 0 && !isRoad(i, G.Z - 1) && !isRoad(i + 1, G.Z - 1) && isRoad(i, G.Z) && isRoad(i + 1, G.Z)) M.lines.push([(i + 1) * U, (G.Z + 2) * U, 1]); }
+    const aside = (i, at) => (at(i) !== PATH ? i : at(i + 1) !== PATH ? i + 1 : i - 1);   // never right in front of somebody's door
+    for (let i = 3; i < K; i += 9) for (const [x, z, nx, nz, on] of [[(G.X + (i % 2 ? 0 : 4)) * U + (i % 2 ? -0.35 : 0.35), (aside(i, k => map[G.X + (i % 2 ? -2 : 5) + k * K]) + 0.5) * U, i % 2 ? 1 : -1, 0, walk(G.X + (i % 2 ? -1 : 4), i)], [(aside(i, k => map[k + (G.Z + (i % 2 ? -2 : 5)) * K]) + 0.5) * U, (G.Z + (i % 2 ? 0 : 4)) * U + (i % 2 ? -0.35 : 0.35), 0, i % 2 ? 1 : -1, G.Z >= 0 && walk(i, G.Z + (i % 2 ? -1 : 4))]]) if (on) { M.posts.push({ x, z, nx, nz }); kit.round(L, x, z, 0.11, -1, 5); }
+    const zebra = i => G.Z >= 0 && [G.Z - 1, G.Z + 4].some(q => q === i || q === i + 1), zebraX = i => [G.X - 1, G.X + 4].some(q => q === i || q === i + 1);
+    for (let i = 0; i < K; i += 2) { if (zebra(i)) { /* a zebra crossing */ } else if (isRoad(G.X - 1, i) || isRoad(G.X - 1, i + 1)) { /* a crossing or a turning place */ } else if (isRoad(G.X, i) && isRoad(G.X, i + 1)) M.lines.push([(G.X + 2) * U, (i + 1) * U, 0]); if (G.Z >= 0 && !zebraX(i) && !isRoad(i, G.Z - 1) && !isRoad(i + 1, G.Z - 1) && isRoad(i, G.Z) && isRoad(i + 1, G.Z)) M.lines.push([(i + 1) * U, (G.Z + 2) * U, 1]); }
+
+    if (G.Z >= 0) for (let i = 0; i < 8; i++) {            // where two streets meet one crosses on the stripes
+      const o = (i + 0.5) * 0.9; for (const q of [G.Z - 1, G.Z + 4]) if (isRoad(G.X, q) && walk(G.X - 1, q) && walk(G.X + 4, q)) M.bars.push([G.X * U + o, (q + 0.5) * U, 0.46, 1.45]); for (const q of [G.X - 1, G.X + 4]) if (isRoad(q, G.Z) && walk(q, G.Z - 1) && walk(q, G.Z + 4)) M.bars.push([(q + 0.5) * U, G.Z * U + o, 1.45, 0.46]);
+    }
+    for (let i = 0, n = 2; i < 30 && n > 0; i++) {         // a hydrant or two, clear of the lamps, the drives and the crossings
+      const v = G.Z < 0 || more.chance(0.5), k = 3 + more.int(K - 6), sd = more.chance(0.5), a = (v ? G.X : G.Z) + (sd ? 4 : -1), [tx, tz] = v ? [a, k] : [k, a], [bx, bz] = v ? [sd ? 1 : -1, 0] : [0, sd ? 1 : -1]; if (!walk(tx, tz) || busy[tx + tz * K] || !isRoad(tx - bx, tz - bz) || map[tx + bx + (tz + bz) * K] !== LAWN) continue;
+      const x = (tx + 0.5 + bx * 0.22) * U, z = (tz + 0.5 + bz * 0.22) * U; if (M.posts.some(p => Math.hypot(p.x - x, p.z - z) < 3) || M.taps.some(p => Math.hypot(p.x - x, p.z - z) < 20)) continue; M.taps.push({ x, z, c: tap, v }); kit.round(L, x, z, 0.17, -1, 0.72); n--;
+    }
 
     // How far every corner of the tiles is from anything level, for the lie of the land
     const g = M.gap = new Float32Array((K + 1) * (K + 1)), hard = []; for (let z = 0; z < K; z++) for (let x = 0; x < K; x++) if (map[x + z * K] || busy[x + z * K]) hard.push([x, z]);
@@ -78,7 +98,7 @@ BR.module(function (BR) {
     // Trees, round as if from a toy box
     for (let i = 0, n = park ? 9 : 6; i < 40 && n > 0; i++) {
       const x = rng.range(2.5, SIDE - 2.5), z = rng.range(2.5, SIDE - 2.5), i0 = Math.floor(x / U) + Math.floor(z / U) * K; if (map[i0] || busy[i0] || gapAt(M, x, z) < 0.9) continue;
-      if (M.trees.some(t => Math.hypot(t.x - x, t.z - z) < 4.5) || M.houses.some(h => x > h.x0 - 2.2 && x < h.x1 + 2.2 && z > h.z0 - 2.2 && z < h.z1 + 2.2) || M.flat.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 2.5)) continue;
+      if (M.trees.some(t => Math.hypot(t.x - x, t.z - z) < 4.5) || M.fences.some(f => x > f.x0 - 0.6 && x < f.x1 + 0.6 && z > f.z0 - 0.6 && z < f.z1 + 0.6) || M.houses.some(h => x > h.x0 - 2.2 && x < h.x1 + 2.2 && z > h.z0 - 2.2 && z < h.z1 + 2.2) || M.flat.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 2.5)) continue;
       const rad = rng.range(0.95, 1.9), y = lawn(M, x, z); M.trees.push({ x, z, y, r: rad, h: y + rng.range(2.3, 3.0) + rad * 0.75 }); kit.round(L, x, z, 0.16, -1, 5); n--;
     }
     for (let z = 0; z < BR.BLOCK; z++) for (const [x, d] of [[0, 0], [BR.BLOCK - 1, 1]]) glow(x, z, d); for (let x = 0; x < BR.BLOCK; x++) for (const [z, d] of [[0, 2], [BR.BLOCK - 1, 3]]) glow(x, z, d);
@@ -165,6 +185,7 @@ BR.module(function (BR) {
       for (const [k, e, o] of [[-0.06, -0.25, 0.3], [0.13, 0.3, 1.0], [0.33, 1.0, PEAK]]) { const y0 = h.top + e, y1 = h.top + o; const a = k * d; if (v ? box(h.x0 + a, y0, h.z0 - 0.3, h.x1 - a, y1, h.z1 + 0.3) : box(h.x0 - 0.3, y0, h.z0 + a, h.x1 + 0.3, y1, h.z1 - a)) return 1; }
     }
     for (const t of M.trees) { const dy = t.h - y; if (dy <= 0) continue; const k = dy / D[1], d = Math.hypot(x + D[0] * k - t.x, z + D[2] * k - t.z); s = Math.max(s, smooth(t.r * 1.15, t.r * 0.8, d)); }
+    for (const q of M.fences) if (s < 0.42 && y < 0.8 && x < q.x1 + 0.1 && z < q.z1 + 0.1 && x > q.x0 - 1.1 && z > q.z0 - 1.1 && box(q.x0 - 0.04, 0.1, q.z0 - 0.04, q.x1 + 0.04, 0.82, q.z1 + 0.04)) s = 0.42;   // light falls through between the palings
     for (const q of M.hedges) if (y < 0.9 && x < q.x1 && z < q.z1 && x > q.x0 - 1 && z > q.z0 - 1 && box(q.x0, -1, q.z0, q.x1, 0.95, q.z1)) return 1;
     return s;
   }
@@ -222,13 +243,26 @@ BR.module(function (BR) {
           const e = hw + b + 0.02, far = c + s * (e + 0.36); if (Math.abs(far) > W - 0.12 || w.ops.some(q => q !== o && Math.min(Math.abs(q.a - far), Math.abs(q.b - far)) < 0.16) || w.ops.some(q => q !== o && far > q.a && far < q.b)) continue;
           const k = w.along && w.out < 0 ? -1 : 1, p = s * k > 0 ? e : -e - 0.34, y0 = o.y0 - 0.06, y1 = o.y1 + 0.06; g.mat(T.PAINT, H.leaf); S.bar(g, F, p, p + 0.34, y0, y1, 0, 0.035); g.mat(T.CLAP, H.leaf.map(v => v * 0.92)); for (const [a, z] of [[y0 + 0.05, (y0 + y1) / 2 - 0.025], [(y0 + y1) / 2 + 0.025, y1 - 0.05]]) g.quad(F.p(p + 0.045, a, 0.038), F.p(p + 0.295, a, 0.038), F.p(p + 0.295, z, 0.038), F.p(p + 0.045, z, 0.038), F.n, [[p * 3, a * 3], [p * 3 + 0.75, a * 3], [p * 3 + 0.75, z * 3], [p * 3, z * 3]]);
         }
-        g.mat(T.PAINT, WHITE); if (o.win) { S.bar(g, F, -hw - b - 0.03, hw + b + 0.03, o.y0 - b, o.y0, 0, 0.09); const my = (o.y0 + o.y1) / 2, back = S.frame(q[0] - out[0] * w.t, q[2] - out[2] * w.t, -out[0], -out[2]); S.bar(g, F, -0.022, 0.022, o.y0, o.y1, -0.11, -0.07, 'tb'); S.bar(g, F, -hw, hw, my - 0.03, my + 0.03, -0.12, -0.06, 'lr'); g.mat(T.PAINT, WHITE, 0, INDOORS); g.shade = 0.34; S.bar(g, back, -0.022, 0.022, o.y0, o.y1, -0.13, -0.09, 'tb'); S.bar(g, back, -hw, hw, my - 0.03, my + 0.03, -0.14, -0.08, 'lr'); g.shade = 1; }
+        g.mat(T.PAINT, WHITE); if (o.win) { S.bar(g, F, -hw - b - 0.03, hw + b + 0.03, o.y0 - b, o.y0, 0, 0.09); const my = (o.y0 + o.y1) / 2, back = S.frame(q[0] - out[0] * w.t, q[2] - out[2] * w.t, -out[0], -out[2]); S.bar(g, F, -0.022, 0.022, o.y0, o.y1, -0.09, -0.07, 'tb'); S.bar(g, F, -hw, hw, my - 0.03, my + 0.03, -0.09, -0.06, 'lr'); g.mat(T.PAINT, WHITE, 0, INDOORS); g.shade = 0.34; S.bar(g, back, -0.022, 0.022, o.y0, o.y1, -0.11, -0.09, 'tb'); S.bar(g, back, -hw, hw, my - 0.03, my + 0.03, -0.11, -0.08, 'lr');   /* the outer half of every bar belongs to the day, the inner half to the room */ g.shade = 1; }
         if (out[0] * BR.SUN[0] + out[2] * BR.SUN[2] > 0) {   // the sun is on this side
           const fall = (a, y) => { const p = at(a, y, -w.out * t), k = (y - FLOOR) / BR.SUN[1]; return [p[0] - BR.SUN[0] * k, FLOOR + 0.008, p[2] - BR.SUN[2] * k]; }, top = eave ? Math.min(o.y1, WALL - 0.72) : o.y1, half = (o.y0 + top) / 2, bits = o.win ? [[o.a + 0.03, c - 0.03, o.y0, half - 0.03], [c + 0.03, o.b - 0.03, o.y0, half - 0.03], [o.a + 0.03, c - 0.03, half + 0.03, top], [c + 0.03, o.b - 0.03, half + 0.03, top]] : [[o.a, o.b, o.y0 + 0.05, H.porch ? 1.2 : top]];
           for (const [p, q, y0, y1] of bits) { const O = fall(p, y0), a = fall(q, y0), b = fall(p, y1); mark(m, 'patch', O, a.map((v, i) => v - O[i]), b.map((v, i) => v - O[i]), [0, 1, 0], [1.0, 0.93, 0.76], 3.4); }
         }
       } else { g.fine = true; for (const k of [-1, 1]) { const q = at(c, 0, k * t), n = (w.along ? nV : nU).map(v => v * k), F = S.frame(q[0], q[2], n[0], n[2]); g.mat(T.PAINT, WHITE, 0, INDOORS); g.shade = 0.4; for (const e of [-1, 1]) S.bar(g, F, e > 0 ? hw : -hw - 0.07, e > 0 ? hw + 0.07 : -hw, FLOOR, o.y1 + 0.07, 0, 0.02); S.bar(g, F, -hw, hw, o.y1, o.y1 + 0.07, 0, 0.02); g.shade = 1; } g.fine = false; }
     }
+    // Light switches beside the doors and sockets under the windows
+    { g.fine = true; const plate = (w, a, y, k, hw, hh, d, tint) => { const c = w.c + k * w.t / 2, at = (a, y, e) => (w.along ? P(a, y, c + k * e) : P(c + k * e, y, a)), p = at(a - hw, y - hh, 0), q = at(a + hw, y + hh, d); g.mat(T.PAINT, tint, 0, INDOORS); g.shade = Math.max(0.12, w.along ? day(a, y, c, 0, 0, k) : day(c, y, a, k, 0, 0)); g.block(Math.min(p[0], q[0]), y - hh, Math.min(p[2], q[2]), Math.max(p[0], q[0]), y + hh, Math.max(p[2], q[2])); g.shade = 1; };
+      for (const w of walls) for (const o of w.ops) {
+        const k = w.out ? -w.out : 1; if (o.win) { const a = o.a + 0.22; plate(w, a, FLOOR + 0.32, k, 0.042, 0.042, 0.010, [1.04, 1.03, 0.98]); for (const e of [-0.012, 0.012]) plate(w, a + e, FLOOR + 0.32, k, 0.004, 0.010, 0.0115, [0.12, 0.12, 0.12]); continue; }
+        const s = o.main ? (H.flip ? -1 : 1) : H.rnd < 0.5 ? 1 : -1, a = s > 0 ? o.b + 0.20 : o.a - 0.20; if (a < w.a0 + 0.25 || a > w.a1 - 0.25 || w.ops.some(q => q !== o && a > q.a - 0.2 && a < q.b + 0.2) || walls.some(q => q !== w && q.along !== w.along && Math.abs(q.c - a) < 0.2)) continue; plate(w, a, FLOOR + 1.15, k, 0.038, 0.060, 0.010, [1.04, 1.03, 0.98]); plate(w, a, FLOOR + 1.155, k, 0.008, 0.016, 0.020, WHITE);
+      } g.fine = false; }
+    // What stood here has left four dents in the carpet, and where a rug lay the carpet has kept its colour
+    list.forEach((q, i) => {
+      const r = new Rng(Math.floor(H.rnd * 1e9) + (fl === floors[0] ? 0 : 500) + i * 17), h = st && [Math.min(st.from, st.to), Math.max(st.from, st.to), st.v0, st.v1], hit = h && q.u0 < h[1] && q.u1 > h[0] && q.v0 < h[3] && q.v1 > h[2], v1 = hit ? h[2] - 0.15 : q.v1; if (q.tiled || !r.chance(0.7)) return;
+      const lay = (id, u, v, hu, hv, tint, gain) => { const p = P(u - hu, FLOOR + 0.006, v - hv); mark(m, id, p, nU.map(e => e * 2 * hu), nV.map(e => e * 2 * hv), [0, 1, 0], tint, gain); };
+      const hu = r.range(0.42, 0.75), hv = r.range(0.30, 0.45), room = (a, b) => (q.u1 - q.u0 > 2 * a + 1 && v1 - q.v0 > 2 * b + 0.8 ? [r.range(q.u0 + a + 0.45, q.u1 - a - 0.45), r.range(q.v0 + b + 0.35, v1 - b - 0.35)] : null), t = room(hu, hv); if (t) for (const a of [-1, 1]) for (const b of [-1, 1]) lay('blob', t[0] + a * hu, t[1] + b * hv, 0.055, 0.055, [0.42, 0.40, 0.36], 0);
+      const wu = r.range(0.75, 1.15), wv = r.range(0.5, 0.8), c = r.chance(0.6) && room(wu, wv); if (c) lay('patch', c[0], c[1], wu, wv, [1.0, 0.985, 0.95], 0.17);
+    });
     // Floors and ceilings, open where the stairs come up
     for (const q of list) {
       const u0 = q.u0 + (q.u0 === -W ? OUT : 0), u1 = q.u1 - (q.u1 === W ? OUT : 0), v0 = q.v0 + (q.v0 === 0 ? OUT : 0), v1 = q.v1 - (q.v1 === D ? OUT : 0), upper = fl !== floors[0]; if (q.tiled) g.mat(T.DECK, [0.90, 0.90, 0.86], 0, INDOORS); else g.mat(T.CARPET, paper ? W1 : [1.02, 1.0, 1.04], 0, INDOORS);
@@ -317,6 +351,18 @@ BR.module(function (BR) {
     if (r.chance(0.6)) write('tally', r.range(u0 + 1.4, u1 - 1.4), v0, nV, 1.05, 0.62, 0.62); if (r.chance(0.4)) { const id = r.pick(['stay', 'they', 'asmHalt', 'asmKey', 'wakeA']), k = id.startsWith('asm') ? 0.25 : 0.5; write(id, u1, r.range(v0 + 1.4, v1 - 1.4), neg(nU), 0.95, 1.3, 1.3 * k); }
   }
 
+  // White palings between two points, along x or along z, with a post every two metres
+  function palings(g, f, ox, oz) {
+    const along = f.x1 - f.x0 > f.z1 - f.z0, a0 = along ? f.x0 : f.z0, len = (along ? f.x1 : f.z1) - a0, c = (along ? f.z0 - oz : f.x0 - ox), o = a0 - (along ? ox : oz), P = (a, y, d) => (along ? [a, y, c + d] : [c + d, y, a]), N = (a, y, d) => (along ? [a, y, d] : [d, y, a]); if (len < 0.3) return; g.mat(T.PAINT, WHITE);
+    const n = Math.max(2, Math.round(len / 0.165)), st = len / n, w = 0.042, t = 0.012, y0 = 0.07, y1 = 0.76, y2 = 0.86, face = (p, q, u, v, nn) => { const flip = (() => { const A = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], B = [v[0] - p[0], v[1] - p[1], v[2] - p[2]]; return (A[1] * B[2] - A[2] * B[1]) * nn[0] + (A[2] * B[0] - A[0] * B[2]) * nn[1] + (A[0] * B[1] - A[1] * B[0]) * nn[2] < 0; })(); const uv = [[0, 0], [0.1, 0], [0.1, 0.8], [0, 0.8]]; if (flip) g.quad(p, v, u, q, nn, uv); else g.quad(p, q, u, v, nn, uv); };
+    for (let i = 0; i < n; i++) {
+      const a = o + (i + 0.5) * st, b = w * 0.12; for (const d of [-t, t]) { const s = Math.sign(d); face(P(a - w, y0, d), P(a + w, y0, d), P(a + w, y1, d), P(a - w, y1, d), N(0, 0, s)); face(P(a - w, y1, d), P(a + w, y1, d), P(a + b, y2, d), P(a - b, y2, d), N(0, 0, s)); }
+      for (const s of [-1, 1]) face(P(a + s * w, y0, -t), P(a + s * w, y0, t), P(a + s * w, y1, t), P(a + s * w, y1, -t), N(s, 0, 0));
+    }
+    const bar = (a, b, h0, h1, d0, d1) => { const p = P(a, h0, d0), q = P(b, h1, d1); g.block(Math.min(p[0], q[0]), h0, Math.min(p[2], q[2]), Math.max(p[0], q[0]), h1, Math.max(p[2], q[2])); };
+    bar(o, o + len, 0.22, 0.29, -0.038, -0.013); bar(o, o + len, 0.58, 0.65, -0.038, -0.013); const m = Math.max(1, Math.round(len / 2)); for (let i = 0; i <= m; i++) { const a = o + len * i / m; bar(a - 0.045, a + 0.045, -0.05, 0.93, -0.06, 0.03); }
+  }
+
   // Everything that belongs to one chunk, by where its middle is
   function build(g, m, M, ox, oz) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
@@ -325,6 +371,17 @@ BR.module(function (BR) {
     g.zone = Z.MEADOW;
     for (const p of M.posts) if (own(p.x, p.z)) {          // a street lamp, off like all the others
       const x = p.x - ox, z = p.z - oz; g.mat(T.PAINT, [0.30, 0.36, 0.36]); g.lathe(x, z, [[0.10, -0.02], [0.10, 0.5], [0.055, 0.62], [0.045, 4.2]], 10); g.tube([[x, 4.15, z], [x + p.nx * 0.12, 4.42, z + p.nz * 0.12], [x + p.nx * 0.5, 4.58, z + p.nz * 0.5], [x + p.nx * 1.25, 4.60, z + p.nz * 1.25]], 0.035, 8); g.box(x + p.nx * 1.35, 4.52, z + p.nz * 1.35, p.nx ? 0.62 : 0.24, 0.11, p.nx ? 0.24 : 0.62); g.mat(T.PAINT, [1.0, 0.98, 0.90]); g.box(x + p.nx * 1.38, 4.50, z + p.nz * 1.38, p.nx ? 0.46 : 0.17, 0.025, p.nx ? 0.17 : 0.46);
+    }
+    const blot = (x, z, r, y = 0.014) => mark(m, 'blob', [x - r, y, z - r], [2 * r, 0, 0], [0, 0, 2 * r], [0, 1, 0], [0.25, 0.25, 0.25], 0);
+    for (const [x, z, a, b] of M.bars) if (own(x, z)) mark(m, 'patch', [x - ox - a / 2, -KERB + 0.006, z - oz - b / 2], [a, 0, 0], [0, 0, b], [0, 1, 0], [1.0, 0.98, 0.90], 4.0);
+    for (const f of M.fences) if (own((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2)) palings(g, f, ox, oz);
+    for (const p of M.taps) if (own(p.x, p.z)) {           // a hydrant
+      const x = p.x - ox, z = p.z - oz; blot(x, z, 0.34); g.mat(T.PLUSH, p.c, 0, 4); g.lathe(x, z, [[0.155, -0.02], [0.155, 0.05], [0.105, 0.07], [0.100, 0.46], [0.135, 0.47], [0.135, 0.52], [0.105, 0.57], [0.055, 0.63], [0.030, 0.64], [0.030, 0.70], [0.002, 0.70]], 14); g.tube(p.v ? [[x, 0.36, z - 0.17], [x, 0.36, z + 0.17]] : [[x - 0.17, 0.36, z], [x + 0.17, 0.36, z]], 0.052, 10); g.tube(p.v ? [[x - 0.16, 0.30, z], [x + 0.16, 0.30, z]] : [[x, 0.30, z - 0.16], [x, 0.30, z + 0.16]], 0.066, 10);
+    }
+    for (const p of M.hoops) if (own(p.x, p.z)) {          // a basketball hoop at the end of a drive
+      const x = p.x - ox, z = p.z - oz, X = d => x + p.nx * d, Q = d => z + p.nz * d, v = p.nx !== 0, box = (d, y, w, h, t) => g.box(X(d), y, Q(d), v ? t : w, h, v ? w : t); blot(x, z, 0.22); g.mat(T.PAINT, [0.34, 0.37, 0.40]); g.tube([[x, -0.05, z], [x, 3.05, z], [X(0.16), 3.28, Q(0.16)], [X(0.5), 3.34, Q(0.5)]], 0.045, 9);
+      g.mat(T.PAINT, WHITE); box(0.52, 2.94, 1.20, 0.82, 0.035); g.mat(T.PLUSH, [0.88, 0.16, 0.08], 0, 4); for (const [w, h, y, e] of [[0.50, 0.035, 3.08, 0], [0.50, 0.035, 3.42, 0], [0.035, 0.37, 3.08, -0.235], [0.035, 0.37, 3.08, 0.235]]) g.box(X(0.543) + (v ? 0 : e), y, Q(0.543) + (v ? e : 0), v ? 0.012 : w, h, v ? w : 0.012);
+      g.mat(T.PLUSH, [1.0, 0.40, 0.08], 0, 4); const ring = []; for (let i = 0; i <= 18; i++) { const a = i / 18 * 6.283185307; ring.push([X(0.80) + Math.cos(a) * 0.23, 3.05, Q(0.80) + Math.sin(a) * 0.23]); } g.tube(ring, 0.011, 6);
     }
     for (const p of M.letters) if (own(p.x, p.z)) { const x = p.x - ox, z = p.z - oz, v = p.d < 2; g.mat(T.PAINT, WHITE); g.box(x, -0.05, z, 0.09, 1.0, 0.09, 0, 'tb'); g.mat(T.PLUSH, p.c, 0, 4); g.box(x, 0.93, z, v ? 0.46 : 0.20, 0.17, v ? 0.20 : 0.46); g.tube(v ? [[x - 0.23, 1.10, z], [x + 0.23, 1.10, z]] : [[x, 1.10, z - 0.23], [x, 1.10, z + 0.23]], 0.10, 10); }
     for (const h of M.hedges) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) {
