@@ -421,7 +421,7 @@ BR.module(function (BR) {
 
   // ---- stairs between the storeys --------------------------------------------------------------
   // Everything you can stand on besides the floors: { x0, z0, x1, z1 } in metres, from height y0 to y1 climbing towards
-  // dir (0 +x, 1 -x, 2 +z, 3 -z). solid: down to the ground; t: thickness if not; guard: has parapets, you cannot fall off
+  // dir (0 +x, 1 -x, 2 +z, 3 -z). solid: down to the ground; t: thickness if not; guard: has parapets, you cannot fall off by mistake
   const fill = (arr, b, v) => { for (let z = b.z0; z < b.z1; z++) for (let x = b.x0; x < b.x1; x++) arr[x + z * NS] = v; };
   const metres = b => ({ x0: b.x0 * SUBM, z0: b.z0 * SUBM, x1: b.x1 * SUBM, z1: b.z1 * SUBM });
   function stairs(L, r) {
@@ -431,7 +431,10 @@ BR.module(function (BR) {
       const d = r.ax ? 2 : 0;
       if (r.k > 0) fill(L.h, box(2, 8, 0, 4), VOID);
       if (!r.last) { put(box(2, 7, 0, 2), 0, RISE / 2, d + r.flip, 'well', { solid: r.k === 0 }); put(box(7, 8, 0, 4), RISE / 2, RISE / 2, d, 'half'); put(box(2, 7, 2, 4), RISE / 2, RISE, d + 1 - r.flip, 'well'); }
-      const m = metres(box(2, 7, 2, 2)); L.bars.push(r.ax ? [m.x0 - 0.13, m.z0, m.x0 + 0.13, m.z1] : [m.x0, m.z0 - 0.13, m.x1, m.z0 + 0.13]);
+      // The parapets between the two lanes, in short stretches that climb with the stairs; above them the well is open
+      for (const o of [r.last ? null : 0, r.k > 0 ? -RISE : null]) if (o !== null) for (let u = 2; u < 7; u += 0.5) for (const back of [0, 1]) {
+        const m = metres(box(u, u + 0.5, 2, 2)), t = (u - 1.75) / 5, y = o + RISE / 2 * (back ? 2 - t : t); L.bars.push(Object.assign(r.ax ? { x0: m.x0 - 0.13, z0: m.z0, x1: m.x0 + 0.13, z1: m.z1 } : { x0: m.x0, z0: m.z0 - 0.13, x1: m.x1, z1: m.z0 + 0.13 }, { y0: !back && r.k === 0 && !o ? -99 : y - 0.56, y1: y + 0.8, rail: true }));
+      }
       const [x, z, west, ex, ez] = doorstep(r);
       if (x >= 0 && z >= 0 && x < N && z < N && !L.cv[x + z * N]) { if (west) L.ex[ex + ez * M1] = E.DOOR; else L.ez[ex + ez * N] = E.DOOR; }
       L.wells.push({ x0: r.x0 * CELL, x1: r.x1 * CELL, z0: r.z0 * CELL, z1: r.z1 * CELL, ax: r.ax, flip: r.flip, last: r.last, k: r.k, room: r.id });
@@ -515,7 +518,7 @@ BR.module(function (BR) {
     // what can be walked on and what is in the way, by cell
     const bin = list => { const o = new Array(N * N).fill(null); for (const q of list) if (q.x1 > 0 && q.z1 > 0 && q.x0 < SIDE && q.z0 < SIDE) for (let z = Math.max(0, Math.floor(q.z0 / CELL)); z <= Math.min(N - 1, Math.floor(q.z1 / CELL)); z++) for (let x = Math.max(0, Math.floor(q.x0 / CELL)); x <= Math.min(N - 1, Math.floor(q.x1 / CELL)); x++) (o[x + z * N] || (o[x + z * N] = [])).push(q); return o; };
     L.bins = bin(L.walks);
-    L.hits = bin(L.solids.concat(L.pillars.map(q => ({ x0: q.x - q.s, z0: q.z - q.s, x1: q.x + q.s, z1: q.z + q.s, y0: -99, y1: 99, round: q.round })), L.bars.map(b => ({ x0: b[0], z0: b[1], x1: b[2], z1: b[3], y0: -99, y1: 99 }))));
+    L.hits = bin(L.solids.concat(L.pillars.map(q => ({ x0: q.x - q.s, z0: q.z - q.s, x1: q.x + q.s, z1: q.z + q.s, y0: -99, y1: 99, round: q.round })), L.bars));
     return fullCache.set(k, L);
   }
 

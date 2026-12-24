@@ -17,11 +17,11 @@ Add `?seed=anything` to the address (or use the menu) to walk the same maze agai
 | W A S D | walk |
 | Mouse | look |
 | Shift | run |
-| Space / C | jump or swim up / dive |
+| Space / C | jump, climb over or swim up / dive |
 | Esc | menu |
 | / | console |
 
-Stairwells are marked EXIT and have the floor number painted on the wall. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked.
+Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked.
 Some lamps flicker, and now and then the power or the picture fails. With reduced motion switched on in the system settings, all of that stops.
 If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, the grain and the tape faults.
 
@@ -65,7 +65,7 @@ A browser is counted once, the first time somebody in it enters the maze. The nu
 | `js/shaders.js`, `js/render.js` | tiles, surfaces, water, reflections, sky, grass, bloom, the camera's lens |
 | `js/sources.js` | where music plays, and how it travels through corridors |
 | `js/songs.js` | the scores and instruments |
-| `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `REACH` how far it carries |
+| `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `STEPS` that of your own steps, `REACH` how far it carries |
 | `js/console.js` | the console and the arrow that points to Saturn. Its window is chosen in `js/layout.js` (`BR.saturn`), its traces are scattered in `js/dress.js` (`traces`) |
 | `js/tally.js` | the number of visitors at the foot of the menu |
 | `js/report.js` | pictures, recordings and notes about problems, and the way back to where they were made |

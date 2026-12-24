@@ -142,7 +142,7 @@ BR.module(function (BR) {
   const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game);
   game.wake = wake; game.fresh = seed => { game.started = false; $('walked').hidden = true; $('lead').hidden = false; spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
-  game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
+  game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
   let last = 0, pool = 0, lum = 1.6, see = 1, outage = 90, tear = 50;
   game.power = 1;
 

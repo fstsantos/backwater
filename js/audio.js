@@ -4,6 +4,8 @@
 BR.module(function (BR) {
   const { Rng, CELL, CHUNK, RISE, Z, clamp } = BR;
   const SONGS = 0.38;                                    // overall song level behind the menu's Songs slider
+  const STEPS = 0.42, WET = 0.55;                        // how loud your own steps and landings are, and your own splashing about
+  const DEEP = 0.50;                                     // how loud it is under water
   const REACH = 38;                                      // metres of corridor after which a song is gone
 
   BR.Audio = class {
@@ -51,6 +53,21 @@ BR.module(function (BR) {
       this.wet = this.gain(1, this.vOffice, this.vPool); this.wetMus = this.gain(1, this.wet);
       const r = new Rng(3), nb = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = r.f() * 2 - 1;
 
+      // Steps in grass: the dull weight of a heel and then of the toes, and over it the blades, each a tiny crackle of its own
+      { const r = new Rng(41); this.turf = Array.from({ length: 8 }, () => {
+        const sr = c.sampleRate, b = c.createBuffer(1, Math.floor(sr * 0.42), sr), d = b.getChannelData(0), n = d.length, toe = 0.09 + r.f() * 0.04, heavy = 0.8 + r.f() * 0.4;
+        const low = new Float32Array(n); for (const [t0, a, tau, f, v] of [[0.004, 0.007, 0.028, 230, 1], [toe, 0.014, 0.036, 270, 0.26]]) { const k = 1 - Math.exp(-6.283 * f * (0.85 + r.f() * 0.3) / sr), s = Math.floor(t0 * sr); let p = 0, q = 0; for (let i = s; i < n; i++) { const t = (i - s) / sr; p += ((r.f() * 2 - 1) - p) * k; q += (p - q) * k; low[i] += q * v * heavy * Math.min(1, t / a) * Math.exp(-Math.max(0, t - a) / tau); } }
+        const bend = new Float32Array(n); { let p = 0, q = 0, e = 0, w = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = r.f() * 2 - 1; p += (x - p) * 0.11; q += (p - q) * 0.035; if (i % 90 === 0) w = Math.pow(r.f(), 2); e += (w - e) * 0.02; bend[i] = (p - q) * e * (Math.exp(-Math.pow((t - 0.050) / 0.042, 2)) + 0.3 * Math.exp(-Math.pow((t - toe - 0.03) / 0.045, 2))); } }   // damp stalks giving way
+        const blades = new Float32Array(n), count = 55 + r.int(35), bell = () => (r.f() + r.f() + r.f()) / 1.5 - 1;
+        for (let g = 0; g < count; g++) {
+          const heel = r.f() < 0.62, t0 = heel ? 0.055 + bell() * 0.055 : toe + 0.045 + bell() * 0.095, s = Math.max(0, Math.floor(t0 * sr)), f = 900 * Math.pow(5.2, r.f()), len = Math.floor((0.0015 + 0.006 * r.f() * r.f()) * sr), v = (heel ? 1 : 0.42) * (0.12 + 0.6 * Math.pow(r.f(), 2.5)), w = 6.283 * f / sr, R0 = Math.exp(-w / (2 * (0.9 + r.f() * 1.3))), a1 = 2 * R0 * Math.cos(w), a2 = -R0 * R0, m = (1 - R0) * 1.6; let y1 = 0, y2 = 0;
+          for (let i = 0; i < len * 4 && s + i < n; i++) { const y = (i < len * 2 ? (r.f() * 2 - 1) * m : 0) + a1 * y1 + a2 * y2; y2 = y1; y1 = y; blades[s + i] += y * v * Math.min(1, i / 12) * Math.exp(-i / len); }
+        }
+        const level = (x, v) => { let e = 0; for (const q of x) e += q * q; e = v / Math.sqrt(e / n + 1e-12); for (let i = 0; i < n; i++) d[i] += x[i] * e; }; level(low, 0.0085); level(bend, 0.0085); level(blades, 0.0095);
+        let z = 0; for (let i = 0; i < n; i++) { z += (d[i] - z) * 0.62; d[i] = 0.065 * Math.tanh(z / 0.065) * Math.min(1, (n - i) / (sr * 0.05)); }   // nothing in a lawn is as bright as hiss
+        return b;
+      }); }
+
       // fluorescent ballast: mains harmonics plus a rasp gated by the mains
       const hum = this.loop(4, (d, sr) => {
         const H = []; for (let k = 1; k <= 26; k++) H.push([60 * k * 6.283185 / sr, (k % 2 ? 0.10 : 1) * Math.pow(k, -0.85) * (0.6 + 0.8 * r.f()) * (k > 8 && k < 18 ? 1.5 : 1), r.f() * 6.28]);
@@ -65,8 +82,39 @@ BR.module(function (BR) {
         for (let j = 0; j < 90; j++) { const t0 = r.f() * (d.length / sr - 0.2), f = 260 + r.f() * 620, L = 0.03 + r.f() * 0.07, v = 0.02 + r.f() * 0.07, s = Math.floor(t0 * sr), n = Math.floor(L * sr); let p = 0; for (let i = 0; i < n; i++) { const q = i / n; p += 6.283 * f * (1 + q * 0.9) / sr; d[s + i] += Math.sin(p) * v * Math.sin(Math.PI * Math.min(1, q * 6) * 0.5) * (1 - q); } }
       });
       this.gLap = this.playLoop(lap, this.gain(1, this.bAmb, this.gain(0.35, this.wet)));
-      const deep = this.loop(8, (d, sr) => { let a = 0; for (let i = 0; i < d.length; i++) { a += ((r.f() * 2 - 1) - a) * 0.02; d[i] = a * 2.2 + Math.sin(i / sr * 6.283 * 55) * 0.05 + Math.sin(i / sr * 6.283 * 82.5) * 0.03; } });
-      this.gDeep = this.playLoop(deep, this.master);
+      // Water, from its bubbles: each rings like a small bell that goes flat, the bigger the deeper, a little sharper as it nears the surface
+      { const r = new Rng(43), bubbles = (d, sr, count, when, lo, hi, v) => {
+          for (let j = 0; j < count; j++) {
+            const q = lo * Math.pow(hi / lo, Math.pow(r.f(), 1.6)), f = 3 / q, damp = 0.13 / q + 0.0072 * Math.pow(q, -1.5), a = v * Math.pow(q / hi, 0.9) * (0.15 + 0.85 * Math.pow(r.f(), 3)), rise = r.f() < 0.4 ? 0.1 * r.f() : 0, s = Math.floor(when(j / count) * sr), n = Math.min(d.length - s, Math.floor(6 / damp * sr)); let p = 0;
+            if (s >= 0) for (let i = 0; i < n; i++) { const t = i / sr; p += 6.283 * f * (1 + rise * damp * t) / sr; d[s + i] += Math.sin(p) * a * Math.min(1, i / 20) * Math.exp(-damp * t); }
+          }
+        }, make = (sec, fn) => { const b = c.createBuffer(1, Math.floor(sec * c.sampleRate), c.sampleRate); fn(b.getChannelData(0), c.sampleRate); return b; };
+        const deep = this.loop(16, (d, sr) => {              // the dull weight of water all around, never quite still; no tone in it
+          let a = 0, b = 0, h = 0, e = 0, g = 0; const T = d.length / sr, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(210), k2 = lp(55), k3 = lp(620), k4 = lp(280);
+          for (let i = 0; i < d.length; i++) { const t = i / sr, x = r.f() * 2 - 1; a += (x - a) * k1; b += (a - b) * k1; h += (b - h) * k2; e += (x - e) * k3; g += (e - g) * k4; d[i] = (b - h) * (0.75 + 0.25 * Math.sin(t * 6.283 * 3 / 16) * Math.sin(t * 6.283 * 2 / 16 + 1)) + (e - g) * 0.05 * (0.6 + 0.4 * Math.sin(t * 6.283 * 5 / 16 + 2)); }
+          bubbles(d, sr, 16, () => r.f() * (T - 0.3), 0.004, 0.011, 0.05);
+        });
+        this.gDeep = this.playLoop(deep, this.master);
+        // Going in: a soft blow, foam that thins out, and the air that was dragged down coming up again
+        this.plunge = [0, 1, 2].map(() => make(2.2, (d, sr) => {
+          let a = 0, b = 0, e = 0, g = 0, w = 0, m = 0; const lp = f => 1 - Math.exp(-6.283 * f / sr), k = lp(170), k3 = lp(1500), k4 = lp(330);
+          for (let i = 0; i < d.length; i++) { const t = i / sr, x = r.f() * 2 - 1; a += (x - a) * k; b += (a - b) * k; e += (x - e) * k3; g += (e - g) * k4; if (i % 160 === 0) w = r.f(); m += (w - m) * 0.012; d[i] = b * 2.0 * Math.min(1, t / 0.012) * Math.exp(-t / 0.11) + (e - g) * (0.35 + 1.1 * m) * (0.50 * Math.min(1, t / 0.02) * Math.exp(-t / 0.12) + 0.10 * Math.min(1, t / 0.15) * Math.exp(-t / 0.42)); }
+          bubbles(d, sr, 210, () => 0.03 - Math.log(1 - 0.985 * r.f()) * 0.30, 0.0012, 0.0095, 0.10);
+        }));
+        this.trail = [0, 1, 2].map(() => make(1.9, (d, sr) => bubbles(d, sr, 46, u => 0.02 + u * u * 1.4 + r.f() * 0.08, 0.0025, 0.011, 0.20)));   // air rising past the ears
+        // Legs in water. flow: water pushed aside, a band of noise between f0 and f1 that swirls; even: brings a sound to a level and rounds off its peaks
+        const flow = (d, sr, f0, f1, v, env) => { let a = 0, b = 0, e = 0, w = 0, m = 0.5; const k0 = 1 - Math.exp(-6.283 * f0 / sr), k1 = 1 - Math.exp(-6.283 * f1 / sr); for (let i = 0; i < d.length; i++) { a += ((r.f() * 2 - 1) - a) * k1; b += (a - b) * k1; e += (b - e) * k0; if (i % 420 === 0) w = r.f(); m += (w - m) * 0.004; d[i] += (b - e) * (0.45 + 1.1 * m) * v * env(i / sr); } };
+        const swell = (t0, up, down) => t => (t < t0 ? Math.exp(-Math.pow((t - t0) / up, 2)) : Math.exp(-Math.pow((t - t0) / down, 2)));
+        const even = (d, sr, v) => { const n = Math.floor(sr * 0.12); let top = 1e-9; for (let i = 0; i + n <= d.length; i += n >> 1) { let e = 0; for (let j = i; j < i + n; j++) e += d[j] * d[j]; top = Math.max(top, e / n); } const k = v / Math.sqrt(top), c = v * 3.2; for (let i = 0; i < d.length; i++) d[i] = c * Math.tanh(d[i] * k / c) * Math.min(1, (d.length - i) / (sr * 0.06)); };
+        const many = (n, sec, v, fn) => Array.from({ length: n }, () => make(sec, (d, sr) => { fn(d, sr); even(d, sr, v); }));
+        // ankle-deep: the foot goes in, the water closes behind it, and a few drops fall off as it comes out
+        this.shallow = many(6, 0.8, 0.045, (d, sr) => { const out = 0.30 + r.f() * 0.10; flow(d, sr, 260, 1000, 1, swell(0.030, 0.014, 0.045)); flow(d, sr, 300, 1700, 0.34, swell(0.12 + r.f() * 0.04, 0.05, 0.13)); flow(d, sr, 500, 2000, 0.10, swell(out, 0.06, 0.08)); bubbles(d, sr, 26, () => 0.03 - Math.log(1 - 0.95 * r.f()) * 0.075, 0.0014, 0.0060, 0.055); bubbles(d, sr, 9, () => out + r.f() * 0.26, 0.0010, 0.0026, 0.030); });
+        // up to the waist: no splash at all, only the weight of it moving round you
+        this.waist = many(6, 1.1, 0.045, (d, sr) => { const at = 0.24 + r.f() * 0.06; flow(d, sr, 110, 430, 1, swell(at, 0.12, 0.24)); flow(d, sr, 350, 1100, 0.16, swell(at + 0.08, 0.10, 0.22)); bubbles(d, sr, 11, () => at - 0.05 + r.f() * 0.5, 0.0030, 0.0090, 0.030); });
+        this.stroke = many(4, 1.7, 0.045, (d, sr) => { const at = 0.42 + r.f() * 0.08; flow(d, sr, 130, 520, 1, swell(at, 0.20, 0.38)); flow(d, sr, 420, 1500, 0.20, swell(at + 0.05, 0.16, 0.30)); bubbles(d, sr, 20, () => at - 0.1 + r.f() * 0.8, 0.0022, 0.0085, 0.034); });
+        // out again: it runs off your clothes, then drips
+        this.drain = many(3, 2.4, 0.045, (d, sr) => { flow(d, sr, 350, 1800, 1, swell(0.10, 0.05, 0.26)); flow(d, sr, 700, 2600, 0.12, swell(0.35, 0.2, 0.6)); bubbles(d, sr, 70, () => 0.05 - Math.log(1 - 0.97 * r.f()) * 0.60, 0.0009, 0.0036, 0.060); });
+      }
       this.volume(this.vol, this.mus);
     }
 
@@ -80,20 +128,24 @@ BR.module(function (BR) {
       const s = this.ctx.createOscillator(), g = this.gain(0, out); s.type = o.type || 'sine'; s.frequency.setValueAtTime(o.f, t); if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + (o.glide || o.tau * 2));
       const a = o.a || 0.002; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.v, t + a); g.gain.setTargetAtTime(0, t + a + (o.hold || 0), o.tau); s.connect(g); s.start(t); s.stop(t + a + (o.hold || 0) + o.tau * 7); return s;
     }
+    play(set, out, t, v, rate) { const s = this.ctx.createBufferSource(); set.last = ((set.last || 0) + 1 + this.rng.int(set.length - 1)) % set.length; s.buffer = set[set.last]; s.playbackRate.value = (rate || 1) * (0.94 + this.rng.f() * 0.12); s.connect(this.gain(v, out)); s.start(t); }
     bloop(out, t, f, v) { this.tone(out, t, { f, f2: f * 1.9, glide: 0.07, v, tau: 0.03, a: 0.004 }); }
 
     // ---- the player's own noises ---------------------------------------------------------------
-    body(kind, p) {
-      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, out = this.gain(0.75, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : 0.42, this.wet));
+    body(kind, p, deep) {                                  // deep: how far up your legs the water comes, in metres
+      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, own = { carpet: STEPS * 0.63, tile: STEPS, stone: STEPS, grass: STEPS, wade: WET, swim: WET, splash: WET, emerge: WET }[kind] || 1, out = this.gain(0.75 * own, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : own === WET ? 0.22 : 0.42, this.wet));
       if (kind === 'carpet') { this.burst(out, t, { type: 'lowpass', f: 420 * j(), v: 0.17 * p, tau: 0.035, a: 0.008 }); this.tone(out, t, { f: 82 * j(), f2: 48, v: 0.16 * p, tau: 0.035 }); this.burst(out, t + 0.03, { type: 'highpass', f: 2600, v: 0.012 * p, tau: 0.04, a: 0.02 }); }
       else if (kind === 'tile') { this.burst(out, t, { f: 1900 * j(), q: 1.4, v: 0.3 * p, tau: 0.012 }); this.burst(out, t, { type: 'lowpass', f: 600, v: 0.24 * p, tau: 0.025 }); this.tone(out, t, { f: 125 * j(), f2: 70, v: 0.18 * p, tau: 0.03 }); this.burst(out, t + 0.07, { f: 2600 * j(), q: 2, v: 0.035 * p, tau: 0.014 }); }
       else if (kind === 'stone') { this.burst(out, t, { type: 'lowpass', f: 900 * j(), v: 0.26 * p, tau: 0.022 }); this.tone(out, t, { f: 96 * j(), f2: 58, v: 0.24 * p, tau: 0.034 }); this.burst(out, t + 0.02, { f: 3100 * j(), q: 0.8, v: 0.055 * p, tau: 0.035, a: 0.012 }); this.burst(out, t + 0.08, { f: 1500 * j(), q: 1.5, v: 0.03 * p, tau: 0.02 }); }
-      else if (kind === 'grass') { this.burst(out, t, { type: 'highpass', f: 2100 * j(), v: 0.045 * p, tau: 0.05, a: 0.03 }); this.burst(out, t + 0.05, { f: 3600 * j(), q: 0.6, v: 0.04 * p, tau: 0.06, a: 0.03 }); this.tone(out, t, { f: 70 * j(), f2: 46, v: 0.12 * p, tau: 0.03 }); }
+      else if (kind === 'grass') {                           // never the same step twice running; a run is firmer and a little brighter
+        const n = this.turf.length, s = this.ctx.createBufferSource(); this.tread = ((this.tread || 0) + 1 + r.int(n - 1)) % n; s.buffer = this.turf[this.tread]; s.playbackRate.value = (0.9 + r.f() * 0.18) * (p > 0.8 ? 1.07 : 1);
+        s.connect(this.filt('lowpass', p > 0.8 ? 6200 : 4300, 0.5, this.gain(Math.min(p, 1.8) * 0.40 * j(), out))); s.start(t);
+      }
       else if (kind === 'ball') { this.tone(out, t, { f: 210 * j(), f2: 120, v: 0.22 * p, tau: 0.05 }); this.burst(out, t, { f: 900 * j(), q: 1.2, v: 0.12 * p, tau: 0.02 }); }
-      else if (kind === 'wade') { this.burst(out, t, { f: 480, f2: 1500 * j(), q: 0.7, v: 0.5 * p, tau: 0.09, a: 0.05, glide: 0.25 }); for (let i = 0; i < 3; i++) this.bloop(out, t + 0.08 + r.f() * 0.25, 320 + r.f() * 500, 0.09 * p); }
-      else if (kind === 'swim') { this.burst(out, t, { f: 330, f2: 900 * j(), q: 0.6, v: 0.6 * p, tau: 0.2, a: 0.2, glide: 0.6 }); for (let i = 0; i < 4; i++) this.bloop(out, t + 0.2 + r.f() * 0.6, 240 + r.f() * 420, 0.09 * p); }
-      else if (kind === 'splash') { this.burst(out, t, { type: 'lowpass', f: 2600, f2: 500, v: 0.5 * p, tau: 0.16, a: 0.01, glide: 0.5 }); this.burst(out, t + 0.12, { f: 3200, f2: 1300, q: 0.5, v: 0.17 * p, tau: 0.3, a: 0.08, glide: 0.8 }); for (let i = 0; i < 9; i++) this.bloop(out, t + 0.12 + r.f() * 0.9, 220 + r.f() * 600, 0.05 * p); }
-      else if (kind === 'emerge') { this.burst(out, t, { f: 1400, f2: 700, q: 0.6, v: 0.5 * p, tau: 0.2, a: 0.05, glide: 0.5 }); for (let i = 0; i < 9; i++) this.tone(out, t + 0.25 + i * 0.13 + r.f() * 0.1, { f: 1100 + r.f() * 900, f2: 2200, glide: 0.03, v: 0.05, tau: 0.012 }); }
+      else if (kind === 'wade') { const k = clamp(((deep || 0.3) - 0.2) / 0.6, 0, 1), v = 0.62 * Math.pow(p, 0.7); if (k < 1) this.play(this.shallow, out, t, v * Math.sqrt(1 - k), 1 - 0.12 * k); if (k > 0) this.play(this.waist, out, t, v * Math.sqrt(k) * 1.2, p > 0.8 ? 1.12 : 1); }
+      else if (kind === 'swim') this.play(this.stroke, out, t, 0.75 * Math.pow(p, 0.7), p > 0.8 ? 1.12 : 1);
+      else if (kind === 'splash') this.play(this.plunge, out, t, 0.95 * Math.pow(p, 0.8), 1.16 - 0.16 * Math.min(p, 1.6));      // the higher the fall, the deeper
+      else if (kind === 'emerge') this.play(this.drain, out, t, 0.75 * Math.pow(p, 0.7));
     }
 
     // ---- somewhere else in the building --------------------------------------------------------
@@ -176,7 +228,10 @@ BR.module(function (BR) {
       const L = c.listener, sx = -Math.sin(player.yaw), sz = -Math.cos(player.yaw), y = player.y + 1.64;
       if (L.positionX) { const n = c.currentTime; L.positionX.setTargetAtTime(player.x, n, 0.03); L.positionY.setTargetAtTime(1.6, n, 0.03); L.positionZ.setTargetAtTime(player.z, n, 0.03); L.forwardX.setTargetAtTime(sx, n, 0.03); L.forwardZ.setTargetAtTime(sz, n, 0.03); L.forwardY.value = 0; L.upY.value = 1; }
       else { L.setPosition(player.x, 1.6, player.z); L.setOrientation(sx, 0, sz, 0, 1, 0); }
-      const u = player.under ? 1 : 0; if (u !== this.was) { this.was = u; this.set(this.ear.frequency, u ? 430 : 20000, 0.05); this.set(this.gDeep.gain, u ? 0.85 : 0, 0.15); if (u) for (let i = 0; i < 10; i++) this.bloop(this.master, c.currentTime + i * 0.07 + Math.random() * 0.1, 160 + Math.random() * 380, 0.09); }
+      // Under water the ears close over a quarter of a second, and open again as gently: a swell that washes over you is no switch
+      const u = player.under ? 1 : 0, sunk = this.sunk || 0; this.sunk = Math.abs(u - sunk) < 0.002 ? u : sunk + (u - sunk) * (1 - Math.exp(-dt * (u ? 9 : 7)));
+      if (this.sunk !== sunk) { this.set(this.ear.frequency, 20000 * Math.pow(520 / 20000, this.sunk), 0.02); this.set(this.gDeep.gain, DEEP * this.sunk * this.sunk, 0.05); }
+      this.dry = u ? 0 : (this.dry === undefined ? 9 : this.dry) + dt; if (u && !this.was && this.aired > 1.5) this.play(this.trail, this.master, c.currentTime + 0.12, 0.30); this.was = u; this.aired = this.dry;
       this.tAmb = (this.tAmb || 0) - dt;
       if (this.tAmb < 0) {
         this.tAmb = 0.1; const R = 7.5, room0 = env.room; let buzz = 0, bx = 0, bz = 0;
@@ -201,7 +256,7 @@ BR.module(function (BR) {
         this.nearWater = wet; this.set(this.gLap.gain, wet * 0.5 * room0.lap, 0.6);
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? 0.15 : 1 - room * 0.9, 0.35);
       }
-      for (const [k, p] of player.events) this.body(k, p);
+      for (const [k, p, deep] of player.events) this.body(k, p, deep);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you
