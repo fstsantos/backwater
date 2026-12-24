@@ -16,6 +16,8 @@ BR.module(function (BR) {
     big: [768, 768, 512, 384, 1.95, 1.46], wink: [1280, 768, 384, 288, 1.9, 1.42], open: [1664, 768, 384, 288, 2.3, 1.72],
     scrawl: [0, 1024, 512, 512, 1.6, 1.6], blob: [512, 1024, 256, 256, 1, 1], patch: [768, 1152, 256, 256, 1, 1], arch: [1024, 1152, 256, 256, 1, 1], drip: [1280, 1056, 384, 512, 1.4, 1.9], smudge: [1664, 1056, 384, 384, 2, 2],
     saturn: [0, 1600, 512, 320, 1.25, 0.78], inlayGlobe: [512, 1600, 500, 320, 2.0, 1.28], inlayRing: [1024, 1600, 500, 320, 2.0, 1.28], motif: [1536, 1600, 128, 80, 0.15, 0.094],
+    asmBoot: [1664, 1440, 384, 240, 1.05, 0.656], asmPaint: [1664, 1680, 384, 240, 1.05, 0.656], asmScan: [512, 1408, 384, 192, 1.05, 0.525], asmRoom: [896, 1408, 384, 192, 1.05, 0.525],
+    asmHalt: [0, 1920, 512, 128, 1.4, 0.35], asmPrint: [512, 1920, 512, 128, 1.4, 0.35], asmKey: [1024, 1920, 512, 128, 1.4, 0.35], asmTime: [1536, 1920, 512, 128, 1.4, 0.35], asmWake: [256, 896, 512, 128, 1.4, 0.35],
   };
 
   // ---- walls seen from inside ------------------------------------------------------------------
@@ -177,9 +179,9 @@ BR.module(function (BR) {
   // The writing on the wall: [drawing, along the wall, height, size]
   const MURAL = [['smile', -1.25, 1.42, 1], ['tired', -0.05, 1.86, 1], ['they', 1.08, 1.8, 1.1], ['stay', -0.75, 0.68, 1], ['girl', 0.48, 1.06, 1], ['ever', 1.45, 1.04, 1.1], ['eyeA', 0.62, 2.44, 1.15], ['eyeD', 0.2, 2.56, 1], ['eyeC', 1.12, 2.62, 0.9], ['eyeD', 1.14, 2.32, 0.9], ['eyeD', 0.96, 2.1, 0.8],
     ['eyeB', 1.02, 0.62, 1], ['eyeC', 1.62, 0.5, 1], ['noteA', -0.1, 2.24, 0.9], ['noteB', -2.0, 1.5, 0.75], ['noteB', 0.55, 1.5, 0.62], ['noteA', 0.5, 0.46, 0.9], ['noteA', -1.35, 2.3, 0.7], ['tally', 2.15, 1.75, 1], ['noteB', 2.2, 0.8, 0.8], ['eyeA', -2.3, 0.72, 0.9]];
-  function mural(L, rng, f) {
+  function mural(L, rng, f, loose) {                       // loose: by another hand, never twice the same
     const half = f.len / 2, wide = half > 2.6;
-    if (wide) { const shift = (half - 2.6) * rng.range(-0.8, 0.8); for (const [id, u, y, k] of MURAL) if (rng.chance(0.93)) ink(L, id, f, u + shift, y, k); return shift; }
+    if (wide) { const shift = (half - 2.6) * rng.range(-0.8, 0.8); for (const [id, u, y, k] of MURAL) if (rng.chance(loose ? 0.55 : 0.93)) { const q = loose ? rng.range(0.85, 1.3) : 1; ink(L, id, f, clamp(u + shift + (loose ? rng.range(-0.35, 0.35) : 0), -half + 0.7, half - 0.7), loose ? clamp(y + rng.range(-0.15, 0.3), 0.55, 2.6) : y, k * q); } return shift; }
     const set = rng.pick([[['they', 0, 1.75, 1.2], ['noteA', -0.2, 1.15, 1], ['eyeB', 0.9, 2.2, 1]], [['smile', 0, 1.45, 1.15], ['tired', 0.95, 2.0, 0.8]], [['girl', -0.4, 1.35, 1.25], ['stay', 0.55, 0.75, 0.9]], [['eyeA', -0.6, 1.9, 1.2], ['eyeB', 0.3, 1.55, 1.3], ['eyeC', -0.2, 1.2, 1.2], ['eyeD', 0.8, 2.1, 1.3], ['eyeC', 0.95, 1.1, 1.1]], [['tally', -0.7, 1.55, 1.1], ['noteB', 0.35, 1.7, 1.1], ['ever', 0.3, 1.0, 0.9]], [['wakeA', 0, 1.7, 1], ['wakeB', 0.1, 1.15, 0.95]]]);
     for (const [id, u, y, k] of set) ink(L, id, f, clamp(u, -half + 0.6, half - 0.6), y, k); return 0;
   }
@@ -195,7 +197,10 @@ BR.module(function (BR) {
         const f = rng.pick(long.length ? long : list), s = mural(L, rng, f); claim(L, f);
         if (rng.chance(0.75)) { const a = f.at(s - 1.15, 0.55), b = f.at(s - 0.35, 0.5); ball(L, a[0], a[1], 0, 0.2, 0.2); ball(L, b[0], b[1], 1, 0.125, 0.125); }
       }
-      for (const f of list) if (free(L, f) && rng.chance(0.03)) { ink(L, rng.pick(['eyeA', 'eyeB', 'noteA', 'noteB', 'tally', 'they', 'eyeC', 'wakeA', 'tired', 'ever']), f, rng.range(-0.8, 0.8), rng.range(1.0, 2.0), 1); }
+      if (r.n > 1 && r.area > 40) {                                                         // the great halls have been written on from end to end, over the years
+        const more = 1 + rng.int(3); for (let i = 0; i < more; i++) { const w = long.filter(f => free(L, f)); if (!w.length) break; const f = rng.pick(w); mural(L, rng, f, true); claim(L, f); }
+      }
+      for (const f of list) if (free(L, f) && rng.chance(r.n > 1 ? 0.12 : 0.03)) { ink(L, rng.pick(['eyeA', 'eyeB', 'noteA', 'noteB', 'tally', 'they', 'eyeC', 'wakeA', 'tired', 'ever']), f, rng.range(-0.8, 0.8), rng.range(1.0, 2.0), 1); }
       if (r.area > 8 && list.length && rng.chance(near ? 0.5 : 0.045)) {                     // somebody left a bear behind
         const f = rng.pick(list), u = rng.pick([-1, 1]) * (f.len / 2 - 0.75), [x, z] = f.at(u, 0.52); L.props.push({ kind: 'bear', x, z, y: 0, r: Math.atan2(f.nx, f.nz) + (u > 0 ? -0.45 : 0.45), k: 1 }); round(L, x, z, 0.42, 0, 1.2);
       }
@@ -382,16 +387,21 @@ BR.module(function (BR) {
 
   // ---- the playground --------------------------------------------------------------------------
   // Height of the grass. Flat along the walls, where the doors are, and on the hilltop that carries the tower
+  const wellGap = (M, x, z) => { let d = 99; for (const w of M.wells) d = Math.min(d, Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1))); return d; };   // metres to the nearest stairwell
   BR.hill = function (M, x, z) {
     if (!M) return 0; const e = Math.min(x, z, SIDE - x, SIDE - z); if (e < 2.4) return 0;
     let h = 0; for (const b of M.bumps) { const dx = x - b[0], dz = z - b[1], q = (dx * dx + dz * dz) / (b[2] * b[2]); if (q < 1) { const w = 1 - q; h += b[3] * w * w * (1 + 0.5 * q); } }
     h += (Math.sin(x * 0.31 + M.p) + Math.sin(z * 0.37 - M.p) + Math.sin((x + z) * 0.21)) * 0.07 + 0.15; h = Math.max(0, h); if (h > 1.2) h = 1.2 + 1.1 * (1 - Math.exp((1.2 - h) / 1.1));                  // the sky is painted on a ceiling: nobody may put their head through it
+    h *= smooth(1.4, 6.5, wellGap(M, x, z));                 // level with the door of a stairwell, or you would look out from under the grass
     for (const f of M.flat) { const d = Math.hypot(x - f[0], z - f[1]); if (d < f[2] + 2.5) h = lerp(f[3], h, smooth(f[2], f[2] + 2.5, d)); }
     return h * smooth(2.4, 8, e);
   };
   function meadow(L, rng, r) {
-    const M = L.meadow = { p: rng.f() * 6, bumps: [], flat: [], tower: null, wheel: null }, c = SIDE / 2, a = rng.f() * 6.28, far = (x, z, q) => x > q && z > q && x < SIDE - q && z < SIDE - q;
-    const tx = c + Math.cos(a) * 7, tz = c + Math.sin(a) * 7, wx = c + Math.cos(a + 1.9) * 9.5, wz = c + Math.sin(a + 1.9) * 9.5;
+    const M = L.meadow = { p: rng.f() * 6, bumps: [], flat: [], wells: L.rooms.filter(q => q.well).map(q => ({ x0: q.x0 * CELL, z0: q.z0 * CELL, x1: q.x1 * CELL, z1: q.z1 * CELL })), tower: null, wheel: null }, c = SIDE / 2; let a = rng.f() * 6.28, R = 7, tx, tz, wx, wz; const far = (x, z, q) => x > q && z > q && x < SIDE - q && z < SIDE - q;
+    for (let i = 0; i < 72; i++) {                         // the first spot where neither the tower nor the merry-go-round is in the way of a stairwell
+      tx = c + Math.cos(a) * R; tz = c + Math.sin(a) * R; wx = c + Math.cos(a + 1.9) * (R + 2.5); wz = c + Math.sin(a + 1.9) * (R + 2.5);
+      if (wellGap(M, tx, tz) > 7.8 && wellGap(M, wx, wz) > 5.8) break; a += 0.35; if (i % 18 === 17) R += 3;
+    }
     M.bumps.push([tx, tz, 13, 0.85]); for (let i = 0; i < 9; i++) { const x = rng.range(9, SIDE - 9), z = rng.range(9, SIDE - 9); M.bumps.push([x, z, rng.range(7, 13), rng.range(0.8, 2.3)]); }
     M.flat.push([tx, tz, 4.2, 0.68], [wx, wz, 2.2, 0.55]);
     M.tower = { x: tx, z: tz, y: 0.68, turn: rng.int(4) }; M.wheel = { x: wx, z: wz, y: 0.55 };
@@ -399,7 +409,7 @@ BR.module(function (BR) {
     tower(L, M, r);
     for (let z = 0; z < N; z++) for (const [x, d] of [[0, 0], [N - 1, 1]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });      // daylight reaches a little way into the doors
     for (let x = 0; x < N; x++) for (const [z, d] of [[0, 2], [N - 1, 3]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });
-    for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
+    for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
   }
   // Two platforms with stone stairs up to them. Local axes: u along the stairs, v across, turned in quarters
   function tower(L, M, r) {
@@ -443,12 +453,25 @@ BR.module(function (BR) {
     else if (r.theme === Z.CAVE) { if (r.isle) { const q = r.isle, X = (q.x0 + q.x1) / 2, Q = (q.z0 + q.z1) / 2, w = L.walks.find(w => w.room === r.id && w.kind === 'land' && w.x0 >= q.x0 - 0.01 && w.x1 <= q.x1 + 0.01 && w.z0 >= q.z0 - 0.01 && w.z1 <= q.z1 + 0.01); if (w) L.inks.push({ id: 'saturn', flat: true, turn: r.sky.ax, x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2, y: w.y1, w: 2.2, h: 1.38, tint: [0.42, 0.42, 0.40] }); } }   // cut into the stone where the light falls
   }
 
+  // ---- somebody who thought in machine code ----------------------------------------------------
+  // Notes in 16-bit assembly on a few walls of Level 0, one listing to a wall, clear of everything else drawn there
+  const CODE = Object.keys(BR.INK).filter(k => k.startsWith('asm'));
+  function code(L, rng, r) {
+    if (r.theme !== Z.YELLOW || r.k > 0 || r.saturn || r.light === 'black' || !rng.chance(!L.bx && !L.bz && L.s === START ? 0.22 : r.area > 20 ? 0.2 : 0.07)) return;
+    const walls = singles(L, r).filter(f => !L.busy.has(wallKey(f.x, f.z, f.d)));
+    for (let i = r.area > 40 ? 2 : 1; i > 0 && walls.length; i--) for (let t = 0; t < 6; t++) {
+      const f = rng.pick(walls), id = rng.pick(CODE), k = rng.range(1.15, 1.5), u = rng.range(-0.75, 0.75), y = rng.range(1.25, 1.85), [x, z] = f.at(u), q = BR.INK[id];
+      if (L.inks.some(o => o.id === id || (!o.flat && Math.hypot(o.x - x, o.z - z) < (o.w + q[4] * k) / 2 + 0.05 && Math.abs(o.y - y) < (o.h + q[5] * k) / 2 + 0.05))) continue;
+      ink(L, id, f, u, y, k); L.busy.add(wallKey(f.x, f.z, f.d)); break;
+    }
+  }
+
   // ---- all rooms of a storey -------------------------------------------------------------------
   BR.dress = function (L, rng) {
     L.busy = new Set(); L.lids = new Map(); L.trunk = null; const S = BR.saturn(); L.saturn = S && S.bx === L.bx && S.bz === L.bz && S.s === L.s ? S : null; if (L.saturn) { const r = L.rooms[S.room]; r.saturn = true; r.light = 'black'; r.hum = 0; }
     for (const r of L.rooms) { r.sky = skyOf(r); r.bays = r.theme === Z.VIOLET ? baysOf(r) : null; }
     for (const r of L.rooms) if (r.well) well(L, rng, r); else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
     steps(L);
-    for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
+    for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); code(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1710 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
   };
 }, true);

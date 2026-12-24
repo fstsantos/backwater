@@ -81,7 +81,7 @@ BR.module(function (BR) {
   // Parapets stand on the edge of a gallery: the wall's own finish under a stone coping. A stretch runs between two corners
   // of the maze; where stretches meet at an angle, or one ends in the open, a post closes the corner.
   // open: is there no floor on the low, the high side? posts: does a post stand at the low, the high end?
-  const PT = 0.1, PH = 0.93, PC = 0.17, PB = 0.02;         // half its thickness, height, half the coping, skirting
+  const PT = 0.1, PH = 0.93, PC = 0.17, PB = 0.02, COPING = 1.22;         // half its thickness, height, half the coping, skirting; the coping is of paler stone, so that its line reads from below
   const hung = (g, f) => { const t = g.tall; g.tall = 2; f(); g.tall = t; }, finish = (g, r) => { const m = r.walls[0]; g.mat(m[0] === T.SKY ? T.PAINT : m[0], m[1]); };
   function parapetFace(g, r, axis, at, k, a, b, open, e0, e1) {   // one face; e0, e1: how much further the skirting goes
     finish(g, r); g.wall(axis, at, k, 0, PH, a, b); if (open) { hung(g, () => g.wall(axis, at, k, -SLAB, 0, a, b)); return; } if (!r.base) return;
@@ -90,7 +90,7 @@ BR.module(function (BR) {
   S.parapet = function (g, axis, line, a0, a1, r, open, posts) {
     const a = a0 + (posts[0] ? PT : 0), b = a1 - (posts[1] ? PT : 0), c = a0 + (posts[0] ? PC : 0), d = a1 - (posts[1] ? PC : 0);
     for (const i of [0, 1]) { const k = i ? 1 : -1; parapetFace(g, r, axis, line + k * PT, k, a, b, open[i], 0, 0); if (open[i]) { finish(g, r); hung(g, () => { const p = Math.min(line, line + k * PT), q = p + PT; if (axis) g.flat(a, p, b, q, -SLAB, -1); else g.flat(p, a, q, b, -SLAB, -1); }); } }
-    stone(g, r.theme); if (axis) g.block(c, PH, line - PC, d, PH + 0.085, line + PC, 'ew'); else g.block(line - PC, PH, c, line + PC, PH + 0.085, d, 'ns');
+    stone(g, r.theme, COPING); if (axis) g.block(c, PH, line - PC, d, PH + 0.085, line + PC, 'ew'); else g.block(line - PC, PH, c, line + PC, PH + 0.085, d, 'ns');
   };
   // arm: which sides a stretch comes in from, [west, east, north, south]; open: no floor in the cell to the [north-west, north-east, south-west, south-east]
   S.post = function (g, x, z, r, arm, open) {
@@ -99,7 +99,7 @@ BR.module(function (BR) {
       parapetFace(g, r, axis, at, k, c - PT, c, open[lo], arm[end[0]] ? 0 : PB, 0); parapetFace(g, r, axis, at, k, c, c + PT, open[hi], 0, arm[end[1]] ? 0 : PB);
     }
     finish(g, r); hung(g, () => { for (const q of [0, 1, 2, 3]) if (open[q]) { const x0 = q & 1 ? x : x - PT, z0 = q & 2 ? z : z - PT; g.flat(x0, z0, x0 + PT, z0 + PT, -SLAB, -1); } });
-    stone(g, r.theme); g.block(x - PC, PH, z - PC, x + PC, PH + 0.085, z + PC, 'wens'.split('').filter((_, i) => arm[i]).join(''));
+    stone(g, r.theme, COPING); g.block(x - PC, PH, z - PC, x + PC, PH + 0.085, z + PC, 'wens'.split('').filter((_, i) => arm[i]).join(''));
   };
   // A stone parapet on the free side of a landing, all of it inside the box
   S.guard = function (g, x0, z0, x1, z1, theme) { stone(g, theme); g.block(x0, 0, z0, x1, 0.98, z1, 'bt'); const e = 0.04; g.block(x0 - e, 0.98, z0 - e, x1 + e, 1.055, z1 + e); };

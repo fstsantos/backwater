@@ -118,17 +118,17 @@ BR.module(function (BR) {
   // The wall with the eyes, as far as it lies in this chunk. (ox, oz): the chunk's corner in the block
   function eyeWall(g, W, ox, oz) {
     const o = W.along ? ox : oz, c = W.mid - (W.along ? oz : ox), lo = W.lo - o, hi = W.hi - o, P = (a, y, s) => (W.along ? [a, y, c + s] : [c + s, y, a]), inside = (a, s) => { const q = P(a, 0, s); return q[0] >= 0 && q[2] >= 0 && q[0] < CHUNK && q[2] < CHUNK; };
-    const front = W.sg > 0 ? lo : hi, back = W.sg > 0 ? hi : lo, L = hi - lo, D = d => (W.along ? [d, 0, 0] : [0, 0, d]), yb = -14; g.mat(T.BIG, [0.86, 0.90, 0.95]); g.span = [-0.9, 7.7];
-    const hole = 2.6, st = 2.8; for (const k of [-1, 1]) for (let s = hole; s < W.half - 0.01; s += st) { const e = Math.min(W.half, s + st), a = k * s, b = k * e; for (const [p, d] of [[front, -W.sg], [back, W.sg]]) if (inside(p, (a + b) / 2)) g.quad(P(p, yb, a), P(p, yb, b), P(p, W.top, b), P(p, W.top, a), D(d), [[a, yb], [b, yb], [b, W.top], [a, W.top]]); for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, (a + b) / 2)) g.quad(P(u, W.top, a), P(v, W.top, a), P(v, W.top, b), P(u, W.top, b), [0, 1, 0], [[u, a], [v, a], [v, b], [u, b]]); } if (e >= W.half - 0.01) for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, b)) g.quad(P(u, yb, b), P(v, yb, b), P(v, W.top, b), P(u, W.top, b), W.along ? [0, 0, k] : [k, 0, 0], [[u, yb], [v, yb], [v, W.top], [u, W.top]]); } }
+    const front = W.sg > 0 ? lo : hi, back = W.sg > 0 ? hi : lo, L = hi - lo, D = d => (W.along ? [d, 0, 0] : [0, 0, d]), yb = -14, OUT = [0.50, 0.535, 0.55], TOP = [0.80, 0.84, 0.88], IN = [0.82, 0.79, 0.99]; g.span = [-0.9, 7.7];   // small grey tiles outside, large lilac ones in the passage
+    const hole = 2.6, st = 2.8; for (const k of [-1, 1]) for (let s = hole; s < W.half - 0.01; s += st) { const e = Math.min(W.half, s + st), a = k * s, b = k * e; g.mat(T.TILE, OUT); for (const [p, d] of [[front, -W.sg], [back, W.sg]]) if (inside(p, (a + b) / 2)) g.quad(P(p, yb, a), P(p, yb, b), P(p, W.top, b), P(p, W.top, a), D(d), [[a, yb], [b, yb], [b, W.top], [a, W.top]]); g.mat(T.BIG, TOP); for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, (a + b) / 2)) g.quad(P(u, W.top, a), P(v, W.top, a), P(v, W.top, b), P(u, W.top, b), [0, 1, 0], [[u, a], [v, a], [v, b], [u, b]]); } g.mat(T.TILE, OUT); if (e >= W.half - 0.01) for (let q = 0; q < 2; q++) { const u = lo + L * q / 2, v = lo + L * (q + 1) / 2; if (inside((u + v) / 2, b)) g.quad(P(u, yb, b), P(v, yb, b), P(v, W.top, b), P(u, W.top, b), W.along ? [0, 0, k] : [k, 0, 0], [[u, yb], [v, yb], [v, W.top], [u, W.top]]); } }
     const n = 24, at = i => { const k = i / n * 8, [m, h] = BR.canyon(W, k); return { a: front + W.sg * k, m, h, k }; };
     for (const k of [-1, 1]) {
       let len = 0; const pt = i => { const q = at(i); return [q.a, q.m + k * q.h]; };
       for (let i = 0; i < n; i++) {
         const p = pt(i), q = pt(i + 1), l = Math.hypot(q[0] - p[0], q[1] - p[1]), nn = j => { const a = pt(Math.max(0, j - 1)), b = pt(Math.min(n, j + 1)), dx = b[0] - a[0], ds = b[1] - a[1], e = Math.hypot(dx, ds), s = -k * Math.sign(dx); return W.along ? [-ds / e * s, 0, dx / e * s] : [dx / e * s, 0, -ds / e * s]; };
-        if (inside((p[0] + q[0]) / 2, p[1])) { g.quad(P(p[0], yb, p[1]), P(q[0], yb, q[1]), P(q[0], W.top, q[1]), P(p[0], W.top, p[1]), [nn(i), nn(i + 1), nn(i + 1), nn(i)], [[len, yb], [len + l, yb], [len + l, W.top], [len, W.top]]); g.quad(P(p[0], W.top, p[1]), P(q[0], W.top, q[1]), P(q[0], W.top, k * hole), P(p[0], W.top, k * hole), [0, 1, 0], [[p[0], p[1]], [q[0], q[1]], [q[0], k * hole], [p[0], k * hole]]); }
+        if (inside((p[0] + q[0]) / 2, p[1])) { g.mat(T.BIG, IN); g.quad(P(p[0], yb, p[1]), P(q[0], yb, q[1]), P(q[0], W.top, q[1]), P(p[0], W.top, p[1]), [nn(i), nn(i + 1), nn(i + 1), nn(i)], [[len, yb], [len + l, yb], [len + l, W.top], [len, W.top]]); g.mat(T.BIG, TOP); g.quad(P(p[0], W.top, p[1]), P(q[0], W.top, q[1]), P(q[0], W.top, k * hole), P(p[0], W.top, k * hole), [0, 1, 0], [[p[0], p[1]], [q[0], q[1]], [q[0], k * hole], [p[0], k * hole]]); }
         len += l;
       }
-      for (const [p, d, j] of [[front, -W.sg, 0], [back, W.sg, n]]) { const e = pt(j)[1]; if (inside(p, (e + k * hole) / 2)) g.quad(P(p, yb, e), P(p, yb, k * hole), P(p, W.top, k * hole), P(p, W.top, e), D(d), [[e, yb], [k * hole, yb], [k * hole, W.top], [e, W.top]]); }
+      g.mat(T.TILE, OUT); for (const [p, d, j] of [[front, -W.sg, 0], [back, W.sg, n]]) { const e = pt(j)[1]; if (inside(p, (e + k * hole) / 2)) g.quad(P(p, yb, e), P(p, yb, k * hole), P(p, W.top, k * hole), P(p, W.top, e), D(d), [[e, yb], [k * hole, yb], [k * hole, W.top], [e, W.top]]); }
     }
   }
 
@@ -252,7 +252,7 @@ BR.module(function (BR) {
       const r = L.rooms[p.room], u = Math.round(p.x / SUBM), v = Math.round(p.z / SUBM), H = (a, b) => BR.subH(sx0 + a, sz0 + b, s), fl = r.k > 0 ? 0 : Math.min(H(u, v), H(u - 1, v), H(u, v - 1), H(u - 1, v - 1)), low = r.k > 0 ? 0 : Math.min(fl === VOID ? 0 : fl, r.sea) - 0.03, a = p.s; extent(g, r, fl === VOID ? 0 : fl, r.last ? r.ceil : HIGH);
       if (p.kind === 'mushroom') { mushroom(g, p, r, low); continue; }
       if (p.round) {
-        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.80, 0.90, 1.0]); else g.mat(T.PAINT, r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
+        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.88, 1.08, 1.08]); else g.mat(T.PAINT, r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
         if (!mos && r.last) { g.lathe(p.x, p.z, [[a + 0.02, r.ceil - 0.42], [a + 0.05, r.ceil - 0.38], [a + 0.05, r.ceil - 0.3], [a + 0.16, r.ceil - 0.14], [a + 0.18, r.ceil]], 26, { smooth: true }); } continue;
       }
       for (const [ax, sg, d] of [[0, 1, 0], [0, -1, 1], [1, 1, 2], [1, -1, 3]]) {
@@ -291,16 +291,20 @@ BR.module(function (BR) {
     yield;
 
     // What the water, the skylight and the sun patches need to know about every 0.9 m of floor:
-    // height of the ground, level of the water (-99: none), distance to the skylight's edge, kind of place
+    // height of the ground (a pit is down as bottomless, however deep it can really be), level of the water (-99: none), distance to the skylight's edge, kind of place
     const bed = new Uint16Array(NS * NS * 4); let water = false;
     for (let v = 0; v < NS; v++) for (let u = 0; u < NS; u++) {
       const r = room(u >> 2, v >> 2), h = L.h[u + v * NS], i = (u + v * NS) * 4, wet = r.k === 0 && h !== VOID && h < r.sea - 0.01; if (wet) water = true;
-      bed[i] = BR.half(h === VOID ? -20 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); bed[i + 1] = BR.half(wet ? r.sea : -99); { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme);
+      bed[i] = BR.half(h === VOID ? -20 : L.pit[u + v * NS] && r.theme === Z.FLOOD ? -11 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); bed[i + 1] = BR.half(wet ? r.sea : -99); { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme);
     }
     // And by cell, for what shiny things reflect: the lamp overhead (strength, half its size, round or flickering) and how high it hangs
     const cells = new Uint8Array(N * N * 4), SHOWS = { panel: 0, spot: 100, disc: 100, dome: 100, pendant: 100, saturn: 100 };
     for (let i = 0; i < N * N; i++) cells[i * 4 + 2] = L.cel[i] === HIGH ? 0 : Math.min(255, L.cel[i] * 40);
     for (const l of L.lamps) if (l.on && l.kind in SHOWS) { const i = (clamp(Math.floor(l.x / CELL), 0, N - 1) + clamp(Math.floor(l.z / CELL), 0, N - 1) * N) * 4; cells[i] = Math.min(255, l.i * 100); cells[i + 1] = l.hw * 100; cells[i + 3] = l.flick ? 200 : SHOWS[l.kind]; }
+    // The cells of a stairwell say which way it runs instead, so that the shader can light it from its own two lamps
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const r = room(x, z); if (!r.well) continue; const back = (r.ax ? L.oz + z - r.z0 : L.ox + x - r.x0) === (r.flip ? 0 : 1); cells[(x + z * N) * 4 + 3] = 101 + (r.ax ? 1 : 0) + (r.flip ? 2 : 0) + (back ? 4 : 0) + (r.last ? 8 : 0);
+    }
     return { mesh: g.done(), marks: m.v ? m.done() : null, toys, bed, cells, water };
   };
 }, true);

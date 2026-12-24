@@ -13,7 +13,7 @@ BR.module(function (BR) {
 
   BR.World = class {
     constructor(view) {
-      this.view = view; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0;
+      this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0;
       this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
     clear() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
@@ -93,7 +93,7 @@ BR.module(function (BR) {
     // Heights of all water in view, the likeliest to be looked at first; that one gets the mirror
     waters(x, y, z, s) {
       const seen = new Map(), own = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), s), here = own.pool && !own.well ? own.s0 * RISE + own.sea : null;
-      this.sea = false; for (const c of this.chunks.values()) if (!c.off && c.L.rooms[0].theme === BR.Z.SEA) { this.sea = true; break; }
+      this.sea = 0; for (const c of this.chunks.values()) if (!c.off && c.L.rooms[0].theme === BR.Z.SEA) { const r = c.L.rooms[0]; this.sea = (r.s0 + r.n - 1) * RISE + (r.n > 1 ? r.lid : r.ceil); break; }   // how high its ceiling hangs
       for (const c of this.chunks.values()) if (c.water !== null && !c.off) { const dx = Math.max(c.cx * CHUNK - x, 0, x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - z, 0, z - (c.cz + 1) * CHUNK), k = Math.round(c.water * 100), d = (here !== null && Math.abs(c.water - here) < 0.01 ? -100 : 0) + Math.hypot(dx, dz) + Math.abs(c.water - y) * 1.5; if (d < 90 && (!seen.has(k) || d < seen.get(k)[1])) seen.set(k, [c.water, d]); }
       return [...seen.values()].sort((a, b) => a[1] - b[1]).slice(0, 3);
     }
@@ -136,12 +136,34 @@ BR.module(function (BR) {
       out[0] = h(a[k]) + fl; out[1] = h(a[k + 1]) + fl * 0.92; out[2] = h(a[k + 2]) + fl * 0.74; return true;
     }
 
+    // Which chunks can be seen at all from here: rays over the plan of the maze, stopped by walls. A ray also carries on over
+    // the plan of the next storey, up or down, from wherever the floor between them is open. A cell to spare all round
+    look(cam) {
+      const eye = clamp(Math.floor(cam.y / RISE), 0, FLOORS - 1), s0 = Math.min(eye, this.here), s1 = Math.max(eye, this.here), k = Math.round(cam.x / 0.2) + ',' + Math.round(cam.z / 0.2) + ',' + s0 + ',' + s1 + ',' + this.listFor + this.turn;   // a swimmer's eyes are below the floor of the storey they are on, so both count
+      if (k !== this.seenFrom) { this.seenFrom = k; this.stay = 0; } else if (++this.stay > 3) return;   // four looks from one spot show all there is to see
+      const V = new Set(), done = new Set(), phase = (this.looks = (this.looks || 0) + 1) * 0.618034 % 1, R = this.radius, x0 = (Math.floor(cam.x / CHUNK) - R) * N, x1 = x0 + (2 * R + 1) * N, z0 = (Math.floor(cam.z / CHUNK) - R) * N, z1 = z0 + (2 * R + 1) * N, on = new Uint8Array(FLOORS), RAYS = 720;
+      const mark = (x, z, q) => { const id = ((x - x0) * 1024 + z - z0) * 8 + q; if (done.has(id)) return; done.add(id); for (const a of [-1, 1]) for (const b of [-1, 1]) V.add(name(Math.floor((x + a) / N), Math.floor((z + b) / N), q)); };
+      for (let i = 0; i < RAYS; i++) {
+        const px = (cam.x + (i & 1 ? 0.2 : -0.2)) / CELL, pz = (cam.z + (i & 2 ? 0.2 : -0.2)) / CELL;   // from four spots around the eyes, for the steps until the next look
+        const t = (i + phase) / RAYS * 6.283185307, dx = Math.cos(t), dz = Math.sin(t), ax = Math.abs(1 / dx), az = Math.abs(1 / dz), ux = dx > 0 ? 1 : -1, uz = dz > 0 ? 1 : -1; let x = Math.floor(px), z = Math.floor(pz), tx = (dx > 0 ? x + 1 - px : px - x) * ax, tz = (dz > 0 ? z + 1 - pz : pz - z) * az, lo = s0, hi = s1; on.fill(0); on[s0] = on[s1] = 1;
+        for (;;) {
+          while (hi < FLOORS - 1 && on[hi] && BR.voidAt(x, z, hi + 1)) on[++hi] = 1; for (let q = lo + 1; q <= hi; q++) if (on[q - 1] && !on[q] && BR.voidAt(x, z, q)) on[q] = 1;
+          while (lo > 0 && on[lo] && BR.voidAt(x, z, lo)) on[--lo] = 1; for (let q = hi - 1; q >= lo; q--) if (on[q + 1] && !on[q] && BR.voidAt(x, z, q + 1)) on[q] = 1;
+          let any = false; for (let q = lo; q <= hi; q++) if (on[q]) { any = true; mark(x, z, q); } if (!any) break;
+          if (tx < tz) { const e = ux > 0 ? x + 1 : x; for (let q = lo; q <= hi; q++) if (on[q] && BR.edgeW(e, z, q) === 1) on[q] = 0; x += ux; tx += ax; } else { const e = uz > 0 ? z + 1 : z; for (let q = lo; q <= hi; q++) if (on[q] && BR.edgeN(x, e, q) === 1) on[q] = 0; z += uz; tz += az; }
+          if (x < x0 || x >= x1 || z < z0 || z >= z1) break;
+        }
+      }
+      this.past = [...(this.past || []).slice(-3), V]; this.seen = new Set(); for (const p of this.past) for (const k of p) this.seen.add(k);   // the last few looks together: each sends its rays a little differently, so that no narrow gap is missed for long
+    }
+
     // Leave out what is too small or too far away to notice, for the picture itself or for the reflection in the water
     thin(cam, reflection, plane) {
       const far = reflection ? 7 : 26, toys = reflection ? 24 : 55;
+      this.look(cam); const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE));
       for (const c of this.chunks.values()) {
-        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), show = !c.off && !(reflection && ((c.s + 1) * RISE < plane || d > (this.radius > 3 ? 74 : 44)));
-        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > far ? m.geometry.userData.main : Infinity); } }
+        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && ((c.s + 1) * RISE < plane || d > (this.radius > 3 ? 74 : 44)));
+        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > far ? m.geometry.userData.main : Infinity); } }
       }
     }
   };

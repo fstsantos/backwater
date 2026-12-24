@@ -69,7 +69,7 @@ BR.module(function (BR) {
   function play() {
     if (!isReady) return; if (desk) desk.film = null;
     if (audio) audio.start();
-    game.playing = game.started = true; body.classList.add('playing'); $('enter').blur(); where(true);
+    BR.tally.enter(); game.playing = game.started = true; body.classList.add('playing'); $('enter').blur(); where(true);
     if (!body.classList.contains('hands')) lock();
     if (!game.hinted) { game.hinted = true; setTimeout(() => { if (game.playing && audio && audio.nearestSong < 34) hint('Listen. Something is playing nearby.'); }, 6000); }
   }
@@ -164,8 +164,17 @@ BR.module(function (BR) {
 
     // eyes adapt, slowly and only partly
     let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0][near.theme];
-    if (outside) { l = 3.3; w = 1; } else for (const d of [0, 2.2, 4.8]) { const c = Math.cos(player.pitch) * d; if (world.lightAt(px - Math.sin(player.yaw) * c, pz - Math.cos(player.yaw) * c, player.s, lamp)) { l += (lamp[0] * 0.3 + lamp[1] * 0.6 + lamp[2] * 0.1) * BR.lerp(game.power, 1, natural); w++; } }
-    if (w) { l /= w; lum += (l - lum) * (first ? 1 : 1 - Math.exp(-dt * (l > lum ? 2.2 : 0.9))); } see += (P.see - see) * k; view.vig += (P.vig - view.vig) * k;
+    if (outside) { l = 3.3; w = 1; } else {                                                  // looks ahead and to both sides, as far as the next wall, and minds what is bright more than what is dark
+      const see1 = (x, z) => { if (world.lightAt(x, z, player.s, lamp)) { l += Math.pow((lamp[0] * 0.3 + lamp[1] * 0.6 + lamp[2] * 0.1) * BR.lerp(game.power, 1, natural), 1.7); w++; } }; see1(px, pz);
+      for (const side of [0, 0.6, -0.6]) {
+        const ux = -Math.sin(player.yaw + side) * Math.cos(player.pitch), uz = -Math.cos(player.yaw + side) * Math.cos(player.pitch); let gx = Math.floor(px / CELL), gz = Math.floor(pz / CELL), d = 0;
+        for (let to = 0.6; to < 9.1; to += 0.6) {
+          const x = Math.floor((px + ux * to) / CELL), z = Math.floor((pz + uz * to) / CELL); if ((x !== gx && BR.edgeW(Math.max(x, gx), gz, player.s) === 1) || (z !== gz && BR.edgeN(x, Math.max(z, gz), player.s) === 1)) break; gx = x; gz = z;
+          if (++d % 4 === 0 || (side === 0 && d === 1)) see1(px + ux * to, pz + uz * to);
+        }
+      }
+    }
+    if (w) { l = Math.pow(l / w, 1 / 1.7); lum += (l - lum) * (first ? 1 : 1 - Math.exp(-dt * (l > lum ? 2.2 : 0.9))); } see += (P.see - see) * k; view.vig += (P.vig - view.vig) * k; view.halo += ((outside ? 0.06 : 0.21) - view.halo) * k;
     { const q = game.saturn; if (q) view.U.uFar_.value = Math.max(0, (cam.position.x - q.x) * q.nx + (cam.position.z - q.z) * q.nz); }
     view.U.uKeep.value = 0.72 / Math.max(view.exposure, 0.05);                              // what is outside does not change when the eyes adapt
     view.exposure = clamp(see * KEY / Math.pow(Math.max(lum, 0.04), 0.80), 0.09, 1.7);
@@ -175,6 +184,8 @@ BR.module(function (BR) {
     if (world.sea && !player.under && near.theme !== Z.SEA) { const q = PLACES[Z.SEA].fog, m = 3.4 * HAZE; view.farCol.setRGB(q[0] * m, q[1] * m, q[2] * m); } else view.farCol.copy(view.fogCol);   // what shows where nothing has been built yet
     if ((game.frames & 7) === 0 || first) { const W = world.waters(px, cam.position.y, pz, player.s);  view.levels = W.map(o => o[0]); view.mirrorOn = W.length > 0 && W[0][1] < 42; view.waterClose = near.pool || (W.length > 0 && W[0][1] < 9); if (W.length) view.mirrorY = W[0][0]; }
     view.grass = [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]].some(o => BR.themeAt(Math.floor((px + o[0]) / SIDE), Math.floor((pz + o[1]) / SIDE), player.s) === Z.MEADOW) ? player.s : -1;
+    world.here = player.s;
+    view.open = world.sea && !player.under ? world.sea : 0;
     view.sunny = near.theme === Z.CAVE && near.sky ? { roof: player.s * RISE + (near.n > 1 ? (near.n - 1 - near.k) * RISE + near.lid : near.ceil), s: player.s, k: 0.07 } : null;
     player.ripples.forEach((r, i) => r && ring[i].set(r[0], r[1], r[2], r[3]));
 
@@ -196,6 +207,7 @@ BR.module(function (BR) {
     step(Math.min(raw / 1000, 0.05));
   }
 
+  BR.tally.show($('tally'));
   (async () => {
     try {
       const tex = await BR.makeTextures(view.renderer, f => { $('bar').style.width = f * 55 + '%'; });

@@ -18,7 +18,7 @@ BR.module(function (BR) {
   const pass = (type, a) => { if (type < 2) return 1 - type; const f = a * 10, i = f | 0, k = type * 38 + i; return LUT[k] + (LUT[k + 1] - LUT[k]) * (f - i); };
 
   // How much light the surfaces of each kind of place throw back: r g b, and the flickering share
-  const RHO = [[0.66, 0.60, 0.27, 0.55], [0.62, 0.69, 0.71, 0.66], [0.34, 0.40, 0.43, 0.4], [0.46, 0.60, 0.65, 0.6], [0.72, 0.68, 0.66, 0.66], [0.55, 0.55, 0.68, 0.6], [0.22, 0.34, 0.46, 0.35], [0.68, 0.67, 0.60, 0.66], [0.5, 0.6, 0.5, 0.5], [0.58, 0.55, 0.48, 0.55]];
+  const RHO = [[0.66, 0.61, 0.38, 0.57], [0.62, 0.69, 0.71, 0.66], [0.34, 0.40, 0.43, 0.4], [0.46, 0.60, 0.65, 0.6], [0.71, 0.70, 0.70, 0.66], [0.55, 0.55, 0.68, 0.6], [0.22, 0.34, 0.46, 0.35], [0.68, 0.67, 0.60, 0.66], [0.5, 0.6, 0.5, 0.5], [0.58, 0.55, 0.48, 0.55]];
 
   const EX = new Uint8Array(W * W), EZ = new Uint8Array(W * W), WET = new Uint8Array(W * SUB * W * SUB), KIND = new Uint8Array(W * W);
 
@@ -39,19 +39,24 @@ BR.module(function (BR) {
   // Is the way between a point on this storey and a lamp on another one clear of floors? OPEN[k + 5] marks the cells
   // without a floor, k storeys up; planes run from the receiver to the lamp
   const OPEN = Array.from({ length: 11 }, () => new Uint8Array(W * W));
-  function clear(px, pz, l, x, z) {
-    for (let p = l.p0; p <= l.p1; p++) { const t = (p * RISE - l.from) / (l.y - l.from), i = Math.floor((px + (x - px) * t) / CELL), j = Math.floor((pz + (z - pz) * t) / CELL); if (!OPEN[p + 5][i + j * W]) return 0; }
-    return 1;
+  function clear(px, pz, l) {                             // how much of the lamp can be seen through all of them, 0 to 1, without any steps
+    let least = 1;
+    for (let p = l.p0; p <= l.p1; p++) {
+      const t = (p * RISE - l.from) / (l.y - l.from), w = Math.max(WIDE * t, 0.05), cx = px + (l.X - px) * t, cz = pz + (l.Z - pz) * t, O = OPEN[p + 5]; let sum = 0;
+      for (let j = Math.floor((cz - w) / CELL); j * CELL < cz + w; j++) { const b = Math.min(cz + w, (j + 1) * CELL) - Math.max(cz - w, j * CELL); if (b > 0) for (let i = Math.floor((cx - w) / CELL); i * CELL < cx + w; i++) if (O[i + j * W]) { const a = Math.min(cx + w, (i + 1) * CELL) - Math.max(cx - w, i * CELL); if (a > 0) sum += a * b; } }
+      least = Math.min(least, sum / (4 * w * w)); if (least < 1e-4) return 0;
+    }
+    return least > 0.9999 ? 1 : least;
   }
 
+  const WIDE = 1.75;                                      // a lamp on another storey counts as this wide to every side, or the edge of each gallery would draw hard stripes on the walls
   const acc = new Float64Array(6);                        // r g b flick dirx dirz
   function direct(px, pz, list) {
     acc.fill(0);
     for (const l of list) {
       const dx = l.X - px, dz = l.Z - pz, r2 = dx * dx + dz * dz; if (r2 >= l.R2) continue; let v;
       if (l.far && l.part) {                              // from another storey: look at the ends of the lamp separately, for softer gallery shadows
-        const a = Math.max(l.hw, 0.6), x0 = l.X - a, x1 = l.X + a, z0 = l.Z - a, z1 = l.Z + a, q = clear(px, pz, l, x0, z0) + clear(px, pz, l, x1, z0) + clear(px, pz, l, x0, z1) + clear(px, pz, l, x1, z1);
-        if (!q) continue; v = q * 0.25 * vis(px, pz, l.X, l.Z);
+        const q = clear(px, pz, l); if (!q) continue; v = q * vis(px, pz, l.X, l.Z);
       } else if (l.hw + l.hd > 0.3) v = 0.5 * (vis(px, pz, l.X - l.hw * 0.7, l.Z - l.hd * 0.7) + vis(px, pz, l.X + l.hw * 0.7, l.Z + l.hd * 0.7));
       else v = vis(px, pz, l.X, l.Z);
       if (v <= 0) continue;
@@ -100,16 +105,22 @@ BR.module(function (BR) {
     }
     yield;
 
-    const t0 = new Uint16Array(RES * RES * 4), t1 = new Uint16Array(RES * RES * 4), segs = [];
+    const t0 = new Uint16Array(RES * RES * 4), t1 = new Uint16Array(RES * RES * 4), segs = [], AIR = new Map();
+    const seen = (l, X0, Z0) => {                         // is a lamp on another storey seen by the whole cell, by none of it, or partly (then every sample looks for itself)
+      let some = false, all = true; for (const u of [0.02, 1.8, 3.58]) for (const v of [0.02, 1.8, 3.58]) { const q = clear(X0 + u, Z0 + v, l); if (q) some = true; if (q < 1) all = false; } l.part = all ? 0 : 1; return some;
+    };
+    const air = (i, j) => {                               // light in the middle of a cell with nothing around it
+      const k = i + j * W; let o = AIR.get(k); if (o) return o; const X0 = i * CELL, Z0 = j * CELL, mx = X0 + CELL / 2, mz = Z0 + CELL / 2;
+      direct(mx, mz, lamps.filter(l => Math.abs(l.X - mx) < l.reach && Math.abs(l.Z - mz) < l.reach && (!l.far || seen(l, X0, Z0)))); const sum = acc[0] * 0.3 + acc[1] * 0.6 + acc[2] * 0.1 + acc[3] * 0.85 + 0.03; let all = 0, back = 0; o = [0, 0, 0, 0, acc[4] / sum, acc[5] / sum, 0, 0];
+      for (let c = 0; c < 4; c++) { o[c] = Math.min(60, acc[c] + G[k * 4 + c]); all += o[c]; back += G[k * 4 + c]; } o[7] = clamp(back / (all + 1e-4), 0, 1); AIR.set(k, o); return o;
+    };
     for (let cj = 0; cj < N; cj++) {
       for (let ci = 0; ci < N; ci++) {
         const i = ci + M, j = cj + M, k = i + j * W, X0 = i * CELL, Z0 = j * CELL, mx = X0 + CELL / 2, mz = Z0 + CELL / 2, r = me.rooms[me.cell[ci + cj * N]];
         if (r.theme === Z.MEADOW) { for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) { const q = ((cj * 8 + b) * RES + ci * 8 + a) * 4; t0[q] = t0[q + 1] = t0[q + 2] = half(1); t1[q + 3] = half(1); } continue; }   // open air, lit by the sun in the shader
         const near = lamps.filter(l => {
           if (Math.abs(l.X - mx) >= l.reach + 1.8 || Math.abs(l.Z - mz) >= l.reach + 1.8) return false; if (!l.far) return true;
-          const a = Math.max(l.hw, 0.6); let n = 0;         // seen by the whole cell, by none of it, or partly (then every sample looks for itself)
-          for (const u of [0.02, 1.8, 3.58]) for (const v of [0.02, 1.8, 3.58]) for (const c of [-a, a]) for (const d of [-a, a]) n += clear(X0 + u, Z0 + v, l, l.X + c, l.Z + d);
-          l.part = n < 36 ? 1 : 0; return n > 0;
+          return seen(l, X0, Z0);
         });
         segs.length = 0;                                  // nearby wall pieces, for occlusion
         const seg = (t, x, z, dx, dz) => {
@@ -119,10 +130,15 @@ BR.module(function (BR) {
         for (let a = 0; a < 2; a++) for (let b = -1; b < 2; b++) { seg(EX[i + a + (j + b) * W], (i + a) * CELL, (j + b) * CELL, 0, 1); seg(EZ[i + b + (j + a) * W], (i + b) * CELL, (j + a) * CELL, 1, 0); }
         const posts = pillars.filter(p => Math.abs(p[0] - mx) < p[2] + 3.4 && Math.abs(p[1] - mz) < p[2] + 3.4);
         const wW = EX[k], wE = EX[k + 1], wN = EZ[k], wS = EZ[k + W], hollow = me.cv[ci + cj * N] === 1 && !wW && !wE && !wN && !wS;
+        // A tunnel swallows the light: a step or two from its mouth there is next to nothing left
+        const mouths = r.kind === 'tunnel' ? [[wW, -1, 0], [wE, 1, 0], [wN, 0, -1], [wS, 0, 1]].filter(m => m[0] !== E.WALL && BR.roomAt(cx * N + ci + m[1], cz * N + cj + m[2], s).kind !== 'tunnel') : null, swallow = (x, z) => { let d = 2.6; for (const m of mouths) d = Math.min(d, m[1] < 0 ? x : m[1] > 0 ? CELL - x : m[2] < 0 ? z : CELL - z); return 0.035 + 0.80 * Math.exp(-Math.pow(d / 0.95, 1.5)); };
         for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) {
           const q = ((cj * 8 + b) * RES + ci * 8 + a) * 4;
-          if (hollow && a + b) { const o = (cj * 8 * RES + ci * 8) * 4; for (let c = 0; c < 4; c++) { t0[q + c] = t0[o + c]; t1[q + c] = t1[o + c]; } continue; }   // open air in a hall: one sample will do
-          let lx = hollow ? CELL / 2 : NODE[a], lz = hollow ? CELL / 2 : NODE[b];
+          if (hollow) {                                     // open air in a hall, and the ceiling over it: one sample a cell, and an even passage from one to the next
+            const u = NODE[a] / CELL - 0.5, v = NODE[b] / CELL - 0.5, wx = Math.abs(u), wz = Math.abs(v), A = air(i, j), B_ = air(i + Math.sign(u), j), C_ = air(i, j + Math.sign(v)), D = air(i + Math.sign(u), j + Math.sign(v));
+            for (let c = 0; c < 8; c++) { const m = (A[c] * (1 - wx) + B_[c] * wx) * (1 - wz) + (C_[c] * (1 - wx) + D[c] * wx) * wz; if (c < 4) t0[q + c] = half(m); else t1[q + c - 4] = half(m); } continue;
+          }
+          let lx = NODE[a], lz = NODE[b];
           const sx = lx, sz = lz, minW = pass(wW, sz) < 0.5 ? 0.24 : 0.004, maxE = pass(wE, sz) < 0.5 ? 3.36 : 3.596, minN = pass(wN, sx) < 0.5 ? 0.24 : 0.004, maxS = pass(wS, sx) < 0.5 ? 3.36 : 3.596;
           lx = clamp(lx, minW, maxE); lz = clamp(lz, minN, maxS); const px = X0 + lx, pz = Z0 + lz; direct(px, pz, near);
           // interpolate bounce between reachable neighbours
@@ -132,8 +148,8 @@ BR.module(function (BR) {
           let ao = 1, aos = 1;
           for (const g of segs) { const ax = g[2] - g[0], az = g[3] - g[1], t = clamp(((px - g[0]) * ax + (pz - g[1]) * az) / (ax * ax + az * az), 0, 1), ex = px - g[0] - ax * t, ez = pz - g[1] - az * t, d = Math.max(0, Math.sqrt(ex * ex + ez * ez) - HALF); ao *= 1 - 0.34 * Math.exp(-d * 4.2); aos *= 1 - 0.18 * Math.exp(-d * 1.5); }
           for (const p of posts) { const d = Math.max(0, Math.max(Math.abs(px - p[0]), Math.abs(pz - p[1])) - p[2]); ao *= 1 - 0.34 * Math.exp(-d * 4); aos *= 1 - 0.16 * Math.exp(-d * 1.8); }
-          const sum = acc[0] * 0.3 + acc[1] * 0.6 + acc[2] * 0.1 + acc[3] * 0.85 + 0.03; let bounced = 0, all = 0;
-          for (let c = 0; c < 4; c++) { const ind = (G[k * 4 + c] * w0 + G[nx * 4 + c] * w1 + G[nz * 4 + c] * w2 + G[nd * 4 + c] * w3) * ws * ao, t = (acc[c] * (0.35 + 0.65 * ao) + ind) * aos; t0[q + c] = half(Math.min(60, t)); bounced += ind * aos; all += t; }
+          const sum = acc[0] * 0.3 + acc[1] * 0.6 + acc[2] * 0.1 + acc[3] * 0.85 + 0.03, dark = mouths ? swallow(lx, lz) : 1; let bounced = 0, all = 0;
+          for (let c = 0; c < 4; c++) { const ind = (G[k * 4 + c] * w0 + G[nx * 4 + c] * w1 + G[nz * 4 + c] * w2 + G[nd * 4 + c] * w3) * ws * ao, t = (acc[c] * (0.35 + 0.65 * ao) + ind) * aos; t0[q + c] = half(Math.min(60, t * dark)); bounced += ind * aos; all += t; }
           // nearest visible water
           let best = 9, bx = 0, bz = 0; const si = Math.floor(px / SUBM), sj = Math.floor(pz / SUBM);
           for (let z = -3; z < 4; z++) for (let x = -3; x < 4; x++) if (WET[si + x + (sj + z) * W * SUB]) {

@@ -10,6 +10,7 @@ h1 { margin: 0 0 .75rem; font-size: clamp(2.75rem, 7vw, 4.25rem); line-height: .
 p { margin: 0 0 1.25rem; max-width: 34ch; text-wrap: pretty; }
 #walked { color: var(--pool); }
 .note { font-size: .9rem; margin-top: .75rem; color: #cfe6e3; }
+#tally { margin: 1.75rem 0 0; }
 
 button { font: inherit; color: inherit; cursor: pointer; }
 #enter { position: relative; overflow: hidden; display: block; width: 100%; max-width: 19rem; min-height: 3.4rem; border: 0; border-radius: 3px; background: var(--paper); color: var(--ink); font-size: 1.15rem; font-weight: 700; }

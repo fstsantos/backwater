@@ -273,7 +273,7 @@ BR.module(function (BR) {
     each(L, r, (x, z) => { for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) set(x * SUB + a, z * SUB + b, y, r.theme === Z.SEA ? 1 : 0); });
     if (r.theme === Z.FLOOD && r.cols) {
       // Between the pillars the shelf breaks off: 1 waist-deep to over your head, 2 a pit with no bottom in sight
-      const gap = (u, v) => { const n = noise((L.gx / 2 + u) * 0.42, (L.gz / 2 + v) * 0.42, seed + 88 + L.s), h = hash01(L.gx / 2 + u, L.gz / 2 + v, seed + 89 + L.s); return n + (h - 0.5) * 0.34 > 0.62 ? 2 : n < 0.36 && h > 0.25 ? 1 : 0; };
+      const gap = (u, v) => { const n = noise((L.gx / 2 + u) * 0.42, (L.gz / 2 + v) * 0.42, seed + 88 + L.s), h = hash01(L.gx / 2 + u, L.gz / 2 + v, seed + 89 + L.s); return n + (h - 0.5) * 0.34 > 0.565 ? 2 : n < 0.36 && h > 0.25 ? 1 : 0; };
       const mid = floor(-2.35), pit = limit > 20 ? -11 : floor(-3.2), lv = [y, mid, pit];
       for (let v = r.z0 >> 1; v < (r.z1 + 1) >> 1; v++) for (let u = r.x0 >> 1; u < (r.x1 + 1) >> 1; u++) {
         const g = gap(u, v); if (!g) continue; const join = [gap(u - 1, v) === g, gap(u + 1, v) === g, gap(u, v - 1) === g, gap(u, v + 1) === g];

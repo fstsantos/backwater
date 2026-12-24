@@ -40,6 +40,16 @@ Press `/` (or the key to the left of 1) for the console. `saturn` says where it 
 Each makes one file in the downloads folder, `backwater-report-DATE-TIME.html`, with the pictures, the exact spot, what was around it and any script errors. Nothing is sent anywhere.
 To go back to the spot, drop the file on the game, or use the address it shows (`?seed=...&at=x,y,z,storey,yaw,pitch`). A recording plays along the same path.
 
+## How many people have played
+
+The published page can show at the foot of the menu how many people have walked in. GitHub Pages only serves files, so the number is kept by [GoatCounter](https://www.goatcounter.com), which is free and sets no cookies. To switch it on:
+
+1. Make a site there. Its code is the part before `.goatcounter.com`.
+2. In that site's settings, tick "Allow adding visitor counts on your website".
+3. Put the code in `CODE` at the top of `js/tally.js`.
+
+A browser is counted once, the first time somebody in it enters the maze. The number can be a few hours old. Copies opened from a folder or from your own computer neither send nor ask anything.
+
 ## Where things are
 
 | File | What it does |
@@ -57,6 +67,7 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/songs.js` | the scores and instruments |
 | `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `REACH` how far it carries |
 | `js/console.js` | the console and the arrow that points to Saturn. Its window is chosen in `js/layout.js` (`BR.saturn`), its traces are scattered in `js/dress.js` (`traces`) |
+| `js/tally.js` | the number of visitors at the foot of the menu |
 | `js/report.js` | pictures, recordings and notes about problems, and the way back to where they were made |
 | `js/world.js`, `js/player.js`, `js/main.js` | chunk streaming and loose things, movement, menu and frame loop |
 | `js/util.js` | shared constants: `RISE` is the height of a floor, `START` the one you wake up on (counted from 0). `FLOORS` should stay at eight: the stairwells, `BR.FLOOR` and the light textures count on it |
