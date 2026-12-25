@@ -3,7 +3,7 @@
    cookies: a browser is counted once, the first time somebody in it enters the maze, and it remembers that by itself. */
 'use strict';
 BR.module(function (BR) {
-  const CODE = '';                                           // the name before .goatcounter.com; empty: no counter
+  const CODE = 'fstsantos';                                  // the name before .goatcounter.com; empty: no counter
   const HOST = `https://${CODE}.goatcounter.com`, PAGE = '/entered', KEY = 'backwater.counted', live = () => !!CODE && location.protocol === 'https:' && location.hostname.endsWith('.github.io');
   const counted = () => { try { return !!localStorage.getItem(KEY); } catch (e) { return true; } };   // a browser that cannot remember is left out, or it would count every time
   let asked = false;
