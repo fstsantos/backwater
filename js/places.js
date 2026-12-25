@@ -8,7 +8,7 @@ BR.module(function (BR) {
   // Surface layers. The first sixteen are painted by paint.js. The rest are tilings that the surface shader draws
   // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
   const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, ASPHALT: 12, SHINGLE: 13, CLAP: 14, LEAF: 15, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, WOOD: 24, SKY: 30, SPACE: 31 };
-  BR.TILINGS = [[0.15, 0.15, 0.0048, 0], [0.2, 0.2, 0.0052, 0], [0.3, 0.3, 0.0032, 0], [0.4, 0.4, 0.0050, 0], [0.04, 0.04, 0.0019, 0], [0.18, 0.18, 0.0036, 0], [0.2, 0.2, 0.0028, 0], [0.9, 0.45, 0.0060, 0.5]];
+  BR.TILINGS = [[0.15, 0.15, 0.0056, 0], [0.2, 0.2, 0.0052, 0], [0.3, 0.3, 0.0032, 0], [0.4, 0.4, 0.0050, 0], [0.04, 0.04, 0.0019, 0], [0.18, 0.18, 0.0036, 0], [0.15, 0.15, 0.0012, 0], [0.9, 0.45, 0.0060, 0.5]];
 
   const W1 = [1, 1, 1], INF = 99;
   /* ceil    ceiling height        deep   floor of the flooded part        sea    water level
@@ -20,19 +20,19 @@ BR.module(function (BR) {
     { key: 'yellow', name: 'Level 0', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.50, 0.455, 0.150], haze: 0.0085, see: 1.70,
       absorb: [0.9, 0.5, 0.6], scatter: [0.03, 0.05, 0.02], murk: 0.6, swell: 0, caustic: 0.3, light: [1.0, 1.0, 0.89], lamp: 11, lift: 0.95, wall: [0.80, 0.74, 0.36], gloss: 0.6, vig: 0.55, sight: 9, mirror: 0, ripple: 1 },
     { key: 'flood', name: 'Flooded halls', ceil: 3.2, deep: -1.3, sea: -0.1, fog: [0.46, 0.535, 0.585], haze: 0.0072, see: 1.42,
-      absorb: [0.225, 0.036, 0.030], scatter: [0.074, 0.158, 0.168], murk: 0.17, swell: 0.155, caustic: 0.16, light: [0.95, 0.993, 1.04], lamp: 13, lift: 0.76, wall: [0.74, 0.79, 0.83], gloss: 1, vig: 1.12, sight: 34, mirror: 0, ripple: 1 },
+      absorb: [0.225, 0.036, 0.030], scatter: [0.050, 0.118, 0.126], murk: 0.17, swell: 0.155, caustic: 0.16, light: [0.95, 0.993, 1.04], lamp: 13, lift: 0.76, wall: [0.74, 0.79, 0.83], gloss: 1, vig: 1.12, sight: 34, mirror: 0, ripple: 1 },
     { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.76, 0.96, 1.08], haze: 0.0046, see: 1.80,
-      absorb: [0.24, 0.062, 0.052], scatter: [0.0030, 0.0145, 0.0148], murk: 0.42, swell: 0.21, caustic: 0.12, light: [0.86, 0.985, 1.10], lamp: 11, lift: 1.3, wall: [0.62, 0.68, 0.74], gloss: 1, vig: 1.15, sight: 60, mirror: 0.02, ripple: 1 },
+      absorb: [0.24, 0.062, 0.052], scatter: [0.0014, 0.0078, 0.0088], murk: 0.42, swell: 0.21, caustic: 0.12, light: [0.86, 0.985, 1.10], lamp: 11, lift: 1.3, wall: [0.62, 0.68, 0.74], gloss: 1, vig: 1.15, sight: 60, mirror: 0.02, ripple: 1 },
     { key: 'cave', name: 'The cavern', ceil: 4.3, deep: -1.5, sea: -0.1, fog: [0.25, 0.47, 0.57], haze: 0.0135, see: 1.18,
       absorb: [0.32, 0.075, 0.060], scatter: [0.010, 0.050, 0.067], murk: 0.42, swell: 0.022, caustic: 1.7, light: [0.90, 1.0, 1.05], lamp: 6, lift: 2.6, wall: [0.55, 0.68, 0.72], gloss: 1, vig: 1.1, sight: 22, mirror: 0.05, ripple: 1.6 },
     { key: 'mint', name: 'Mint baths', ceil: 3.5, deep: -1.3, sea: -0.1, fog: [0.52, 0.66, 0.60], haze: 0.0052, see: 1.98,
-      absorb: [1.0, 0.42, 0.52], scatter: [0.006, 0.062, 0.047], murk: 3.2, swell: 0.020, caustic: 0.25, light: [1.0, 1.0, 0.98], lamp: 9, lift: 1.95, wall: [0.98, 0.84, 0.82], gloss: 4.5, vig: 0.95, sight: 24, mirror: 0.09, ripple: 2.6 },
+      absorb: [1.0, 0.42, 0.52], scatter: [0.006, 0.062, 0.047], murk: 3.2, swell: 0.020, caustic: 0.25, light: [1.0, 1.0, 0.98], lamp: 9, lift: 1.95, wall: [0.98, 0.84, 0.82], gloss: 4.5, vig: 0.95, sight: 24, mirror: 0.09, ripple: 2.0 },
     { key: 'violet', name: 'Violet baths', ceil: 4.3, deep: -0.75, sea: -0.1, fog: [0.20, 0.17, 0.46], haze: 0.0055, see: 1.15,
-      absorb: [0.44, 0.42, 0.10], scatter: [0.020, 0.048, 0.102], murk: 0.8, swell: 0.012, caustic: 0.2, light: [0.92, 0.93, 1.06], lamp: 9, lift: 2.75, wall: [0.66, 0.66, 0.84], gloss: 2, vig: 1.05, sight: 14, mirror: 0.14, ripple: 2.0 },
+      absorb: [0.44, 0.42, 0.10], scatter: [0.026, 0.042, 0.084], murk: 0.8, swell: 0.012, caustic: 0.2, light: [0.92, 0.93, 1.06], lamp: 9, lift: 2.75, wall: [0.66, 0.66, 0.84], gloss: 2, vig: 1.05, sight: 14, mirror: 0.20, ripple: 1.35 },
     { key: 'night', name: 'Night pool', ceil: 3.6, deep: -1.0, sea: -0.1, fog: [0.022, 0.085, 0.165], haze: 0.0062, see: 1.60,
-      absorb: [0.30, 0.10, 0.045], scatter: [0.002, 0.012, 0.044], murk: 0.1, swell: 0.012, caustic: 0.25, light: [0.80, 0.93, 1.10], lamp: 7, lift: 2.7, wall: [0.20, 0.37, 0.50], gloss: 2, vig: 1.0, sight: 22, mirror: 0.15, ripple: 1.8 },
+      absorb: [0.30, 0.10, 0.045], scatter: [0.002, 0.012, 0.044], murk: 0.1, swell: 0.012, caustic: 0.25, light: [0.80, 0.93, 1.10], lamp: 7, lift: 2.7, wall: [0.20, 0.37, 0.50], gloss: 2, vig: 1.0, sight: 22, mirror: 0.17, ripple: 1.3 },
     { key: 'white', name: 'White corridors', ceil: 4.2, deep: -0.8, sea: -0.1, fog: [0.44, 0.465, 0.415], haze: 0.0045, see: 1.72,
-      absorb: [0.75, 0.70, 0.80], scatter: [0.011, 0.030, 0.024], murk: 3.2, swell: 0.014, caustic: 0.15, light: [0.975, 1.0, 0.95], lamp: 7, lift: 1.12, wall: [0.92, 0.88, 0.76], gloss: 4, vig: 0.95, sight: 14, mirror: 0.30, ripple: 2.4 },
+      absorb: [0.75, 0.70, 0.80], scatter: [0.007, 0.030, 0.031], murk: 3.2, swell: 0.014, caustic: 0.15, light: [0.975, 1.0, 0.95], lamp: 7, lift: 1.12, wall: [0.92, 0.88, 0.76], gloss: 4, vig: 0.95, sight: 14, mirror: 0.40, ripple: 1.45 },
     { key: 'meadow', name: 'The playground', ceil: 5.0, deep: 0, sea: -0.1, fog: [0.42, 0.58, 0.86], haze: 0.0022, see: 1.16,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.97, 0.90], lamp: 0, lift: 1, wall: [0.5, 0.6, 0.5], gloss: 1, vig: 0.6, sight: 40, mirror: 0, ripple: 1 },
     { key: 'well', name: 'Stairwell', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.36, 0.35, 0.31], haze: 0.0085, see: 1.5,
@@ -59,13 +59,13 @@ BR.module(function (BR) {
         r.walls = [[INF, rough ? T.STUCCO : T.PAPER, rough ? mul([0.62, 0.55, 0.30], F.paper) : paper]]; r.floor = [T.CARPET, rug]; r.top = [T.PANEL, mul([1.02, 0.95, 0.54], F.paper)];
         r.base = rng.chance(0.62) ? [0.3, mul([0.60, 0.545, 0.085], F.paper), false] : [0.3, mul([0.92, 0.87, 0.44], F.paper), true]; r.sill = [T.PAINT, mul([0.80, 0.745, 0.34], F.paper)]; r.basin = r.floor; break;
       }
-      case Z.FLOOD: r.walls = [[INF, T.TILE, [0.80, 0.83, 0.86]]]; r.floor = [T.POOL, [0.84, 0.87, 0.89]]; r.basin = [T.POOL, [0.86, 0.90, 0.92]]; r.top = [T.TILE, [0.72, 0.75, 0.78]]; r.sill = r.walls[0].slice(1); break;
-      case Z.SEA: r.walls = [[INF, T.BIG, [0.80, 0.83, 0.88]]]; r.floor = [T.DECK, [0.92, 0.94, 1.0]]; r.basin = [T.DECK, [0.9, 0.92, 0.95]]; r.top = [T.PANEL, [1.0, 1.0, 1.0]]; r.sill = r.walls[0].slice(1); break;
+      case Z.FLOOD: r.walls = [[INF, T.TILE, [0.95, 0.965, 0.985]]]; r.floor = [T.POOL, [0.84, 0.87, 0.89]]; r.basin = [T.POOL, [0.86, 0.90, 0.92]]; r.top = [T.TILE, [0.90, 0.92, 0.945]]; r.sill = r.walls[0].slice(1); break;
+      case Z.SEA: r.walls = [[INF, T.BIG, [0.80, 0.83, 0.88]]]; r.floor = [T.DECK, [0.92, 0.94, 1.0]]; r.basin = [T.DECK, [0.9, 0.92, 0.95]]; r.top = [T.PANEL, [0.74, 0.725, 0.72]]; r.sill = r.walls[0].slice(1); break;
       case Z.CAVE: r.walls = [[INF, T.TILE, [0.74, 0.805, 0.815]]]; r.floor = [T.POOL, [0.80, 0.86, 0.86]]; r.basin = [T.POOL, [0.78, 0.86, 0.86]]; r.top = [T.TILE, [0.74, 0.805, 0.815]]; r.sill = r.walls[0].slice(1); break;
       case Z.MINT: r.walls = [[INF, T.MOSAIC, rng.chance(0.8) ? [1.12, 1.03, 1.15] : [1.06, 1.08, 1.14]]]; r.floor = [T.MOSAIC, [0.78, 0.84, 0.82]]; r.basin = [T.MOSAIC, [0.40, 0.62, 0.54]]; r.top = [T.PAINT, [0.47, 0.82, 0.75]]; r.sill = r.walls[0].slice(1); break;
       case Z.VIOLET: r.walls = [[INF, T.BATH, [0.53, 0.55, 0.68]]]; r.floor = [T.BATH, [0.56, 0.60, 0.72]]; r.basin = [T.DECK, [0.31, 0.49, 0.68]]; r.top = [T.PAINT, [0.70, 0.62, 0.90]]; r.sill = r.walls[0].slice(1); break;
       case Z.NIGHT: r.walls = [[INF, T.BATH, [0.17, 0.33, 0.43]]]; r.floor = [T.BATH, [0.27, 0.43, 0.53]]; r.basin = [T.CHECK, W1]; r.top = [T.PAINT, [0.050, 0.205, 0.40]]; r.sill = r.walls[0].slice(1); break;
-      case Z.WHITE: r.walls = [[INF, T.PAINT, [0.93, 0.92, 0.875]]]; r.floor = [T.DECK, [0.76, 0.75, 0.70]]; r.basin = [T.DECK, [0.31, 0.36, 0.32]]; r.top = [T.PAINT, [0.86, 0.86, 0.81]]; r.sill = r.walls[0].slice(1); break;
+      case Z.WHITE: r.walls = [[INF, T.PAINT, [0.76, 0.755, 0.715]]]; r.floor = [T.DECK, [0.76, 0.75, 0.70]]; r.basin = [T.DECK, [0.25, 0.35, 0.34]]; r.top = [T.PAINT, [0.82, 0.825, 0.80]]; r.sill = r.walls[0].slice(1); break;
       case Z.MEADOW: r.walls = [[INF, T.SKY, W1]]; r.floor = [T.TURF, W1]; r.basin = r.floor; r.top = [T.SKY, W1]; r.sill = [T.PAINT, mul([0.60, 0.545, 0.175], F.paper)]; break;
       default: r.walls = [[INF, T.BLOCK, [0.95, 0.92, 0.86]]]; r.floor = [T.STONE, [0.95, 0.93, 0.88]]; r.basin = r.floor; r.top = [T.STONE, [0.80, 0.78, 0.74]]; r.sill = [T.STONE, W1];
     }

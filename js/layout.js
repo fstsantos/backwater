@@ -150,7 +150,7 @@ BR.module(function (BR) {
       const s0 = home ? 0 : sea ? (rng.chance(0.35) ? 0 : 2) : rng.chance(0.4) ? 0 : rng.int(5), s1 = home ? FLOORS - 1 : Math.min(FLOORS - 1, rng.chance(0.4) ? FLOORS - 1 : s0 + 2 + rng.int(5));
       const q = ax ? { x0: across, x1: across + 1, z0: at, z1: at + 2 } : { x0: at, x1: at + 2, z0: across, z1: across + 1 };
       if (home) { const g = Math.hypot((q.x0 + q.x1) / 2 - 3.5, (q.z0 + q.z1) / 2 - 3.5); if (g < 3 || g > 8 || hits(q, dawn) || !separable([q, dawn], 0, 0, N, N)) continue; }
-      const well = Object.assign(q, { s0, n: s1 - s0 + 1, k: 0, ax, flip, well: true, w: q.x1 - q.x0, d: q.z1 - q.z0, area: 2, big: false, rnd: rng.f(), theme: Z.WELL, pool: false, kind: 'well', light: 'normal', ceil: 2.9, lid: 2.9, bed: 0, sea: -0.1, dry: true, vast: false, gal: 0, lap: 0, hum: rng.weighted([[0, 3], [0.5, 2], [1.2, 1]]) });
+      const well = Object.assign(q, { bx, bz, s0, n: s1 - s0 + 1, k: 0, ax, flip, well: true, w: q.x1 - q.x0, d: q.z1 - q.z0, area: 2, big: false, rnd: rng.f(), theme: Z.WELL, pool: false, kind: 'well', light: 'normal', ceil: 2.9, lid: 2.9, bed: 0, sea: -0.1, dry: true, vast: false, gal: 0, lap: 0, hum: rng.weighted([[0, 3], [0.5, 2], [1.2, 1]]) });
       well.root = well; BR.line(well, rng, s0); return well;
     }
     return null;
@@ -158,6 +158,11 @@ BR.module(function (BR) {
   // Cell in front of a stairwell's door, and the edge between them: [cell x, cell z, west edge?, edge x, edge z]
   const doorstep = w => (w.ax ? [w.x0, w.flip ? w.z1 : w.z0 - 1, 0, w.x0, w.flip ? w.z1 : w.z0] : [w.flip ? w.x1 : w.x0 - 1, w.z0, 1, w.flip ? w.x1 : w.x0, w.z0]);
   BR.doorstep = doorstep;
+  // Does a stairwell stand out in the open on this storey: its door on a lawn, or a lawn on two sides of it at least? (else it lies behind the painted sky, which goes on over it)
+  BR.stands = r => {
+    if (r.stands !== undefined) return r.stands; const s = r.s0 + r.k, X = r.bx * N, Q = r.bz * N, lawn = (x, z) => { const q = BR.roomAt(X + x, Q + z, s); return q.theme === Z.MEADOW; }, d = doorstep(r); if (lawn(d[0], d[1])) return (r.stands = true);
+    let n = 0; for (const x of [r.x0 - 1, r.x1]) { let all = true; for (let z = r.z0; z < r.z1; z++) all = all && lawn(x, z); if (all) n++; } for (const z of [r.z0 - 1, r.z1]) { let all = true; for (let x = r.x0; x < r.x1; x++) all = all && lawn(x, z); if (all) n++; } return (r.stands = n > 1);
+  };
 
   function plan(bx, bz) {
     const k0 = key(bx, bz, 0); let P = planCache.get(k0); if (P) return P;
@@ -265,11 +270,13 @@ BR.module(function (BR) {
   }
   BR.flightBox = flightBox;
 
+  // Great halls and the sea run on from block to block, and so does a neighbourhood, but not into one that lies a storey lower or higher
+  const onward = (a, b) => a.vast && b.vast && a.theme === b.theme && (a.theme !== Z.MEADOW || a.s0 === b.s0);
   // Does this great hall simply go on in the next block? (side: 0 west, 1 east, 2 north, 3 south; i: row or column)
   function runsOn(L, r, side, i) {
     if (!r.vast || [r.x0 > 0, r.x1 < N, r.z0 > 0, r.z1 < N][side]) return false;
     const bx = L.bx + [-1, 1, 0, 0][side], bz = L.bz + [0, 0, -1, 1][side]; if (themeAt(bx, bz, L.s) !== r.theme) return false;
-    const S = plan(bx, bz).st[L.s], q = S.rooms[S.cell[side === 0 ? N - 1 + i * N : side === 1 ? i * N : side === 2 ? i + (N - 1) * N : i]]; return q.vast && q.theme === r.theme;
+    const S = plan(bx, bz).st[L.s], q = S.rooms[S.cell[side === 0 ? N - 1 + i * N : side === 1 ? i * N : side === 2 ? i + (N - 1) * N : i]]; return onward(q, r);
   }
 
   // ---- floors under water ----------------------------------------------------------------------
@@ -294,6 +301,11 @@ BR.module(function (BR) {
           set(sx, sz, lv[g], g === 2 ? 1 : 0);
         }
       }
+      // Stubs and corners less than three tiles wide would look like blots of ink in the water: there it is shelf, and the brink runs straight.
+      // Beyond the edge of the block nothing is known yet, so there it counts as pit
+      { const deep = (x, z) => x < 0 || z < 0 || x >= NS || z >= NS || L.pit[x + z * NS] === 1, whole = (x, z) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!deep(x + a, z + b)) return false; return true; }, thin = [];
+        for (let z = r.z0 * SUB; z < r.z1 * SUB; z++) for (let x = r.x0 * SUB; x < r.x1 * SUB; x++) if (L.pit[x + z * NS] === 1 && L.cell[(x >> 2) + (z >> 2) * N] === r.id) { let ok = false; for (let b = -1; b <= 1 && !ok; b++) for (let a = -1; a <= 1 && !ok; a++) ok = whole(x + a, z + b); if (!ok) thin.push([x, z]); }
+        for (const [x, z] of thin) set(x, z, y, 0); }
     } else if (r.theme === Z.CAVE && r.kind === 'cavern' && limit > 1.9) {                // deep water under the skylight
       const deep = floor(-3.4), w = r.ax ? r.w : r.d, m = Math.max(2, Math.round(w * 0.24)) * SUB, q = r.steps;
       each(L, r, (x, z) => { for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) {
@@ -351,7 +363,7 @@ BR.module(function (BR) {
         while (n-- > 0) { const e = rng.pick(ok); if (!used.has(e)) { used.add(e); e.set(kind); } }
       }
       if (hole) continue;
-      if (wild) { if (A.town || B.town) for (const e of g) if (!e.ok && e.ledge) { if (rng.chance(0.10)) e.set(E.HOLE); else if (rng.chance(0.04)) e.set(E.LEAP); } continue; }   // small windows high up in the painted sky, and now and then a door
+      if (wild) { if (A.theme !== B.theme && (A.town || B.town)) for (const e of g) if (!e.ok && e.ledge) { if (rng.chance(0.10)) e.set(E.HOLE); else if (rng.chance(0.04)) e.set(E.LEAP); } continue; }   // small windows high up in the painted sky, and now and then a door
       const pw = yy ? 0.055 : alike ? (A.theme === Z.FLOOD ? 0.05 : 0.02) : 0;             // square holes through the wall
       for (const e of g) if (!used.has(e) && rng.chance(e.ok ? pw : A.theme === Z.SEA || B.theme === Z.SEA ? 0.16 : 0.22)) e.set(E.HOLE);   // and many looking out over the tall halls
       if (A.theme === Z.SEA || B.theme === Z.SEA) for (const e of g) if (!e.ok && e.ledge && rng.chance(0.07)) e.set(E.LEAP);               // a doorway five metres above the water
@@ -506,7 +518,7 @@ BR.module(function (BR) {
     let wide = false; const sea = s === 0 && (themeAt(ax, az, 0) === Z.SEA) !== (themeAt(bx, bz, 0) === Z.SEA), T = sea ? trunks(themeAt(bx, bz, 0) === Z.SEA ? bx : ax, themeAt(bx, bz, 0) === Z.SEA ? bz : az) : null;
     for (let i = 0; i < N; i++) {
       const p = axis ? i + (N - 1) * N : N - 1 + i * N, q = axis ? i : i * N, a = A.rooms[A.cell[p]], b = B.rooms[B.cell[q]];
-      if (a.vast && b.vast && a.theme === b.theme) { out[i] = E.OPEN; wide = true; continue; }     // great halls and the sea run on from block to block
+      if (onward(a, b)) { out[i] = !A.cv[p] !== !B.cv[q] && A.cv[p] !== 2 && B.cv[q] !== 2 ? E.RAIL : E.OPEN; wide = true; continue; }     // a balcony may end just there: it keeps its parapet
       list.push({ a, b, ok: !A.cv[p] && !B.cv[q], ledge: !A.cv[p] !== !B.cv[q] && A.cv[p] !== 2 && B.cv[q] !== 2, trunk: T && (axis ? A.gx + i === T.x : A.gz + i === T.z), i, set: t => { out[i] = t; } });
     }
     const rng = new Rng(hash(bx, bz, seed + 101 + axis + s * 7)), gate = list.find(e => e.trunk && e.ok && !e.a.well && !e.b.well);

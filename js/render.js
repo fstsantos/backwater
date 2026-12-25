@@ -23,7 +23,7 @@ BR.module(function (BR) {
   // Per-place numbers for the shaders, a column each
   function placeTexture() {
     const n = PLACES.length, d = new Float32Array(n * 8 * 4), NATURAL = { [Z.SEA]: 0.1, [Z.CAVE]: 0.92, [Z.VIOLET]: 0.45, [Z.NIGHT]: 0.4, [Z.WHITE]: 0.35, [Z.MEADOW]: 1 };   // share of the light that does not come out of a socket
-    const BASIN = { [Z.FLOOD]: [0.80, 0.84, 0.86, 0.2], [Z.SEA]: [0.05, 0.06, 0.06, 0.4], [Z.CAVE]: [0.72, 0.80, 0.80, 0.2], [Z.MINT]: [0.40, 0.60, 0.52, 0.04], [Z.VIOLET]: [0.31, 0.49, 0.68, 0.4], [Z.NIGHT]: [0.12, 0.26, 0.46, 0.2], [Z.WHITE]: [0.31, 0.36, 0.32, 0.4] };
+    const BASIN = { [Z.FLOOD]: [0.80, 0.84, 0.86, 0.2], [Z.SEA]: [0.05, 0.06, 0.06, 0.4], [Z.CAVE]: [0.72, 0.80, 0.80, 0.2], [Z.MINT]: [0.40, 0.60, 0.52, 0.04], [Z.VIOLET]: [0.31, 0.49, 0.68, 0.4], [Z.NIGHT]: [0.12, 0.26, 0.46, 0.15], [Z.WHITE]: [0.25, 0.35, 0.34, 0.4] };
     PLACES.forEach((p, i) => { const row = (r, v) => d.set(v, (i + r * n) * 4); row(0, [...p.fog, p.haze]); row(1, [...p.absorb, p.murk]); row(2, [...p.scatter, p.caustic]); row(3, [...p.light.map(v => v * p.lamp), NATURAL[i] || 0]); row(4, [p.swell, p.lift, p.ceil, i in BASIN ? p.sea : -99]); row(5, BASIN[i] || [0.5, 0.5, 0.5, 0.3]); row(6, [...p.wall, p.gloss]); row(7, [p.mirror, p.ripple, p.sight, 0]); });
     const t = new THREE.DataTexture(d, n, 8, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
   }

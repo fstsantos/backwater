@@ -5,7 +5,7 @@
 BR.module(function (BR) {
   const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 17;
   // Repeats per metre of each painted layer; shaders.js reads this
-  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1, 1 / 1.6, 1 / 1.6, 1 / 0.64, 1 / 0.9]; BR.REP[T.WOOD] = 1 / 1.3;
+  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1, 1 / 1.6, 1 / 1.6, 1 / 0.64, 1 / 0.9]; BR.REP[T.WOOD] = 1 / 0.85;
 
   // Tileable fractal noise, 0..1, as a full S x S map
   function fbm(period, octaves, seed, gain) {
@@ -168,14 +168,15 @@ BR.module(function (BR) {
     }
 
     // The famous yellow: smooth strips 7 cm wide, with a soft dark dome in them every 20 cm, and a set of pinstripes between
-    // one strip and the next. From a few steps away the domes run together into faint rows
+    // one strip and the next. From a few steps away the domes run together into faint rows; a strip as a whole is hardly lighter
+    // than the pinstripes beside it (paperc.py: rows 1.7 %, columns 0.65 % in the film), or the wall looks like graph paper
     await layer(T.PAPER, 0.8, (x, y, i, c) => {
       const u = x * 14 / 1024 % 1 * 11.43, v = (y & 127) / 6.4, line = (at, w) => clamp(1.35 - Math.abs(u - at) / w, 0, 1); let t = 0, rise = 0;   // centimetres, v upwards
-      const a = u - 3.55, k = v - 8.2, e = k > 0 ? Math.sqrt(a * a + k * k * 0.72) : Math.abs(a), within = smooth(3.05, 2.35, e), fade = smooth(2.2, 9.2, v);
-      t += 0.050 * smooth(3.75, 3.35, Math.abs(a)); t -= (0.088 + 0.018 * Math.cos(Math.atan2(a, Math.max(k + 3.4, 0.2)) * 16)) * within * fade; t += 0.012 * smooth(3.35, 2.95, e) * (1 - within) * smooth(7.6, 9.4, v); rise -= within * fade * 0.03;
-      for (const [at, w, q] of [[7.35, 0.22, 0.105], [8.25, 0.17, 0.050], [9.35, 0.17, 0.050], [10.25, 0.17, 0.045], [11.15, 0.22, 0.105]]) { const l = line(at, w) * q; t -= l; rise -= l * 1.6; }
+      const a = u - 3.55, k = v - 8.2, e = k > 0 ? Math.sqrt(a * a + k * k * 1.5) : Math.abs(a), within = smooth(3.45, 2.55, e), fade = smooth(3.4, 9.0, v);
+      t += 0.013 * smooth(3.75, 3.35, Math.abs(a)); t -= 0.013 * smooth(4.0, 0.6, Math.abs(v - 9.0)); t -= (0.098 + 0.018 * Math.cos(Math.atan2(a, Math.max(k + 3.4, 0.2)) * 16)) * within * fade; t += 0.012 * smooth(3.35, 2.95, e) * (1 - within) * smooth(7.6, 9.4, v); rise -= within * fade * 0.03;
+      for (const [at, w, q] of [[7.35, 0.22, 0.105], [8.25, 0.17, 0.050], [9.35, 0.17, 0.050], [10.25, 0.17, 0.045], [11.15, 0.22, 0.105]]) { const l = line(at, w) * q; t -= l * 0.86; rise -= l * 1.6; }
       if (u > 8.4 && u < 10.1 && (y & 15) < 2) t -= 0.022;                                                                   // the finest of ladders inside them
-      const b = 1 + t * 0.86 + (fine[i] - 0.5) * 0.04 + (at(mid, x, y >> 2) - 0.5) * 0.045 + (low[i] - 0.5) * 0.05; c[0] = 0.905 * b; c[1] = 0.872 * b; c[2] = 0.560 * b * (1 - (low[i] - 0.5) * 0.10); c[3] = rise * 2.6 + fine[i] * 0.22; c[4] = 0.72;
+      const b = 1.012 + t * 0.86 + (fine[i] - 0.5) * 0.04 + (at(mid, x, y >> 2) - 0.5) * 0.045 + (low[i] - 0.5) * 0.05; c[0] = 0.905 * b; c[1] = 0.872 * b; c[2] = 0.560 * b * (1 - (low[i] - 0.5) * 0.10); c[3] = rise * 2.6 + fine[i] * 0.22; c[4] = 0.72;
     });
     const R = []; { const r = new Rng(5); for (let i = 0; i < 4096; i++) R.push(r.f()); }
     await layer(T.CARPET, 1.6, (x, y, i, c) => { const f = fine[i], g = R[(x * 7 + y * 131 + ((x * y) >> 3)) & 4095], tuft = hi[i], b = 0.88 + (f - 0.5) * 0.16 + (g - 0.5) * 0.10 + (tuft - 0.5) * 0.10 + (mid[i] - 0.5) * 0.08 + (low[i] - 0.5) * 0.08; c[0] = 0.800 * b; c[1] = 0.755 * b; c[2] = 0.610 * b; c[3] = f * 0.8 + tuft * 0.7 + g * 0.5; c[4] = 1; });

@@ -28,7 +28,7 @@ BR.module(function (BR) {
       const { scene, surface, marks, glass } = this.view, meshes = [], X = d.cx * CHUNK, Y = d.s * RISE, Q = d.cz * CHUNK, L = BR.layout(d.cx, d.cz, d.s);
       if (d.light) this.keep(d.cx, d.cz, d.s, d.light); if (d.up) this.keep(d.cx, d.cz, d.s + 1, d.up); this.view.atlas.ground(d.cx, d.cz, d.s, d.bed, d.cells);
       const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.position.set(X, Y, Q); m.renderOrder = order; m.userData.own = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(m.matrix); scene.add(m); meshes.push(m); return m; };
-      if (d.mesh.p.length) add(geometry(d.mesh), surface, 0); if (d.marks) {                                        // the panes of the windows are the last of its triangles, drawn with a material of their own
+      if (d.mesh.p.length) add(geometry(d.mesh), surface, 0).userData.heavy = d.mesh.i.length - d.mesh.main > 90000; if (d.marks) {                                        // the panes of the windows are the last of its triangles, drawn with a material of their own
         const { main, i } = d.marks, all = i.length, g = geometry(d.marks); if (main) { g.setDrawRange(0, main); add(g, marks, 1).userData.mark = true; }
         if (all > main) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.boundingSphere = g.boundingSphere; h.setDrawRange(main, all - main); add(h, glass, 2).userData.mark = true; }
       }
@@ -177,8 +177,9 @@ BR.module(function (BR) {
       const eye = clamp(Math.floor(cam.y / RISE), 0, FLOORS - 1), s0 = Math.min(eye, this.here), s1 = Math.max(eye, this.here), k = Math.round(cam.x / 0.2) + ',' + Math.round(cam.z / 0.2) + ',' + s0 + ',' + s1 + ',' + this.listFor + this.turn;   // a swimmer's eyes are below the floor of the storey they are on, so both count
       if (k !== this.seenFrom) { this.seenFrom = k; this.stay = 0; } else if (++this.stay > 3) return;   // four looks from one spot show all there is to see
       const phase = (this.looks = (this.looks || 0) + 1) * 0.618034 % 1, R = this.radius, x0 = (Math.floor(cam.x / CHUNK) - R) * N, x1 = x0 + (2 * R + 1) * N, z0 = (Math.floor(cam.z / CHUNK) - R) * N, z1 = z0 + (2 * R + 1) * N, on = new Uint8Array(FLOORS), RAYS = 720;
-      // The rays pass the same cells again and again: every answer is asked for once and written down. hit: chunks reached, with a row to spare on each side
-      const M = (2 * R + 1) * N + 1, K = 2 * R + 3, size = M * M * FLOORS, A = this.notes && this.notes.void.length === size ? this.notes : (this.notes = { void: new Uint8Array(size), west: new Uint8Array(size), north: new Uint8Array(size), done: new Uint8Array(size), hit: new Uint8Array(K * K * FLOORS) }); for (const k in A) A[k].fill(k === 'done' || k === 'hit' ? 0 : 255);
+      // The rays pass the same cells again and again, and those of the next look mostly the same ones: every answer is asked for once and kept
+      // until one comes to another chunk or into another maze. hit: chunks reached, with a row to spare on each side
+      const M = (2 * R + 1) * N + 1, K = 2 * R + 3, size = M * M * FLOORS, A = this.notes && this.notes.void.length === size ? this.notes : (this.notes = { void: new Uint8Array(size), west: new Uint8Array(size), north: new Uint8Array(size), done: new Uint8Array(size), hit: new Uint8Array(K * K * FLOORS) }), from = x0 + ',' + z0 + ',' + this.turn + ',' + BR.getSeed(); A.done.fill(0); A.hit.fill(0); if (this.notesFrom !== from) { this.notesFrom = from; A.void.fill(255); A.west.fill(255); A.north.fill(255); }
       const ask = (notes, get) => (x, z, q) => { const i = ((x - x0) * M + z - z0) * FLOORS + q, v = notes[i]; return v !== 255 ? v : (notes[i] = get(x, z, q)); }, voidAt = ask(A.void, BR.voidAt), edgeW = ask(A.west, BR.edgeW), edgeN = ask(A.north, BR.edgeN);
       const mark = (x, z, q) => { const id = ((x - x0) * M + z - z0) * FLOORS + q; if (A.done[id]) return; A.done[id] = 1; for (const a of [-1, 1]) for (const b of [-1, 1]) A.hit[((Math.floor((x + a - x0) / N) + 1) * K + Math.floor((z + b - z0) / N) + 1) * FLOORS + q] = 1; };
       for (let i = 0; i < RAYS; i++) {
@@ -198,12 +199,12 @@ BR.module(function (BR) {
 
     // Leave out what is too small or too far away to notice, for the picture itself or for the reflection in the water
     thin(cam, reflection, plane) {
-      const far = reflection ? 7 : 26, toys = reflection ? 24 : 55;
+      const far = reflection ? 7 : 26, near = reflection ? 0 : 11, toys = reflection ? 24 : 55;   // near: for chunks with very much that is fine, the flowers of the night pool
       if (reflection || !this.looked) this.look(cam); this.looked = reflection;   // the reflection comes first and is seen from the same spot: one look a frame does for both
       const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE));
       for (const c of this.chunks.values()) {
         const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && ((c.s + 1) * RISE < plane || d > (this.radius > 3 ? 74 : 44)));
-        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > far ? m.geometry.userData.main : Infinity); } }
+        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
       }
     }
   };

@@ -417,7 +417,7 @@ BR.module(function (BR) {
     return h * smooth(2.4, 8, e);
   };
   function meadow(L, rng, r) {
-    const M = L.meadow = { p: rng.f() * 6, bumps: [], flat: [], wells: L.rooms.filter(q => q.well).map(q => ({ x0: q.x0 * CELL, z0: q.z0 * CELL, x1: q.x1 * CELL, z1: q.z1 * CELL })), tower: null, wheel: null }, c = SIDE / 2; let a = rng.f() * 6.28, R = 7, tx, tz, wx, wz; const far = (x, z, q) => x > q && z > q && x < SIDE - q && z < SIDE - q;
+    const M = L.meadow = { p: rng.f() * 6, bumps: [], flat: [], wells: L.rooms.filter(q => q.well).map(q => ({ x0: q.x0 * CELL, z0: q.z0 * CELL, x1: q.x1 * CELL, z1: q.z1 * CELL, behind: !BR.stands(q) })), tower: null, wheel: null }, c = SIDE / 2; let a = rng.f() * 6.28, R = 7, tx, tz, wx, wz; const far = (x, z, q) => x > q && z > q && x < SIDE - q && z < SIDE - q;
     for (let i = 0; i < 72; i++) {                         // the first spot where neither the tower nor the merry-go-round is in the way of a stairwell
       tx = c + Math.cos(a) * R; tz = c + Math.sin(a) * R; wx = c + Math.cos(a + 1.9) * (R + 2.5); wz = c + Math.sin(a + 1.9) * (R + 2.5);
       if (wellGap(M, tx, tz) > 7.8 && wellGap(M, wx, wz) > 5.8) break; a += 0.35; if (i % 18 === 17) R += 3;

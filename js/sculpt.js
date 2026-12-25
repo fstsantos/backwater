@@ -137,18 +137,18 @@ BR.module(function (BR) {
     const G = (u, y, cu, cy, ru, ry) => Math.exp(-((u - cu) * (u - cu) / (ru * ru) + (y - cy) * (y - cy) / (ry * ry)));
     const dome = q => { const e = clamp(1 - q, 0, 1); return e * e * (3 - 2 * e); };
     const H = (u0, Y) => {
-      const u = Math.abs(u0), y = Y - 0.15, q = Math.pow(u / 1.04, 2.2) + Math.pow(Math.abs(y - 1.36) / 1.40, 2.3), on = smooth(1, 0.75, q); let h = 0.36 * dome(q * 0.93) + 0.06 * dome(q * 1.6);
-      h += on * (0.040 * G(u, y, 0.40, 2.06, 0.34, 0.09) - 0.125 * G(u, y, 0.45, 1.83, 0.25, 0.14) - 0.05 * G(u, y, 0.2, 1.86, 0.08, 0.14) + 0.115 * dome((u - 0.45) * (u - 0.45) / 0.075 + (y - 1.80) * (y - 1.80) / 0.021) + 0.055 * G(u, y, 0.62, 1.38, 0.24, 0.24) - 0.035 * G(u, y, 0.60, 0.82, 0.18, 0.26));
-      h -= on * 0.024 * Math.exp(-Math.pow((y - (1.735 + 0.30 * (u - 0.45) * (u - 0.45))) / 0.022, 2)) * smooth(0.27, 0.18, Math.abs(u - 0.45));                       // the closed eyes
-      const t = clamp((2.0 - y) / 0.92, 0, 1), w = lerp(0.10, 0.165, t), down = smooth(1.0, 1.12, y), up = smooth(2.15, 1.88, y); h += up * down * lerp(0.07, 0.27, Math.pow(t, 1.3)) * Math.exp(-Math.pow(u / w, 2.4)); h += 0.095 * down * G(u, y, 0.165, 1.125, 0.075, 0.075) - 0.06 * G(u, y, 0.09, 1.045, 0.045, 0.03);
+      const u = Math.abs(u0), y = Y - 0.15, q = Math.pow(u / 1.06, 2.6) + Math.pow(Math.abs(y - 1.36) / (y < 1.36 ? 1.72 : 1.36), 2.3), on = smooth(1, 0.72, q); let h = 0.25 * dome(q * 0.96) + 0.07 * dome(q * 1.6);   // it hardly leaves the wall: one sees it by the lines of the tiles, and the chin goes on under water
+      h += on * (0.036 * G(u, y, 0.40, 2.06, 0.36, 0.11) - 0.088 * G(u, y, 0.45, 1.83, 0.27, 0.16) - 0.045 * G(u, y, 0.2, 1.86, 0.09, 0.15) + 0.072 * dome((u - 0.45) * (u - 0.45) / 0.075 + (y - 1.80) * (y - 1.80) / 0.021) + 0.055 * G(u, y, 0.62, 1.38, 0.24, 0.24) - 0.035 * G(u, y, 0.60, 0.82, 0.18, 0.26));
+      h -= on * 0.012 * Math.exp(-Math.pow((y - (1.735 + 0.30 * (u - 0.45) * (u - 0.45))) / 0.028, 2)) * smooth(0.27, 0.18, Math.abs(u - 0.45));                       // the closed eyes
+      const t = clamp((2.0 - y) / 0.92, 0, 1), w = lerp(0.10, 0.165, t), down = smooth(1.0, 1.12, y), up = smooth(2.15, 1.88, y); h += up * down * lerp(0.06, 0.25, Math.pow(t, 1.3)) * Math.exp(-Math.pow(u / w, 2.4)); h += 0.095 * down * G(u, y, 0.165, 1.125, 0.075, 0.075) - 0.06 * G(u, y, 0.09, 1.045, 0.045, 0.03);
       h -= 0.022 * G(u, y, 0, 0.90, 0.04, 0.09); const lip = smooth(0.40, 0.12, u);
-      h += lip * (0.080 * Math.exp(-Math.pow((y - 0.745 - 0.02 * Math.cos(u * 12)) / 0.062, 2)) + 0.095 * Math.exp(-Math.pow((y - 0.590) / 0.072, 2))) - 0.060 * smooth(0.38, 0.28, u) * Math.exp(-Math.pow((y - 0.668 + 0.04 * u) / 0.017, 2)); h -= 0.045 * G(u, y, 0, 0.45, 0.24, 0.055); h += on * 0.075 * G(u, y, 0, 0.28, 0.22, 0.14);
+      h += lip * (0.060 * Math.exp(-Math.pow((y - 0.745 - 0.02 * Math.cos(u * 12)) / 0.066, 2)) + 0.074 * Math.exp(-Math.pow((y - 0.590) / 0.076, 2))) - 0.040 * smooth(0.38, 0.28, u) * Math.exp(-Math.pow((y - 0.668 + 0.04 * u) / 0.017, 2)); h -= 0.034 * G(u, y, 0, 0.45, 0.24, 0.06); h += on * 0.060 * G(u, y, 0, 0.28, 0.22, 0.14);
       return Math.max(0, h) * smooth(0, 0.05, 1.05 - u);
     };
     const nu = 72, nv = 112, W = 1.05, top = 3.45, p = [], n = [], uv = [], c = [], sh = [], ix = [], e = 0.006;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-      const u = -W + 2 * W * i / nu, y = top * j / nv, h = H(u, y), a = (H(u + e, y) - H(u - e, y)) / (2 * e), b = (H(u, y + e) - H(u, y - e)) / (2 * e), l = Math.hypot(a, b, 1); p.push(u, y, h); n.push(-a / l, -b / l, 1 / l); uv.push(u, y - 0.25); c.push(1, 1, 1);
-      let s = 0; for (const [du, dv] of [[0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08], [0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.05]]) s += clamp((H(u + du, y + dv) - h) / Math.hypot(du, dv) * 0.8, 0, 1); sh.push(clamp(1 - s / 8 * 1.25, 0.25, 1));
+      const u = -W + 2 * W * i / nu, y = top * j / nv, h = H(u, y), a = (H(u + e, y) - H(u - e, y)) / (2 * e), b = (H(u, y + e) - H(u, y - e)) / (2 * e), k = 0.62, l = Math.hypot(a * k, b * k, 1); p.push(u, y, h); n.push(-a * k / l, -b * k / l, 1 / l); uv.push(u, y - 0.25); c.push(1, 1, 1);
+      let s = 0; for (const [du, dv] of [[0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08], [0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.05]]) s += clamp((H(u + du, y + dv) - h) / Math.hypot(du, dv) * 0.8, 0, 1); sh.push(clamp(1 - s / 8 * 0.80, 0.45, 1));
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = i + j * (nu + 1), b = a + 1, d = a + nu + 1, q = d + 1; ix.push(a, b, q, a, q, d); }
     return { p, n, uv, c, sh, i: ix };

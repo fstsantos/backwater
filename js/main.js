@@ -210,7 +210,7 @@ BR.module(function (BR) {
     // now and then the building loses power for a moment; out on the grass it is the sky that fails
     if (game.playing && !reduced) { outage -= dt; if (outside && !game.fault) { game.fault = true; outage = Math.min(outage, 16); } }
     if (outage < 0) { outage = 110 + Math.random() * 160; if (pool < 0.5) { game.dark = t + (outside ? 7 : 2.5) + Math.random() * 4; if (audio) audio.outage(true); } }
-    let want = 1; if (game.dark) { if (t > game.dark) { game.dark = 0; if (audio) audio.outage(false); } else want = 0.05; }
+    let want = 1; if (game.dark) { if (t > game.dark) { game.dark = 0; if (audio) audio.outage(false); } else want = outside ? 0.02 : 0.05; }
     game.power += (want - game.power) * (1 - Math.exp(-dt * (want < 1 ? 14 : 5))); const pw = game.power * (want === 1 && game.power < 0.97 && Math.random() < 0.3 ? 0.55 : 1); view.U.uPower.value = pw; view.U.uFault.value = clamp(1 - game.power * 1.4, 0, 1);
 
     // eyes adapt, slowly and only partly
