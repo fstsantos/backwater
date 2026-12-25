@@ -41,6 +41,23 @@ BR.module(function (BR) {
     down(...c) { return c.some(k => this.keys.has(k)); }
     room() { return BR.roomAt(Math.floor(this.x / CELL), Math.floor(this.z / CELL), this.s); }
     ground(x, z, q) { return BR.ground(x, z, this.y, this.s, q || this.there); }
+    // Whoever drops off the side of a stone staircase comes down hard against it, nearer than anybody can walk up to it, and would
+    // look inside. They are moved over until there is room for a body between, unless something else is in the way. The same beside
+    // whatever else stands up from the floor higher than a step: the side of a pit, a plinth
+    aside(dt, fits) {
+      if (this.vy <= 0 || this.swim) {
+        let sx = 0, sz = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (this.ground(this.x + a * 0.2, this.z + b * 0.2).y - this.y > 0.5) { sx -= a; sz -= b; }
+        if (sx || sz) { const x = this.x + sx * dt * 1.6, z = this.z + sz * dt * 1.6, [a, b] = BR.push(x, z, this.s, R, this.y - this.s * RISE + 0.12, this.y - this.s * RISE + 1.7); if (Math.hypot(a - x, b - z) < 0.02 && fits(x, z)) { this.x = x; this.z = z; } }
+      }
+      const near = {}; for (const [a, b] of [[-R, -R], [R, -R], [-R, R], [R, R]]) near[Math.floor((this.x + a) / SIDE) + ',' + Math.floor((this.z + b) / SIDE)] = 1;
+      for (const k in near) {
+        const [bx, bz] = k.split(',').map(Number), X = this.x - bx * SIDE, Q = this.z - bz * SIDE;
+        for (const w of BR.blockAt(bx, bz, this.s).walks) {
+          if (!w.solid || X < w.x0 - R || X > w.x1 + R || Q < w.z0 - R || Q > w.z1 + R) continue; const px = clamp(X, w.x0, w.x1), pz = clamp(Q, w.z0, w.z1), dx = X - px, dz = Q - pz, d = Math.hypot(dx, dz); if (d < 1e-4 || d >= R || this.s * RISE + BR.climb(w, px, pz) - this.y < 0.5) continue;
+          const go = Math.min(R - d, dt * 1.6), x = this.x + dx / d * go, z = this.z + dz / d * go, [a, b] = BR.push(x, z, this.s, R, this.y - this.s * RISE + 0.12, this.y - this.s * RISE + 1.7); if (Math.hypot(a - x, b - z) < 0.02 && fits(x, z)) { this.x = x; this.z = z; }
+        }
+      }
+    }
     // How far ahead the nearest parapet is that you could go over in the direction (dx, dz): a gallery's, a staircase's, the
     // rail of a platform. 0: none within reach, or no room above it
     rail(dx, dz) {
@@ -103,7 +120,7 @@ BR.module(function (BR) {
         if (Math.abs(mz) > 0.4) grab(this.x, b + Math.sign(mz) * R); if (ok(this.x, b, this.x, b + db)) this.z = b; else if (!hauling) this.vz = 0;
         here = this.ground(this.x, this.z, this.here);
       }
-      this.hauling = hauling; const moved = Math.hypot(this.x - ox, this.z - oz); this.walked += moved;
+      this.hauling = hauling; if (!hauling && !leap) this.aside(dt, fits); const moved = Math.hypot(this.x - ox, this.z - oz); this.walked += moved;
 
       this.settle(); here = this.ground(this.x, this.z, this.here); const g = here.y; sea = this.sea(g); const heave = sea > -1e5 ? this.lift(this.x, this.z, t) : 0;
       if (!this.onGround && !this.swim && this.vy > 0 && this.y < g && g - this.y < 0.3) this.y = g + 0.002;   // jumping up a staircase: the steps rise with you
