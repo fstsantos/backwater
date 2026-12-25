@@ -8,6 +8,8 @@ BR.module(function (BR) {
   const KERB = 0.12, FLOOR = 0.15, WALL = 2.6, CEIL = 2.5, EAVE = 0.45, OUT = 0.2, IN = 0.12;   // the road lies a kerb lower than the lawn, the floor of a house a step higher
   const UP = 2.95, PEAK = 1.8, DEPTH = 2.12, HATCH = 0.75, RUN = 3.6;                           // the upper floor, the ridge above the walls; a cellar's floor, half the width of its stairs and how far out they reach
 
+  const OAK = [0.74, 0.47, 0.27], PLANK = [0.60, 0.44, 0.30];                                   // the wood of the stairs: in the house, and of those down to the cellar
+
   // ---- the plan --------------------------------------------------------------------------------
   // Streets run through a whole district: one for every column of blocks, one for every second row. They keep clear of the
   // stairwells and stop short of the painted walls in a turning place
@@ -133,7 +135,8 @@ BR.module(function (BR) {
   // ---- one house -------------------------------------------------------------------------------
   // Seen from the street: u from left to right about the middle of the front, v from the front to the back. Downstairs one
   // room along the front and two behind it, or with a kitchen beside the first in the wider ones. Where there is an upper
-  // floor, stone stairs climb along the wall behind the front room to a landing with four rooms round it
+  // floor, wooden stairs climb along the wall behind the front room, from the middle of the house to a landing by the side wall,
+  // with four rooms round it
   function plan(H) {
     const W = H.w / 2, D = H.dep, m = H.flip ? -1 : 1, two = H.floors > 1, mid = two ? 4.9 : Math.round(D * 0.54 * 10) / 10, n = (two ? 0.3 : 0.5) * m, k = H.wide && !two ? -m * (W - 3.3) : null, door = [H.door - 0.5, H.door + 0.5];
     const win = (c, w, y = FLOOR) => ({ a: c - w / 2, b: c + w / 2, y0: y + 0.85, y1: y + 1.95, win: true }), way = (c, w, y = FLOOR) => ({ a: c - w / 2, b: c + w / 2, y0: y, y1: y + 2.0 });
@@ -150,7 +153,8 @@ BR.module(function (BR) {
       const F = mid - 2.05, walls = shell([-0.72, -0.28, 0.28, 0.72].map(q => win(q * W, 1.1, UP)), [win((n - W) / 2, 1.5, UP), win((n + W) / 2, 1.1, UP)], () => [win(F / 2, 1.1, UP), win((F + mid) / 2, 0.8, UP), win((mid + D) / 2, 1.1, UP)]);
       walls.push(inner(1, mid, -W + OUT, W - OUT, [way(2.5 * m, 0.95, UP)]), inner(0, n, mid + IN / 2, D - OUT, [way((mid + D) / 2, 0.95, UP)]), inner(1, F, -W + OUT, W - OUT, [way(-W / 2, 0.95, UP), way(W / 2, 0.95, UP)]), inner(0, 0, OUT, F - IN / 2, []));
       floors.push({ y: UP, ceil: 5.4, lo: 2.8, hi: H.top, walls, list: [{ u0: -W, u1: 0, v0: 0, v1: F }, { u0: 0, u1: W, v0: 0, v1: F }, { u0: -W, u1: W, v0: F, v1: mid }, { u0: -W, u1: n, v0: mid, v1: D }, { u0: n, u1: W, v0: mid, v1: D }] });
-      const from = m * (0.35 - W), to = m * (4.85 - W), open = m * (1.12 - W); stairs = { m, from, to, open, v0: mid - 1.06, v1: mid - 0.06, hole: [Math.min(open, to), Math.max(open, to), mid - 1.06, mid - 0.06] };
+      const from = m * (5.65 - W), to = m * (1.25 - W), open = m * (4.88 - W); stairs = { m: -m, from, to, open,   // m: the way they climb
+        v0: mid - 1.06, v1: mid - 0.06, hole: [Math.min(open, to), Math.max(open, to), mid - 1.06, mid - 0.06] };
     }
     for (const fl of floors) {
       for (const q of fl.list) q.light = [];
@@ -315,19 +319,19 @@ BR.module(function (BR) {
     if (H.porch) { const v = H.d < 2, r = P(H.door, 0, -0.75); g.mat(T.PAINT, WHITE); g.box(r[0], 2.36, r[2], v ? 1.5 : 2.5, 0.14, v ? 2.5 : 1.5, 0, 'b'); g.mat(T.PAINT, WHITE, 0, INDOORS); { const X = v ? 0.75 : 1.25, Y = v ? 1.25 : 0.75; g.quad([r[0] - X, 2.36, r[2] - Y], [r[0] + X, 2.36, r[2] - Y], [r[0] + X, 2.36, r[2] + Y], [r[0] - X, 2.36, r[2] + Y], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [0.62, 0.62, 0.62, 0.62]); } g.mat(T.PAINT, WHITE); for (const s of [-1, 1]) { const p = P(H.door + s, 0, -1.25); g.box(p[0], -0.05, p[2], 0.11, 2.42, 0.11, 0, 'tb'); } }
   }
 
-  // The stairs inside: stone like all others, with a slim white banister on the open side and round the opening above
+  // The stairs inside: of wood, the user's wish, unlike all others; with a slim white banister on the open side and round the opening above
   function flight(g, st, P, nU, nV, ceil) {
     const a = P(st.from, 0, st.v0), b = P(st.to, 0, st.v1), [h0, h1, v0, v1] = st.hole, keep = g.within; g.within = INDOORS; g.shade = 0.40;
-    S.flight(g, { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y0: FLOOR, y1: UP, dir: towards(nU.map(v => v * st.m)), solid: true, bed: FLOOR - 0.01 }, Z.MEADOW, []);
+    S.flight(g, { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y0: FLOOR, y1: UP, dir: towards(nU.map(v => v * st.m)), solid: true, bed: FLOOR - 0.01, wood: OAK }, Z.MEADOW, []);
     g.mat(T.PAINT, WHITE); const q = (p, r, s, w, n, sh) => g.quad(p, r, s, w, n, [[0, 0], [1, 0], [1, 0.3], [0, 0.3]], [sh, sh, sh, sh]), side = (u, v, w, z, n) => q(P(u, ceil, v), P(w, ceil, z), P(w, UP, z), P(u, UP, v), n, 0.9);
     side(h0, v0, h1, v0, nV); side(h0, v1, h1, v1, nV.map(v => -v)); side(h0, v0, h0, v1, nU); side(h1, v0, h1, v1, nU.map(v => -v)); g.fine = true;
-    const at = u => lerp(FLOOR, UP, clamp((u - st.from) / (st.to - st.from), 0, 1)), post = (u, v, y, w, h) => { const p = P(u, 0, v); g.box(p[0], y, p[2], w, h, w, 0, 'b'); }, n = 16, e = st.v0 + 0.03;
-    for (let i = 1; i < n; i++) { const u = lerp(st.from, st.to, i / n); if ((u - st.open) * st.m < 0 || at(u) + 0.9 < ceil) post(u, e, at(u), 0.028, 0.86); if ((u - st.open) * st.m > 0) post(u, st.v0, UP, 0.028, 0.86); } for (let i = 1; i < 4; i++) post(st.open, lerp(st.v0, st.v1, i / 4), UP, 0.028, 0.86);
-    g.fine = false; const last = st.from + (st.to - st.from) * 0.52; g.mat(T.PAINT, [0.62, 0.40, 0.24]); g.tube([P(st.from, at(st.from) + 0.88, e), P(last, at(last) + 0.88, e)], 0.03, 8); g.tube([P(st.to, UP + 0.88, st.v0), P(st.open, UP + 0.88, st.v0)], 0.03, 8); g.tube([P(st.open, UP + 0.88, st.v0), P(st.open, UP + 0.88, st.v1)], 0.03, 8);
+    const at = u => lerp(FLOOR, UP, clamp((u - st.from) / (st.to - st.from), 0, 1)), post = (u, v, y, w, h) => { const p = P(u, 0, v); g.box(p[0], y, p[2], w, h, w, 0, 'b'); }, n = Math.round((UP - FLOOR) / 0.172), e = st.v0 + 0.03;   // as many as there are steps, see S.flight; each stands in the middle of its own
+    for (let i = 1; i < n; i++) { const u = lerp(st.from, st.to, i / n), c = lerp(st.from, st.to, (i + 0.5) / n), y = FLOOR + (UP - FLOOR) * (i + 1) / n; if ((c - st.open) * st.m < 0 || at(c) + 0.9 < ceil) post(c, e, y, 0.028, at(c) + 0.88 - y); if ((u - st.open) * st.m > 0) post(u, st.v0, UP, 0.028, 0.86); } for (let i = 1; i < 4; i++) post(st.open, lerp(st.v0, st.v1, i / 4), UP, 0.028, 0.86);
+    g.fine = false; const last = st.from + (st.to - st.from) * 0.52; g.mat(T.WOOD, OAK); g.tube([P(st.from + 0.05 * st.m, at(st.from) + 0.91, e), P(last, at(last) + 0.88, e)], 0.03, 8); g.tube([P(st.to, UP + 0.88, st.v0), P(st.open, UP + 0.88, st.v0)], 0.03, 8); g.tube([P(st.open, UP + 0.88, st.v0), P(st.open, UP + 0.88, st.v1)], 0.03, 8);
     g.mat(T.PAINT, WHITE); post(st.from + 0.05 * st.m, e, FLOOR, 0.10, 1.0); post(st.open, st.v0, UP, 0.09, 0.98); post(st.to, st.v0, UP, 0.09, 0.98); g.shade = 1; g.within = keep;
   }
 
-  // The cellar: a sloping pair of doors against the back of the house, standing open; stone steps down between two walls;
+  // The cellar: a sloping pair of doors against the back of the house, standing open; wooden steps down between two walls;
   // and a low room of concrete blocks under the whole house, with a bulb that still burns
   function cellar(g, m, H, P, nU, nV, W, D) {
     const c = H.cellar.u, B = 0.25, L = RUN, y0 = -DEPTH, y1 = -0.04, CEM = [0.80, 0.80, 0.78], neg = n => n.map(q => -q), keep = g.within, r = new Rng(Math.floor(H.rnd * 1e9) + 5), foot = v => -DEPTH * (1 - v / L);
@@ -346,7 +350,7 @@ BR.module(function (BR) {
       g.mat(T.PAINT, col.map(v => v * 0.8)); for (const v of [0.5, L - 0.6]) Q(X(v, 0.05, 0.05), X(v + 0.14, 0.05, 0.05), X(v + 0.14, w - 0.05, 0.05), X(v, w - 0.05, 0.05), n, [[0, 0], [0.14, 0], [0.14, w], [0, w]]);
       g.fine = true; g.mat(T.METAL, [0.7, 0.7, 0.72]); g.tube([X(L * 0.5, w - 0.12, 0.03), X(L * 0.5, w - 0.12, 0.09), X(L * 0.5 + 0.2, w - 0.12, 0.09), X(L * 0.5 + 0.2, w - 0.12, 0.03)], 0.012, 6); g.fine = false;
     }
-    g.within = INDOORS; g.shade = 0.62; { const a = P(c - HATCH, 0, D), b = P(c + HATCH, 0, D + L); S.flight(g, { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y0, y1: 0, dir: towards(nV), solid: true, bed: y0 - 0.05 }, Z.MEADOW, []); } g.shade = 1;
+    g.within = INDOORS; g.shade = 0.62; { const a = P(c - HATCH, 0, D), b = P(c + HATCH, 0, D + L); S.flight(g, { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y0, y1: 0, dir: towards(nV), solid: true, bed: y0 - 0.05, wood: PLANK }, Z.MEADOW, []); } g.shade = 1;
 
     // The room. Its light: what falls down the steps, and the bulb
     const bu = c > 0 ? -W * 0.34 : W * 0.34, bv = D * 0.46, by = -0.36, glow = (u, y, v, nu, ny, nv) => {

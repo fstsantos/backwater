@@ -45,14 +45,15 @@ BR.module(function (BR) {
   // ---- stone -----------------------------------------------------------------------------------
   const stone = S.stone = (g, theme, k) => g.mat(T.BLOCK, (BR.STONE[theme] || W1).map(v => v * (k || 1)));
   // A flight of stone steps along a walk w (see layout.js). Each tread is a slab that sticks out a little over the riser.
-  // rails: sides with a parapet, -1 and 1; a solid flight goes down to w.bed, any other has a sloping underside
+  // rails: sides with a parapet, -1 and 1; a solid flight goes down to w.bed, any other has a sloping underside.
+  // w.wood: of wood in this colour instead, as in the houses
   S.flight = function (g, w, theme, rails) {
     const along = w.dir < 2, neg = w.dir & 1, a0 = along ? w.x0 : w.z0, a1 = along ? w.x1 : w.z1, c0 = along ? w.z0 : w.x0, c1 = along ? w.z1 : w.x1, H = w.y1 - w.y0, n = Math.max(1, Math.round(H / 0.172)), rise = H / n, L = a1 - a0, tr = L / n, up = neg ? -1 : 1, ax = along ? 0 : 1;
-    const A = u => (neg ? a1 - u : a0 + u), P = (u, y, c) => (along ? [A(u), y, c] : [c, y, A(u)]), D = (u, y, c) => (along ? [u * up, y, c] : [c, y, u * up]), slope = H / L, k = Math.hypot(1, slope), line = u => w.y0 + slope * u, under = w.t || 0.4, low = w.solid ? Math.max(w.bed === undefined ? w.y0 : w.bed, w.y0 - 14) : null, nose = 0.03, th = 0.055;
-    stone(g, theme);
+    const A = u => (neg ? a1 - u : a0 + u), P = (u, y, c) => (along ? [A(u), y, c] : [c, y, A(u)]), D = (u, y, c) => (along ? [u * up, y, c] : [c, y, u * up]), slope = H / L, k = Math.hypot(1, slope), line = u => w.y0 + slope * u, under = w.t || 0.4, low = w.solid ? Math.max(w.bed === undefined ? w.y0 : w.bed, w.y0 - 14) : null, nose = 0.03, th = 0.055, stuff = k => (w.wood ? g.mat(T.WOOD, w.wood.map(v => v * (k || 1))) : stone(g, theme, k));
+    stuff();
     for (let i = 0; i < n; i++) {
       const y = w.y0 + (i + 1) * rise, u0 = i * tr, u1 = u0 + tr, v = i * 0.45 + 0.05, e = 0.004;
-      g.quad(P(u0 - nose, y, c0), P(u1, y, c0), P(u1, y, c1), P(u0 - nose, y, c1), [0, 1, 0], [[c0, v], [c0, v + tr], [c1, v + tr], [c1, v]], [1, 0.74, 0.74, 1]);
+      g.quad(P(u0 - nose, y, c0), P(u1, y, c0), P(u1, y, c1), P(u0 - nose, y, c1), [0, 1, 0], [[c0, v], [c0, v + tr], [c1, v + tr], [c1, v]], w.wood ? [1, 0.52, 0.52, 1] : [1, 0.74, 0.74, 1]);
       g.quad(P(u0 - nose, y - th, c0), P(u0 - nose, y - th, c1), P(u0 - nose, y, c1), P(u0 - nose, y, c0), D(-1, 0, 0), [[c0, v], [c1, v], [c1, v + th], [c0, v + th]], [0.86, 0.86, 1.0, 1.0]);
       g.quad(P(u0, y - rise, c0), P(u0, y - rise, c1), P(u0, y - th, c1), P(u0, y - th, c0), D(-1, 0, 0), [[c0, v + 0.1], [c1, v + 0.1], [c1, v + 0.1 + rise], [c0, v + 0.1 + rise]], [0.78, 0.78, 0.52, 0.52]);
       g.fine = true; g.quad(P(u0 - nose, y - th, c0), P(u0, y - th, c0), P(u0, y - th, c1), P(u0 - nose, y - th, c1), [0, -1, 0], [[c0, v], [c0, v + nose], [c1, v + nose], [c1, v]], [0.6, 0.5, 0.5, 0.6]); g.fine = false;
@@ -63,7 +64,7 @@ BR.module(function (BR) {
       }
     }
     { const yb = w.solid ? low : w.y1 - under; g.quad(P(L, yb, c0), P(L, yb, c1), P(L, w.y1, c1), P(L, w.y1, c0), D(1, 0, 0), [[c0, yb], [c1, yb], [c1, w.y1], [c0, w.y1]]); const y0 = w.solid ? low : w.y0 - under; if (w.y0 - y0 > 0.01) g.quad(P(0, y0, c0), P(0, y0, c1), P(0, w.y0, c1), P(0, w.y0, c0), D(-1, 0, 0), [[c0, y0], [c1, y0], [c1, w.y0], [c0, w.y0]]); }
-    if (!w.solid) { stone(g, theme, 0.92); g.quad(P(0, w.y0 - under, c0), P(L, w.y1 - under, c0), P(L, w.y1 - under, c1), P(0, w.y0 - under, c1), D(slope / k, -1 / k, 0), [[0, c0], [L * k, c0], [L * k, c1], [0, c1]]); stone(g, theme); }
+    if (!w.solid) { stuff(0.92); g.quad(P(0, w.y0 - under, c0), P(L, w.y1 - under, c0), P(L, w.y1 - under, c1), P(0, w.y0 - under, c1), D(slope / k, -1 / k, 0), [[0, c0], [L * k, c0], [L * k, c1], [0, c1]]); stuff(); }
     const wide = 0.16, over = 0.98;
     for (const sg of rails) {                              // parapets of the same stone, with a coping
       const c = sg < 0 ? c0 : c1, d = c - sg * wide, m = (c + d) / 2, q = 0.135, cap = 0.075, bot = u => (w.solid ? low : line(u) - under);

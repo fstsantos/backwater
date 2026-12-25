@@ -3,9 +3,9 @@
    Tilings are not painted: the surface shader draws them joint by joint (BR.TILINGS). */
 'use strict';
 BR.module(function (BR) {
-  const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 16;
+  const { Rng, clamp, lerp, smooth, T, INK } = BR, S = 512, M = S - 1, LAYERS = 17;
   // Repeats per metre of each painted layer; shaders.js reads this
-  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1, 1 / 1.6, 1 / 1.6, 1 / 0.64, 1 / 0.9];
+  BR.REP = [1 / 0.54, 1 / 1.2, 1 / 1.2, 1, 1 / 1.6, 1 / 1.8, 1 / 2.6, 1 / 1.5, 1, 1, 1 / 0.5, 1, 1 / 1.6, 1 / 1.6, 1 / 0.64, 1 / 0.9]; BR.REP[T.WOOD] = 1 / 1.3;
 
   // Tileable fractal noise, 0..1, as a full S x S map
   function fbm(period, octaves, seed, gain) {
@@ -156,12 +156,12 @@ BR.module(function (BR) {
 
   // ---- all of it -------------------------------------------------------------------------------
   // Milliseconds each step takes on an ordinary computer, in the order of the steps below. The loading bar goes by these: some are ten times as long as others
-  const COST = [268, 28, 17, 191, 18, 196, 117, 68, 17, 13, 18, 30, 185, 18, 15, 175, 98, 86, 160, 160, 160], ALL = COST.reduce((a, b) => a + b);
+  const COST = [268, 28, 17, 191, 18, 196, 117, 68, 17, 13, 18, 30, 185, 18, 15, 175, 27, 98, 86, 160, 160, 160], ALL = COST.reduce((a, b) => a + b);
   BR.makeTextures = async function (renderer, tell) {
     const px = S * S, alb = new Uint8Array(px * 4 * LAYERS), nrm = new Uint8Array(px * 4 * LAYERS), h = new Float32Array(px), low = fbm(4, 6, 11), mid = fbm(16, 5, 22), hi = fbm(96, 3, 33, 0.7), fine = fbm(256, 2, 44, 0.9), at = (m, x, y) => m[(x & M) + (y & M) * S], rest = () => new Promise(r => setTimeout(r)); let done = 0, spent = 0; const progress = () => { spent += COST[done++] || 0; tell(Math.min(1, spent / ALL)); };
     // Each painter fills c with r g b (0..1, sRGB), height, roughness
     async function layer(id, bump, fn) {
-      const c = [0, 0, 0, 0, 0.5], A = id * px * 4;
+      const c = [0, 0, 0, 0, 0.5], A = Math.min(id, LAYERS - 1) * px * 4;   // wood is the last of them, behind the tilings in the list but not here
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4; c[3] = 0; c[4] = 0.8; fn(x, y, i, c); alb[k] = clamp(c[0], 0, 1) * 255; alb[k + 1] = clamp(c[1], 0, 1) * 255; alb[k + 2] = clamp(c[2], 0, 1) * 255; alb[k + 3] = 255; h[i] = c[3]; nrm[k + 2] = clamp(c[4], 0, 1) * 255; }
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = x + y * S, k = A + i * 4, dx = (h[((x + 1) & M) + y * S] - h[((x - 1) & M) + y * S]) * bump, dy = (h[x + ((y + 1) & M) * S] - h[x + ((y - 1) & M) * S]) * bump, l = 1 / Math.sqrt(dx * dx + dy * dy + 1); nrm[k] = (-dx * l * 0.5 + 0.5) * 255; nrm[k + 1] = (-dy * l * 0.5 + 0.5) * 255; nrm[k + 3] = 255; }
       progress(); await rest();
@@ -213,6 +213,11 @@ BR.module(function (BR) {
       const t = (y & 127) / 128, grain = at(mid, x >> 2, y * 3), b = 0.93 + (grain - 0.5) * 0.035 + (low[i] - 0.5) * 0.03, k = 1 - 0.42 * smooth(0.925, 0.975, t) - 0.06 * smooth(0.05, 0.0, t); c[0] = b * k; c[1] = b * k; c[2] = b * k * 1.005; c[3] = (1 - t) * 1.1 - 2.4 * smooth(0.93, 0.98, t) + grain * 0.12; c[4] = 0.55; });
     { const A = cells(20, 131, mid, hi, 1.0), B = cells(33, 132, hi, mid, 0.8); await rest();                                 // clipped leaves, two layers deep
       await layer(T.LEAF, 2.4, (x, y, i, c) => { const a = smooth(0.62, 0.12, A.f1[i]), b = smooth(0.62, 0.12, B.f1[i]), top = a > 0.22, id = R[(top ? A.id[i] * 7 : B.id[i] * 11 + 500) & 4095], v = top ? 0.42 + 0.42 * a : 0.16 + 0.34 * b, k = v * (0.80 + 0.42 * id) + (fine[i] - 0.5) * 0.08; c[0] = k * (0.42 + 0.20 * id); c[1] = k * 0.86; c[2] = k * 0.20; c[3] = top ? 1.6 + a * 2 : b * 1.6; c[4] = 0.86; }); }
+    { const w = fbm(2, 3, 141); await rest();                // sawn wood, the grain from left to right: fine rings, nearly straight, closer together here and wider there, and long dark pores between them
+      await layer(T.WOOD, 0.9, (x, y, i, c) => {
+        const ring = (at(w, x, y * 3) * 8 + y / S * 58) % 1, late = smooth(0.25, 0.85, ring) * smooth(1.0, 0.88, ring), pore = smooth(0.56, 0.78, at(w, x + 170, y * 32)), band = at(w, x + 300, y * 7) - 0.5;
+        const b = 0.90 - late * 0.12 - pore * 0.10 + band * 0.20 + (low[i] - 0.5) * 0.08 + (fine[i] - 0.5) * 0.03; c[0] = b; c[1] = b * (0.985 - late * 0.035 + band * 0.04); c[2] = b * (0.950 - late * 0.07 + band * 0.08); c[3] = -late * 0.35 - pore * 0.5; c[4] = 0.5;
+      }); }
 
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const array = (data, srgb) => { const t = new THREE.DataArrayTexture(data, S, S, LAYERS); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };

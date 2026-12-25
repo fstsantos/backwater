@@ -226,9 +226,10 @@ BR.module(function (BR) {
 
       // ---- the material
       vec3 alb; vec2 nm = vec2(0.), gz = vec2(0.); float rough, joint = 0., near = 1., rep = vS.y;
-      if (layer < 16) {
+      if (layer < 16 || layer == ${T.WOOD}) {
+        float leaf = layer == ${T.WOOD} ? 16. : float(layer);
         if (layer == ${T.TURF}) rep = ${(1/1.5).toFixed(4)}; uv *= rep; if (layer == ${T.PAINT} && glow > 0.) uv = P.xz;
-        vec4 n = texture(tNrm, vec3(uv, float(layer))); alb = texture(tAlb, vec3(uv, float(layer))).rgb; nm = n.xy * 2. - 1.; rough = n.z; if (mode == 4) { alb = vec3(.86); nm = vec2(0.); }
+        vec4 n = texture(tNrm, vec3(uv, leaf)); alb = texture(tAlb, vec3(uv, leaf)).rgb; nm = n.xy * 2. - 1.; rough = n.z; if (mode == 4) { alb = vec3(.86); nm = vec2(0.); }
         if (layer == ${T.TURF}) { vec3 b = texture(tAlb, vec3(uv * .37 + .3, float(layer))).rgb; alb = mix(alb, b, .4) * (.72 + .62 * texture(tNoise, P.xz * .021).r) * (.86 + .3 * texture(tNoise, P.xz * .13).b); alb *= vec3(.84, .88, .78); float bare = smoothstep(uTurf * .55, uTurf * .95, dist); alb = mix(alb * mix(.80, 1., bare), vec3(.091, .146, .023) * (.80 + .42 * texture(tNoise, P.xz * .021).r) * mix(clamp(b.g * 14., .5, 1.7), 1., bare), max(bare, smoothstep(2.5, 7., dist) * .75) * .70 + .28); }
         if (layer == ${T.MARBLE} && vUV.x > 50.) {
           float turns = vUV.x - 100., ok = 1. - smoothstep(2.6, 4.6, fwidth(vUV.x) / max(length(fwidth(P)), 1e-4)); vec4 m = texture(tNrm, vec3(P.xy * .5 + P.z * .3, float(layer))); alb = texture(tAlb, vec3(P.xy * .5 + P.z * .3, float(layer))).rgb; rough = m.z;
@@ -323,7 +324,7 @@ BR.module(function (BR) {
       if (mode == 4) { shine = .80; rough = .12; } if ((layer == ${T.PLUSH} && mode != 4) || mode == 5) shine = 0.;
       if (uPass == 0 && !sunk && shine > .15) {
         float H = vSpan.y - base > 20. ? roofAt(P.xz, s) : vSpan.y;
-        vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer > 15 ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
+        vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer > 15 && layer != ${T.WOOD} ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
         vec3 rc = zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09), dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
         if (N.y > .9 && uReflOn > .5 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
           vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. + rough * 7.).rgb, .85);

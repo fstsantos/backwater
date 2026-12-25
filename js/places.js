@@ -7,7 +7,7 @@ BR.module(function (BR) {
 
   // Surface layers. The first sixteen are painted by paint.js. The rest are tilings that the surface shader draws
   // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
-  const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, ASPHALT: 12, SHINGLE: 13, CLAP: 14, LEAF: 15, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, SKY: 30, SPACE: 31 };
+  const T = BR.T = { PAPER: 0, CARPET: 1, PANEL: 2, STUCCO: 3, PAINT: 4, STONE: 5, MARBLE: 6, TURF: 7, GRILLE: 8, METAL: 9, PLUSH: 10, SIGNS: 11, ASPHALT: 12, SHINGLE: 13, CLAP: 14, LEAF: 15, TILE: 16, POOL: 17, BIG: 18, DECK: 19, MOSAIC: 20, BATH: 21, CHECK: 22, BLOCK: 23, WOOD: 24, SKY: 30, SPACE: 31 };
   BR.TILINGS = [[0.15, 0.15, 0.0048, 0], [0.2, 0.2, 0.0052, 0], [0.3, 0.3, 0.0032, 0], [0.4, 0.4, 0.0050, 0], [0.04, 0.04, 0.0019, 0], [0.18, 0.18, 0.0036, 0], [0.2, 0.2, 0.0028, 0], [0.9, 0.45, 0.0060, 0.5]];
 
   const W1 = [1, 1, 1], INF = 99;
