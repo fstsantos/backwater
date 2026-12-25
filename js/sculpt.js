@@ -75,13 +75,13 @@ BR.module(function (BR) {
       const A = (Math.atan2(x, z + 0.7) / 6.28319 + 0.5) * COLS, F = Math.atan2(Math.sqrt(x * x + (z + 0.7) * (z + 0.7)), y - 0.55), c0 = Math.round(A); let best = 0; TUFT[0] = TUFT[1] = TUFT[2] = 0;
       for (let c = c0 - 2; c <= c0 + 2; c++) {
         const q = locks[((c % COLS) + COLS) % COLS], w = F * 13.5 + q[0] + 0.9 * Math.sin(c * 0.8), u = (A - c - q[1] * (0.76 * Math.sin(w) + 0.14 * Math.sin(w * 2.1 + q[3] * 6))) / q[4]; if (u <= -1 || u >= 1) continue;
-        const g = F * 1.7 + q[3], h = Math.sqrt(1 - u * u) * q[2] * (0.60 + 0.40 * Math.sin(Math.PI * (g - Math.floor(g)))) * (1 - 0.17 * Math.abs(Math.sin(u * 4.7))); if (h > best) { best = h; TUFT[1] = u; TUFT[2] = F * 2.5; }
+        const g = F * 1.7 + q[3], h = Math.pow(1 - u * u, 0.72) * q[2] * (0.60 + 0.40 * Math.sin(Math.PI * (g - Math.floor(g)))) * (1 - 0.25 * Math.pow(Math.sin(u * 4.7), 2)); if (h > best) { best = h; TUFT[1] = u; TUFT[2] = F * 2.5; }
       }
       TUFT[0] = best; return best;
     };
-    // Where on which lock: turns around it, metres along it
+    // Where on which curl: turns around it, metres along it
     const strand = (x, y, z) => {
-      const list = bins.get(bin(x, y, z)) || []; let best = 0.10, out = null; if (tuft(x, y, z) > 0.02 && skull(x, y, z) > 0.17) out = [TUFT[1] * 0.27, TUFT[2]];
+      const list = bins.get(bin(x, y, z)) || []; let best = 0.10, out = null;   // only the curls: down the back every lock with veins of its own looked like striped cloth
       for (const c of list) {
         const dx = x - c.p[0], dy = y - c.p[1], dz = z - c.p[2], q = dx * dx + dy * dy + dz * dz; if (q > c.q) continue; const u0 = dx * c.A[0] + dy * c.A[1] + dz * c.A[2], v0 = (dx * c.B[0] + dy * c.B[1] + dz * c.B[2]) * c.spin, u = u0 + c.R * (0.07 * Math.sin(v0 * 7.5 / c.R * 0.5 + c.ph) + 0.03 * Math.sin(u0 * 19 + c.ph * 3)), v = v0 + c.R * (0.07 * Math.sin(u0 * 6.5 / c.R * 0.5 + c.ph * 1.7) + 0.03 * Math.sin(v0 * 17 + c.ph)), w = dx * c.N[0] + dy * c.N[1] + dz * c.N[2] - c.lift;
         const r = Math.sqrt(u * u + v * v), t = Math.atan2(v, u) / 6.28319 + 0.5, k = clamp(Math.round(r / c.w - t), 0, Math.max(0, Math.floor(c.R / c.w - t))), e = r - c.w * (k + t), h = 0.26 * (1 - r / c.R), d = Math.abs(Math.sqrt(e * e + (w - h) * (w - h)) - c.w * 0.385); if (d < best) { best = d; out = [Math.atan2(w - h, e) / 6.28319, (k + t) * 6.28319 * r * 0.6]; }
@@ -110,17 +110,25 @@ BR.module(function (BR) {
       if (b < 0.3 && a < 0.8) return d;
       const H = S < 0.85 ? tuft(x, y, z) : 0.5; d = smin(d, smax((S - 0.13 - 0.17 * smooth(0.5, 1.1, b) * smooth(1.5, 0.7, a) - (0.36 + 0.10 * smooth(1.5, 0.7, a)) * H) * 0.52, Math.min(0.66 - 0.13 * H - b, Math.max((1.06 - 0.10 * H - a) * 1.7, -2.1 - y)), 0.13), 0.04); return smin(d, hair(x, y, z), 0.05);
     };
-    const rest = wrap(f, [-3.05, -3.5, -4.0], [3.05, 3.95, 3.05], 0.080, 0.40), fine = wrap(f, [-2.05, -0.75, 0.30], [2.05, 3.30, 3.05], 0.048, 0.30), inside = i => Math.abs(rest.p[i * 3]) < 1.96 && rest.p[i * 3 + 1] > -0.66 && rest.p[i * 3 + 1] < 3.21 && rest.p[i * 3 + 2] > 0.39, keep = [], K = rest.p.length / 3; for (let i = 0; i < rest.i.length; i += 3) if (!(inside(rest.i[i]) && inside(rest.i[i + 1]) && inside(rest.i[i + 2]))) keep.push(rest.i[i], rest.i[i + 1], rest.i[i + 2]); for (const i of fine.i) keep.push(i + K);
+    const rest = wrap(f, [-3.05, -3.5, -4.0], [3.05, 3.95, 3.05], 0.066, 0.40), fine = wrap(f, [-2.05, -0.75, 0.30], [2.05, 3.30, 3.05], 0.048, 0.30), inside = i => Math.abs(rest.p[i * 3]) < 1.96 && rest.p[i * 3 + 1] > -0.66 && rest.p[i * 3 + 1] < 3.21 && rest.p[i * 3 + 2] > 0.39, keep = [], K = rest.p.length / 3; for (let i = 0; i < rest.i.length; i += 3) if (!(inside(rest.i[i]) && inside(rest.i[i + 1]) && inside(rest.i[i + 2]))) keep.push(rest.i[i], rest.i[i + 1], rest.i[i + 2]); for (const i of fine.i) keep.push(i + K);
     const both = new Float32Array(rest.n.length + fine.n.length); both.set(rest.n); both.set(fine.n, rest.n.length); const m = { p: Array.from(rest.p).concat(Array.from(fine.p)), n: both, i: keep }, o = openness(m, f, [0.07, 0.2, 0.5]), J = o.length, uv = new Float32Array(J * 2), c = new Float32Array(J * 3), sh = new Float32Array(J);
     for (let j = 0, i = 0; j < J; j++, i += 3) {
       const x = m.p[i], y = m.p[i + 1], z = m.p[i + 2]; uv[j * 2] = (x + z * 0.7) * 2.3; uv[j * 2 + 1] = (y + z * 0.3) * 2.3; const lock = Math.max(smooth(0.5, 0.75, band(x, y, z)), smooth(0.98, 1.1, Math.atan2(Math.abs(x), z + 0.7))) > 0.4 && strand(x, y, z); if (lock) { uv[j * 2] = 100 + lock[0]; uv[j * 2 + 1] = lock[1]; }
       const S = skull(x, y, z), b = band(x, y, z), a = Math.atan2(Math.abs(x), z + 0.7), hairy = Math.max(smooth(0.5, 0.75, b), smooth(0.98, 1.1, a)), n1 = noise(x * 2.1 + 9, y * 2.1 + z * 1.4, 5), n2 = noise(x * 7 + z * 5, y * 8, 6), n3 = noise(x * 19 + z * 11, y * 17 - z * 7, 7);
       const ex = Math.abs(x) - 0.90, ey = y - 0.40, ez = z - 1.08, eye = z > 1.2 && y < 0.8 && y > -0.1 && Math.abs(Math.sqrt(ex * ex + ey * ey * 1.10 + ez * ez) - 0.615) < 0.028 ? 1 : 0, fold = 1 - o[j], onband = smooth(-0.1, 0.05, b) * (1 - smooth(0.62, 0.8, b)) * (1 - hairy);
-      let roof = 1; if (z > 0.6 && y < 1.7) for (const h of [0.16, 0.36, 0.62]) roof = Math.min(roof, clamp(f(x + m.n[i] * 0.06, y + h, z + m.n[i + 2] * 0.06 + h * 0.10) / (h * 0.75) + 0.15, 0, 1)); const under = (1 - roof) * smooth(1.68, 1.2, y);
+      let roof = 1; if (z > 0.6 && y < 1.7) for (const h of [0.16, 0.36, 0.62]) roof = Math.min(roof, clamp(f(x + m.n[i] * 0.06, y + h, z + m.n[i + 2] * 0.06 + h * 0.10) / (h * 0.75) + 0.15, 0, 1)); roof = lerp(1, roof, smooth(0.6, 1.3, z) * smooth(-1.2, -0.3, y)); const under = (1 - roof) * smooth(1.68, 1.2, y);
       const dirt = clamp(smooth(0.25, 0.72, fold + (n1 - 0.5) * 0.4) * (0.45 + 0.55 * hairy) + hairy * (0.04 + 0.26 * smooth(0.4, 0.8, n1)) + smooth(0.62, 0.15, o[j]) * smooth(1.5, 0.9, y) * 0.75 + eye * 0.55 + under * (0.30 + 0.45 * n1) + smooth(0.70, 0.86, n3) * 0.22 + smooth(0.62, 0.30, Math.abs(x)) * smooth(0.16, 0.30, Math.abs(x)) * smooth(0.95, 0.35, y) * (z > 1 ? 1 : 0) * (0.25 + 0.6 * n2) + onband * smooth(0.50, 0.70, n1 * 0.62 + n3 * 0.45) * 0.8 + smooth(0.80, 0.92, n3) * smooth(0.52, 0.75, n1) * 0.35, 0, 1), wet = smooth(0.5, 0.0, y) * 0.22;
-      const tone = (0.94 + (n2 - 0.5) * 0.10) * (1 - 0.20 * hairy); for (let k = 0; k < 3; k++) c[i + k] = lerp([0.98, 0.95, 0.89][k] * tone, [0.175, 0.108, 0.056][k], clamp(dirt + wet, 0, 0.93)); sh[j] = lerp(0.16, 1, smooth(0.08, 0.86, o[j])) * lerp(1, lerp(0.20, 1, roof), smooth(1.68, 1.2, y)) * (1 - 0.35 * eye);
+      // groove: dark lines between the strands of a lock
+      const groove = hairy > 0.4 && !lock && tuft(x, y, z) > 0.02 ? smooth(0.35, 1, Math.pow(Math.sin(TUFT[1] * 4.7), 2)) : 0, tone = (0.94 + (n2 - 0.5) * 0.10) * (1 - 0.20 * hairy) * (1 - 0.42 * groove); for (let k = 0; k < 3; k++) c[i + k] = lerp([0.98, 0.95, 0.89][k] * tone, [0.175, 0.108, 0.056][k], clamp(dirt + wet + groove * 0.12, 0, 0.93)); sh[j] = (1 - 0.30 * groove) * lerp(0.16, 1, smooth(0.08, 0.86, o[j])) * lerp(1, lerp(0.20, 1, roof), smooth(1.68, 1.2, y)) * (1 - 0.35 * eye);
     }
-    return { p: m.p, n: m.n, uv, c, sh, i: m.i };
+    // The marble follows every curl. Where a triangle reaches from one curl to the next, or once round a strand, its picture would be
+    // squeezed into a zigzag: such a triangle gets corners of its own, with the plain picture that lies on the face
+    const P = m.p, N = Array.from(m.n), UV = Array.from(uv), Cc = Array.from(c), Sh = Array.from(sh), I = m.i;
+    for (let k = 0; k < I.length; k += 3) {
+      const [a, b, d] = [I[k], I[k + 1], I[k + 2]], wide = e => Math.max(uv[a * 2 + e], uv[b * 2 + e], uv[d * 2 + e]) - Math.min(uv[a * 2 + e], uv[b * 2 + e], uv[d * 2 + e]); if (Math.max(uv[a * 2], uv[b * 2], uv[d * 2]) < 50 || (wide(0) < 0.22 && wide(1) < 0.30)) continue;
+      for (let e = 0; e < 3; e++) { const j = I[k + e], x = P[j * 3], y = P[j * 3 + 1], z = P[j * 3 + 2]; I[k + e] = Sh.length; P.push(x, y, z); N.push(m.n[j * 3], m.n[j * 3 + 1], m.n[j * 3 + 2]); UV.push((x + z * 0.7) * 2.3, (y + z * 0.3) * 2.3); Cc.push(c[j * 3], c[j * 3 + 1], c[j * 3 + 2]); Sh.push(sh[j]); }
+    }
+    return { p: P, n: N, uv: UV, c: Cc, sh: Sh, i: I };
   }
 
   // ---- the face in the pillar ------------------------------------------------------------------
@@ -148,7 +156,7 @@ BR.module(function (BR) {
 
   // ---- the bear --------------------------------------------------------------------------------
   function bear() {
-    const FUR = [0.50, 0.265, 0.105], PALE = [0.72, 0.53, 0.32], OCHRE = [0.72, 0.36, 0.05], WHITE = [0.86, 0.82, 0.74], BLACK = [0.012, 0.010, 0.010], YOLK = [0.86, 0.66, 0.10];
+    const FUR = [0.45, 0.285, 0.175], PALE = [0.72, 0.60, 0.46], OCHRE = [0.72, 0.36, 0.05], WHITE = [0.86, 0.82, 0.74], BLACK = [0.012, 0.010, 0.010], YOLK = [0.86, 0.66, 0.10];
     const fur = (x, y, z) => { const X = Math.abs(x); let d = smin(ell(X, y, z, 0, 0.44, -0.02, 0.335, 0.42, 0.29), ell(X, y, z, 0, 0.99, 0.03, 0.335, 0.29, 0.285), 0.06); d = smin(d, ell(X, y, z, 0.275, 1.235, 0.0, 0.118, 0.118, 0.062), 0.03); d = smin(d, rod(X, y, z, 0.29, 0.70, 0.02, 0.45, 0.36, 0.17, 0.10, 0.108), 0.04); d = smin(d, rod(X, y, z, 0.18, 0.15, 0.06, 0.30, 0.135, 0.47, 0.145, 0.118), 0.05); return smin(d, ell(X, y, z, 0.315, 0.15, 0.555, 0.128, 0.15, 0.075), 0.03); };
     const f = (x, y, z) => Math.max(fur(x, y, z), -y), m = wrap(f, [-0.65, -0.05, -0.42], [0.65, 1.42, 0.75], 0.032, 0.03), o = openness(m, f, [0.03, 0.09, 0.2]), p = m.p, n = Array.from(m.n), ix = m.i, uv = [], c = [], sh = [];
     for (let j = 0, i = 0; j < o.length; j++, i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2], v = 0.82 + 0.36 * noise(x * 55 + z * 31, y * 60 - z * 23, 3); uv.push(x + z * 0.7, y + z * 0.3); c.push(FUR[0] * v, FUR[1] * v, FUR[2] * v); sh.push(lerp(0.35, 1, smooth(0.1, 0.8, o[j]))); }

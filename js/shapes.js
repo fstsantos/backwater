@@ -162,15 +162,31 @@ BR.module(function (BR) {
     grip(g, t) { g.mat(T.METAL, CHROME); const f = frame(t.x, t.z, t.nx, t.nz), k = Math.sin(t.tilt), c = Math.cos(t.tilt), P = (q, o) => f.p(q * k, t.y + q * c, o); g.tube([P(-0.36, 0), P(-0.36, 0.06), P(0.36, 0.06), P(0.36, 0)], 0.014, 8); },
     // Night pool: a window between two tiled piers, flowers on the sill
     bay(g, t, r) {
-      const f = frame(t.x, t.z, t.nx, t.nz), top = Math.min(r.ceil, 3.6), y0 = 0.98, y1 = top - 0.62, pier = r.walls[0].slice(1), base = r.bed; g.mat(T.PAINT, [0.74, 0.92, 1.18], 1.5, 3); rect(g, f, -1.4, y0, 1.4, y1, 0.015);
+      const f = frame(t.x, t.z, t.nx, t.nz), top = Math.min(r.ceil, 3.6), y0 = 0.98, y1 = top - 0.62, pier = r.walls[0].slice(1), base = r.bed; g.mat(T.PAINT, [0.60, 0.90, 1.28], 0.95, 3); rect(g, f, -1.4, y0, 1.4, y1, 0.015);
       g.mat(T.PAINT, [0.10, 0.20, 0.30]); trim(g, f, [[-1.4, y0], [-1.4, y1], [1.4, y1], [1.4, y0]], 0.09, 0.09, true); g.fine = true; for (const u of [-0.47, 0.47]) bar(g, f, u - 0.022, u + 0.022, y0, y1, 0.01, 0.06); bar(g, f, -1.4, 1.4, 2.05, 2.09, 0.01, 0.055); g.fine = false;
       g.mat(pier[0], pier[1]); bar(g, f, -1.8, -1.44, base, top - 0.34, 0, 0.52); bar(g, f, 1.44, 1.8, base, top - 0.34, 0, 0.52); bar(g, f, -1.44, 1.44, base, y0 - 0.12, 0, 0.3, 'lr');
       g.mat(T.PAINT, [0.20, 0.36, 0.46]); bar(g, f, -1.44, 1.44, y0 - 0.12, y0 - 0.02, 0, 0.36); for (const [a, b] of [[-1.8, -1.4], [1.4, 1.8]]) { bar(g, f, a, b, top - 0.34, top - 0.22, 0, 0.6); bar(g, f, a - (a < 0 ? 0 : 0.08), b + (a < 0 ? 0.08 : 0), top - 0.22, top - 0.12, 0, 0.7); bar(g, f, a - (a < 0 ? 0 : 0.16), b + (a < 0 ? 0.16 : 0), top - 0.12, top, 0, 0.8); }
       if (r.ceil > 3.7) { g.mat(pier[0], pier[1]); bar(g, f, -1.8, -1.44, top, r.ceil, 0, 0.4); bar(g, f, 1.44, 1.8, top, r.ceil, 0, 0.4); }
-      if (!t.red) return; const q = new Rng(t.seed); g.fine = true;
-      const leaf = (c, a, b, len, wide, col) => { const d = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)], w = [-Math.sin(a), 0, Math.cos(a)], P = (k, e) => [c[0] + d[0] * len * k + w[0] * wide * e, c[1] + d[1] * len * k + w[1] * wide * e, c[2] + d[2] * len * k + w[2] * wide * e], m = f.v(0, 0.35, 0.94); g.mat(T.PAINT, col); g.quad(P(0, 0), P(0.5, -1), P(1, 0), P(0.5, 1), m, [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]]); const v = g.v - 4; g.tri(v, v + 2, v + 1); g.tri(v, v + 3, v + 2); g.tri(v, v + 1, v + 2); g.tri(v, v + 2, v + 3); };
-      for (let i = 0; i < 300; i++) { const u = (q.f() + q.f() - 1) * 1.25, h = q.f() * (0.70 - Math.abs(u) * 0.40); leaf(f.p(u, y0 + h, 0.06 + q.f() * 0.28), q.f() * TAU, q.f() * 1.5 - 0.35, 0.13 + q.f() * 0.12, 0.036 + q.f() * 0.032, [0.03 + q.f() * 0.03, 0.10 + q.f() * 0.13, 0.045]); }
-      for (let i = 0; i < 62; i++) { const u = (q.f() + q.f() - 1) * 1.2, h = 0.08 + q.f() * (0.68 - Math.abs(u) * 0.34), c = f.p(u, y0 + h, 0.16 + q.f() * 0.24), k = 0.5 + q.f() * 0.6; for (let j = 0; j < 6; j++) leaf(c, j / 6 * TAU + q.f() * 0.5, 0.15 + q.f() * 0.9, 0.080 + q.f() * 0.035, 0.036, [0.75 * k + 0.2, 0.012, 0.05 * k + 0.02]); }
+      if (!t.red) return; const q = new Rng(t.seed), tall = u => 0.80 - Math.abs(u) * 0.36;
+      // The heart of the bush, dark and dense: it stands on the sill, and no daylight comes through it
+      { g.mat(T.LEAF, [0.10, 0.19, 0.20]); const seg = 22, rows = 7; let last = -1; for (let j = 0; j <= rows; j++) { const at = g.v, a = j / rows * Math.PI / 2; for (let i = 0; i <= seg; i++) { const b = i / seg * Math.PI, w = 1 + 0.10 * Math.sin(i * 1.9 + t.seed % 7) * Math.sin(j * 1.7 + 1), x = Math.cos(b) * Math.cos(a), y = Math.sin(a), z = Math.sin(b) * Math.cos(a), P = f.p(x * 1.16 * w, y0 - 0.02 + y * 0.56 * w, 0.03 + z * 0.24 * w), n = f.v(x * 0.4, y * 0.8, z); g.vert(P[0], P[1], P[2], n[0], n[1], n[2], x * 1.9, y * 1.0 - z * 0.5, 0.35 + 0.65 * y); } if (last >= 0) g.weave(last, at, seg); last = at; } }
+      g.fine = true;
+      // A leaf or a petal from c, turned by a and raised by b, folded along its middle: one half in the light, the other less. s0, s1: how light it is at its foot and at its tip
+      const leaf = (c, a, b, len, wide, col, s0, s1) => {
+        const d = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)], w = [-Math.sin(a), 0, Math.cos(a)], P = (k, e, h) => [c[0] + d[0] * len * k + w[0] * wide * e, c[1] + d[1] * len * k + w[1] * wide * e - (h || 0) * wide, c[2] + d[2] * len * k + w[2] * wide * e], m = f.v(0, 0.35, 0.94), mid = (s0 + s1) / 2; g.mat(T.PAINT, col);
+        for (const [e, k] of [[-1, 1], [1, 0.68]]) { const v = g.v; for (const [o, s] of [[P(0, 0), s0], [P(0.42, e, -0.35), mid], [P(1, 0), s1], [P(0.42, 0), mid * 0.9]]) g.vert(o[0], o[1], o[2], m[0], m[1], m[2], 0.05, 0.05, Math.min(1, s * k)); g.tri(v, v + 1, v + 3); g.tri(v + 1, v + 2, v + 3); g.tri(v, v + 3, v + 1); g.tri(v + 1, v + 3, v + 2); }
+      };
+      for (let i = 0; i < 380; i++) { const u = (q.f() + q.f() - 1) * 1.3, h = q.f() * tall(u), up = h / 0.8; leaf(f.p(u, y0 + h, 0.05 + q.f() * 0.24), q.f() * TAU, q.f() * 1.5 - 0.35, 0.12 + q.f() * 0.10, 0.030 + q.f() * 0.022, [0.035 + q.f() * 0.04, 0.11 + q.f() * 0.13, 0.045], 0.18 + 0.3 * up, 0.45 + 0.55 * up); }
+      // Flowers, most of them on top, where the light is
+      for (let i = 0; i < 92; i++) {
+        const u = (q.f() + q.f() - 1) * 1.2, h = tall(u) * (0.30 + 0.74 * Math.sqrt(q.f())), c = f.p(u, y0 + h, 0.14 + q.f() * 0.20), k = 0.55 + q.f() * 0.5, turn = q.f() * TAU;
+        if (i < 26) {                                      // a plain one below some of them, which is still there from far away and in the water
+          g.fine = false; g.mat(T.PAINT, [0.60 * k + 0.14, 0.010, 0.05 * k + 0.015]); const o = f.p(u, y0 + h - 0.012, 0.13 + 0.10), X = f.v(1, 0, 0), n = f.v(0, 0.35, 0.94), at = (a, e) => [o[0] + X[0] * Math.cos(a) * e, o[1] + Math.sin(a) * e, o[2] + X[2] * Math.cos(a) * e];
+          for (let j = 0; j < 3; j++) { const a = turn + j * 1.047, v = g.v; for (const [s, e] of [[0, 0.085], [0.5, 0.045], [1, 0.085], [1.5, 0.045]]) { const w = at(a + s * Math.PI, e); g.vert(w[0], w[1], w[2], n[0], n[1], n[2], 0.05, 0.05, 0.8); } if (X[0] * n[2] - X[2] * n[0] > 0) { g.tri(v, v + 1, v + 2); g.tri(v, v + 2, v + 3); } else { g.tri(v, v + 2, v + 1); g.tri(v, v + 3, v + 2); } } g.fine = true;
+        }
+        for (const [n, a0, len, rise] of [[6, 0, 0.082, 0.12], [5, 0.5, 0.052, 0.65]]) for (let j = 0; j < n; j++) leaf(c, turn + a0 + j / n * TAU + q.f() * 0.25, rise + q.f() * 0.5, len + q.f() * 0.02, 0.027, [0.66 * k + 0.16, 0.010, 0.055 * k + 0.015], 0.30, 0.95);
+        const y = [c[0], c[1] + 0.012, c[2]]; for (let j = 0; j < 3; j++) leaf(y, turn + j * 2.1, 0.8, 0.022, 0.010, [0.95, 0.66, 0.10], 0.8, 1);
+      }
       g.fine = false;
     },
     // The window on Saturn: one pane, a deep dark frame, a sill of stone

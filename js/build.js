@@ -101,7 +101,7 @@ BR.module(function (BR) {
     const f = c => { const t = clamp((c + o - m) / h, -1, 1); return [spring + up * Math.sqrt(Math.max(0, 1 - t * t)), t]; }, n = c => { const [, t] = f(c), q = Math.sqrt(Math.max(0.02, 1 - t * t)), u = up / h * t / q, l = Math.hypot(1, u); return r.ax ? [-u / l, -1 / l, 0] : [0, -1 / l, -u / l]; };
     const c0 = r.ax ? X : Q, v0 = r.ax ? Q : X; g.mat(r.top[0], r.top[1]);
     for (let i = 0; i < seg; i++) { const p = c0 + CELL * i / seg, q = c0 + CELL * (i + 1) / seg, y = f(p)[0], w = f(q)[0]; g.quad(P(p, y, v0), P(q, w, v0), P(q, w, v0 + CELL), P(p, y, v0 + CELL), [n(p), n(q), n(q), n(p)], [[p, v0], [q, v0], [q, v0 + CELL], [p, v0 + CELL]]); }
-    g.mat(T.PAINT, [0.70, 0.70, 0.77]);                    // ribs
+    g.mat(r.top[0], r.top[1].map(v => v * 1.08));          // ribs
     for (let i = 0; i < seg; i++) { const v = v0 + CELL / 2 - 0.15, p = c0 + CELL * i / seg, q = c0 + CELL * (i + 1) / seg, y = f(p)[0] - 0.1, w = f(q)[0] - 0.1; g.quad(P(p, y, v), P(q, w, v), P(q, w, v + 0.3), P(p, y, v + 0.3), [n(p), n(q), n(q), n(p)], [[p, 0], [q, 0], [q, 0.3], [p, 0.3]]); for (const [e, d] of [[v, -1], [v + 0.3, 1]]) g.quad(P(p, y, e), P(q, w, e), P(q, w + 0.11, e), P(p, y + 0.11, e), r.ax ? [0, 0, d] : [d, 0, 0], [[p, 0], [q, 0], [q, 0.11], [p, 0.11]]); }
     for (const [line, d] of [[a, 1], [b, -1]]) { const c = line - o; if (c < c0 - 0.01 || c > c0 + CELL + 0.01) continue; const edge = line === r.bays[0] * CELL || line === r.bays[r.bays.length - 1] * CELL, w = edge ? HALF + 0.12 : 0.3; const x0 = Math.min(c, c + d * w), x1 = Math.max(c, c + d * w); if (r.ax) g.block(x0, spring - (edge ? 0.12 : 0.42), v0, x1, spring + 0.02, v0 + CELL, 'ns'); else g.block(v0, spring - (edge ? 0.12 : 0.42), x0, v0 + CELL, spring + 0.02, x1, 'ew'); }
   }
@@ -117,6 +117,9 @@ BR.module(function (BR) {
     for (const k of [-1, 1]) {
       const q = Math.SQRT1_2; g.quad(P(s0, y, k * wide), P(s1, y, k * wide), P(t1, y - bev, k * (wide + bev)), P(t0, y - bev, k * (wide + bev)), D(q, k * q), [[s0, 0.4], [s1, 0.4], [t1, 0.02], [t0, 0.02]]);
       g.quad(P(t0, y - bev, k * (wide + bev)), P(t1, y - bev, k * (wide + bev)), P(t1, -14, k * (wide + bev)), P(t0, -14, k * (wide + bev)), D(0, k), [[t0, -0.0], [t1, 0], [t1, -13.6], [t0, -13.6]]);
+    }
+    if (w.kind === 'sunk') for (const [e, k] of [[a0, -1], [a1, 1]]) {   // between the curved walls it breaks off, and whoever swims across sees its ends
+      const n = w.along ? [k, 0, 0] : [0, 0, k], W = wide + bev; g.quad(P(e, y - bev, -W), P(e, y - bev, W), P(e, y, wide), P(e, y, -wide), n, [[-W, -bev], [W, -bev], [wide, 0], [-wide, 0]]); g.quad(P(e, -14, -W), P(e, -14, W), P(e, y - bev, W), P(e, y - bev, -W), n, [[-W, -14 - y], [W, -14 - y], [W, -bev], [-W, -bev]]);
     }
   }
   // The wall with the eyes, as far as it lies in this chunk. (ox, oz): the chunk's corner in the block
@@ -264,7 +267,7 @@ BR.module(function (BR) {
       const r = L.rooms[p.room], u = Math.round(p.x / SUBM), v = Math.round(p.z / SUBM), H = (a, b) => BR.subH(sx0 + a, sz0 + b, s), fl = r.k > 0 ? 0 : Math.min(H(u, v), H(u - 1, v), H(u, v - 1), H(u - 1, v - 1)), low = r.k > 0 ? 0 : Math.min(fl === VOID ? 0 : fl, r.sea) - 0.03, a = p.s; extent(g, r, fl === VOID ? 0 : fl, r.last ? r.ceil : HIGH);
       if (p.kind === 'mushroom') { mushroom(g, p, r, low); continue; }
       if (p.round) {
-        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.88, 1.08, 1.08]); else g.mat(T.PAINT, r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
+        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.74, 0.98, 1.02]); else g.mat(T.PAINT, r.theme === Z.WHITE ? [0.89, 0.90, 0.92] : r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
         if (!mos && r.last) { g.lathe(p.x, p.z, [[a + 0.02, r.ceil - 0.42], [a + 0.05, r.ceil - 0.38], [a + 0.05, r.ceil - 0.3], [a + 0.16, r.ceil - 0.14], [a + 0.18, r.ceil]], 26, { smooth: true }); } continue;
       }
       for (const [ax, sg, d] of [[0, 1, 0], [0, -1, 1], [1, 1, 2], [1, -1, 3]]) {
@@ -293,7 +296,11 @@ BR.module(function (BR) {
       if (p.kind === 'ball') toys.push({ kind: 'ball', x: p.x, y: p.y, z: p.z, c: p.c, r: p.r, afloat: !!p.afloat, s: p.s || 0, sea: r.sea, zone: r.theme });
       else if (p.kind === 'wheel') toys.push({ kind: 'wheel', x: p.x, y: p.y, z: p.z, ringed: p.ringed });
       else if (p.kind === 'bulge') { extent(g, r, r.bed, r.ceil); S.bulge(g, p, r); }
-      else { extent(g, r, p.y, L.cel[clamp(Math.floor(p.x / CELL), 0, N - 1) + clamp(Math.floor(p.z / CELL), 0, N - 1) * N]); g.mat(p.kind === 'head' ? T.MARBLE : T.PLUSH, W1); g.put(BR.sculpt(p.kind), p.x, p.y, p.z, p.r, p.k); if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
+      else { extent(g, r, p.y, L.cel[clamp(Math.floor(p.x / CELL), 0, N - 1) + clamp(Math.floor(p.z / CELL), 0, N - 1) * N]); g.mat(p.kind === 'head' ? T.MARBLE : T.PLUSH, W1); g.put(BR.sculpt(p.kind), p.x, p.y, p.z, p.r, p.k);
+        if (p.kind === 'head') {                           // it stands on a plinth from the bottom of the sea: whoever dives looks up at that and not into an open neck
+          const x = p.x - 0.95 * Math.sin(p.r), z = p.z - 0.95 * Math.cos(p.r), h = BR.subH(sx0 + Math.floor(x / SUBM), sz0 + Math.floor(z / SUBM), s), b = h === VOID ? -24 : h, y = p.y - 3.46; S.stone(g, r.theme); g.lathe(x, z, [[2.5, b - 0.05], [2.5, b + 0.7], [2.2, b + 0.9], [2.0, b + 1.0], [2.0, y - 0.55], [2.1, y - 0.45], [2.3, y - 0.3], [2.3, y], [0.02, y]], 40);
+        }
+        if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz); m.zone = 0; }
     if (L.meadow && L.meadow.tower) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }

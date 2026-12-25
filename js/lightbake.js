@@ -131,8 +131,8 @@ BR.module(function (BR) {
         for (let a = 0; a < 2; a++) for (let b = -1; b < 2; b++) { if (!shutZ(b)) seg(EX[i + a + (j + b) * W], (i + a) * CELL, (j + b) * CELL, 0, 1, a); if (!shutX(b)) seg(EZ[i + b + (j + a) * W], (i + b) * CELL, (j + a) * CELL, 1, 0, 2 + a); }
         const posts = pillars.filter(p => Math.abs(p[0] - mx) < p[2] + 3.4 && Math.abs(p[1] - mz) < p[2] + 3.4);
         const wW = EX[k], wE = EX[k + 1], wN = EZ[k], wS = EZ[k + W], hollow = me.cv[ci + cj * N] === 1 && !wW && !wE && !wN && !wS;
-        // A tunnel swallows the light: a step or two from its mouth there is next to nothing left
-        const mouths = r.kind === 'tunnel' ? [[wW, -1, 0], [wE, 1, 0], [wN, 0, -1], [wS, 0, 1]].filter(m => m[0] !== E.WALL && BR.roomAt(cx * N + ci + m[1], cz * N + cj + m[2], s).kind !== 'tunnel') : null, swallow = (x, z) => { let d = 2.6; for (const m of mouths) d = Math.min(d, m[1] < 0 ? x : m[1] > 0 ? CELL - x : m[2] < 0 ? z : CELL - z); return 0.035 + 0.80 * Math.exp(-Math.pow(d / 0.95, 1.5)); };
+        // A tunnel swallows the light: it halves with every 80 cm from the mouth, and one cell in there is next to nothing left
+        const mouths = r.kind === 'tunnel' ? [[wW, -1, 0], [wE, 1, 0], [wN, 0, -1], [wS, 0, 1]].filter(m => m[0] !== E.WALL && BR.roomAt(cx * N + ci + m[1], cz * N + cj + m[2], s).kind !== 'tunnel') : null, swallow = (x, z) => { let d = CELL; for (const m of mouths) d = Math.min(d, m[1] < 0 ? x : m[1] > 0 ? CELL - x : m[2] < 0 ? z : CELL - z); return 0.014 + 0.88 * Math.exp(-d / 1.05) * clamp((CELL - d) / 1.2, 0, 1); };
         for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) {
           const q = ((cj * 8 + b) * RES + ci * 8 + a) * 4;
           if (hollow) {                                     // open air in a hall, and the ceiling over it: one sample a cell, and an even passage from one to the next

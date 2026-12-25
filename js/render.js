@@ -23,7 +23,7 @@ BR.module(function (BR) {
   // Per-place numbers for the shaders, a column each
   function placeTexture() {
     const n = PLACES.length, d = new Float32Array(n * 8 * 4), NATURAL = { [Z.SEA]: 0.1, [Z.CAVE]: 0.92, [Z.VIOLET]: 0.45, [Z.NIGHT]: 0.4, [Z.WHITE]: 0.35, [Z.MEADOW]: 1 };   // share of the light that does not come out of a socket
-    const BASIN = { [Z.FLOOD]: [0.80, 0.84, 0.86, 0.2], [Z.SEA]: [0.05, 0.06, 0.06, 0.4], [Z.CAVE]: [0.72, 0.80, 0.80, 0.2], [Z.MINT]: [0.45, 0.63, 0.56, 0.3], [Z.VIOLET]: [0.40, 0.63, 0.80, 0.4], [Z.NIGHT]: [0.12, 0.26, 0.46, 0.3], [Z.WHITE]: [0.31, 0.36, 0.32, 0.4] };
+    const BASIN = { [Z.FLOOD]: [0.80, 0.84, 0.86, 0.2], [Z.SEA]: [0.05, 0.06, 0.06, 0.4], [Z.CAVE]: [0.72, 0.80, 0.80, 0.2], [Z.MINT]: [0.40, 0.60, 0.52, 0.04], [Z.VIOLET]: [0.31, 0.49, 0.68, 0.4], [Z.NIGHT]: [0.12, 0.26, 0.46, 0.2], [Z.WHITE]: [0.31, 0.36, 0.32, 0.4] };
     PLACES.forEach((p, i) => { const row = (r, v) => d.set(v, (i + r * n) * 4); row(0, [...p.fog, p.haze]); row(1, [...p.absorb, p.murk]); row(2, [...p.scatter, p.caustic]); row(3, [...p.light.map(v => v * p.lamp), NATURAL[i] || 0]); row(4, [p.swell, p.lift, p.ceil, i in BASIN ? p.sea : -99]); row(5, BASIN[i] || [0.5, 0.5, 0.5, 0.3]); row(6, [...p.wall, p.gloss]); row(7, [p.mirror, p.ripple, p.sight, 0]); });
     const t = new THREE.DataTexture(d, n, 8, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
   }
@@ -45,9 +45,10 @@ BR.module(function (BR) {
       this.U = Object.assign(tex, { tZone: V(placeTexture()), uCam: V(new THREE.Vector3()), uFog: V(this.fogCol), uFar: V(this.farCol), uSun: V(new THREE.Vector3(...BR.SUN)), uTime: V(0), uPower: V(1), uFault: V(0), uKeep: V(1), uFar_: V(0), uSat: V(new THREE.Matrix3()), uEdge: V(80), uReflM: V(new THREE.Matrix4()), uVP: V(new THREE.Matrix4()), uInv: V(new THREE.Matrix4()), uReflOn: V(0), uPass: V(0), uMirY: V(0), uCamW: V(-1e6), uPx: V(new THREE.Vector2()), uRip: V(Array.from({ length: 10 }, () => new THREE.Vector4())) });
       const mk = (vs, fs, u, o) => new THREE.ShaderMaterial(Object.assign({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: u }, o));
       this.surface = mk(G.surfVS, G.surfFS, this.U); this.marks = mk(G.surfVS, G.markFS, this.U, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor });
+      this.glass = mk(G.surfVS, G.glassFS, this.U, { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
       this.water = mk(G.waterVS, G.waterFS, this.U, { side: THREE.DoubleSide }); const sheet = waterSheet(); this.sheets = [0, 1, 2].map(() => { const m = new THREE.Mesh(sheet, this.water); m.frustumCulled = false; m.visible = false; this.wet.add(m); return m; });
-      this.U.uOpen = V(0); this.U.uWide = V(-1e6); this.wide = -1e6; this.U.uLawn = V(0); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
-      this.lawns = [[102, 0.14, 0, 6.9, 2], [134, 0.36, 6.2, 24, 1]].map(([n, sp, from, to, parts]) => {
+      this.U.uOpen = V(0); this.U.uWide = V(-1e6); this.wide = -1e6; this.seaCol = new THREE.Color(1, 1, 1); this.U.uSeaFar = V(this.seaCol); this.U.uOpenS = V(0); this.U.uWideS = V(0); this.U.uHome = V(0); this.openS = this.wideS = this.home = 0; this.U.uLawn = V(0); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
+      this.lawns = [[102, 0.14, 0, 7.1, 2], [134, 0.36, 5.0, 24, 1]].map(([n, sp, from, to, parts]) => {
         const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= parts; i++) p.push(-1, i / parts, 0, 1, i / parts, 0); for (let i = 0; i < parts; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); g.instanceCount = n * n;
         const m = new THREE.Mesh(g, mk(G.grassVS, G.grassFS, Object.assign({}, this.U, { uTuft: V(new THREE.Vector4(n, sp, from || -9, to)) }), { side: THREE.DoubleSide, alphaToCoverage: true })); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m;
       });
@@ -62,7 +63,7 @@ BR.module(function (BR) {
       this.copy = new THREE.Mesh(tri, mk(G.quadVS, G.copyFS, this.U, { depthFunc: THREE.AlwaysDepth, blending: THREE.NoBlending })); this.copy.frustumCulled = false; this.copy.renderOrder = -1; this.wet.add(this.copy);
       const fs = this.fs = (f, u) => mk(G.quadVS, f, u, { depthTest: false, depthWrite: false, blending: THREE.NoBlending });
       this.down = fs(G.downFS, { tSrc: V(null), uPx: V(new THREE.Vector2()), uFirst: V(0) }); this.up = fs(G.upFS, { tSrc: V(null), tAdd: V(null), uPx: V(new THREE.Vector2()), uMix: V(1) });
-      this.lens = fs(G.lensFS, { tSrc: V(null), tBloom: V(null), tWater: V(null), tNoise: V(null), tRays: V(null), uRays: V(0), uHalo: V(.21), uVig: V(1), uTime: V(0), uExp: V(1), uUnder: V(0), uTape: V(0), uFade: V(1), uAspect: V(1), uGlitch: V(0), uRes: V(new THREE.Vector2()), uTurn: V(new THREE.Vector2()) });
+      this.lens = fs(G.lensFS, { tSrc: V(null), tBloom: V(null), tWater: V(null), tNoise: V(null), tRays: V(null), uRays: V(0), uHalo: V(.21), uVig: V(1), uTime: V(0), uExp: V(1), uUnder: V(0), uTape: V(0), uFade: V(1), uAspect: V(1), uGlitch: V(0), uCrisp: V(0), uRes: V(new THREE.Vector2()), uTurn: V(new THREE.Vector2()) });
       this.U.uRoof = V(0); this.U.uRayS = V(0); this.shafts = fs(G.raysFS, this.U); this.sunny = null;   // sunny: { roof, s } under a skylight
       this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0;   // open: how high the ceiling of the sea hangs, if that is where we are
       this.size = new THREE.Vector2(); this.targets = null; this.heaven = fs(G.skyFS, { uSun: this.U.uSun });
@@ -70,14 +71,27 @@ BR.module(function (BR) {
 
     // While other things go on: have the graphics card translate all the programs, side by side (on Windows that takes seconds,
     // and what is not ready when it is first needed stops everything), and lay out the light atlas
-    prepare() {
-      const r = this.renderer, U = this.U, s = new THREE.Scene(), all = [this.surface, this.marks, this.water, this.copy.material, this.dust.material, this.beyond.material, ...this.lawns.map(l => l.material), this.heaven, this.down, this.up, this.lens, this.shafts];
+    prepare(guess) {
+      const r = this.renderer, U = this.U, s = new THREE.Scene(), all = [this.surface, this.marks, this.glass, this.water, this.copy.material, this.dust.material, this.beyond.material, ...this.lawns.map(l => l.material), this.heaven, this.down, this.up, this.lens, this.shafts];
       const room = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 4], ['uv', 2]]) room.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));   // three.js makes another program for things with other attributes than these
-      for (const m of all) s.add(new THREE.Mesh(m === this.surface || m === this.marks ? room : this.quad.geometry, m)); r.compile(s, this.camera); this.making = all.map(m => ({ p: r.properties.get(m).currentProgram, n: m.fragmentShader.length }));
+      for (const m of all) s.add(new THREE.Mesh(m === this.surface || m === this.marks || m === this.glass ? room : this.quad.geometry, m)); r.compile(s, this.camera); this.making = all.map(m => ({ p: r.properties.get(m).currentProgram, n: m.fragmentShader.length }));
       const a = this.atlas = new BR.Atlas(r); U.tLM0.value = a.light0.t; U.tLM1.value = a.light1.t; U.tFlick.value = a.flick; U.tCell.value = a.cells.t; U.tBed.value = a.beds.t;
+      // Firefox cannot say how far it is, and any question put to the card stops the page until all programs are done. So it is left alone for as long as they took the last time (guess), and asked only then. Showing the canvas is such a question too
+      this.patient = r.extensions.has('KHR_parallel_shader_compile') ? 0 : guess; this.asked = performance.now(); if (this.patient) r.domElement.style.visibility = 'hidden';
     }
     // How much of that is there, 0 to 1
-    prepared() { let n = 0, f = 0; for (const o of this.making) { n += o.n; if (o.ok || (o.ok = o.p.isReady())) f += o.n; } return f / n; }
+    prepared() {
+      if (this.patient) {
+        const gone = performance.now() - this.asked; if (gone < this.patient) return 0.95 * gone / this.patient;
+        const gl = this.renderer.getContext(), t = performance.now(); for (const o of this.making) gl.getProgramParameter(o.p.program, gl.LINK_STATUS); const late = performance.now() - t; this.patient = 0; this.renderer.domElement.style.visibility = ''; this.took = late > 30 ? gone + late : gone * 0.9;   // had it been done for a while already? then ask a little sooner next time
+      }
+      let n = 0, f = 0; for (const o of this.making) { n += o.n; if (o.ok || (o.ok = o.p.isReady())) f += o.n; } return f / n; }
+    // One empty triangle with each material of the rooms, its data laid out as in a real room: Direct3D makes a program ready
+    // only when it first draws with it, and for the panes of the first house that would be in the middle of a walk
+    warm() {
+      const g = new THREE.BufferGeometry(), s = new THREE.Scene(); for (const [k, A, n, norm] of [['position', Float32Array, 3], ['normal', Int8Array, 4, true], ['uv', Float32Array, 2], ['aux', Uint8Array, 4], ['span', Float32Array, 2], ['tint', Uint8Array, 4, true]]) g.setAttribute(k, new THREE.BufferAttribute(new A(n * 3), n, !!norm));
+      for (const m of [this.surface, this.marks, this.glass]) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; m.uniformsNeedUpdate = true; s.add(o); } this.renderer.setRenderTarget(this.targets.main); this.renderer.render(s, this.camera); this.renderer.setRenderTarget(null); g.dispose();
+    }
     // When the card has really finished what it was last told to draw
     drawn() {
       const gl = this.renderer.getContext(), q = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush();
@@ -101,13 +115,13 @@ BR.module(function (BR) {
     }
 
     pass(mat, target) { this.quad.material = mat; this.renderer.setRenderTarget(target); this.renderer.render(this.flat, this.flatCam); }
-    touch() { this.surface.uniformsNeedUpdate = this.marks.uniformsNeedUpdate = this.water.uniformsNeedUpdate = this.copy.material.uniformsNeedUpdate = true; }
+    touch() { this.surface.uniformsNeedUpdate = this.marks.uniformsNeedUpdate = this.glass.uniformsNeedUpdate = this.water.uniformsNeedUpdate = this.copy.material.uniformsNeedUpdate = true; }
 
     render(time) {
       const { renderer: r, U, camera: cam, mirror: m, targets: t } = this, p = cam.position; r.info.reset(); cam.updateMatrixWorld(); r.setClearColor(this.farCol, 1);
       U.uTime.value = time % 3600; U.uEdge.value = this.edge; const plane = this.mirrorY; this.look(); const useMirror = this.mirrorOn && p.y > plane + 0.02 && (this.waterClose || this.frameNo - this.watch[0].last < 40); U.uMirY.value = plane;
-      this.dust.visible = this.beyond.visible = false; this.dust.material.uniformsNeedUpdate = this.beyond.material.uniformsNeedUpdate = true; U.uOpen.value = this.open; U.uWide.value = this.wide; if (this.open) r.setClearColor(this.farCol, 0);
-      for (const l of this.lawns) { l.visible = false; l.material.uniformsNeedUpdate = true; } this.U.uLawn.value = this.grass; this.U.uTurf.value = this.scale > 0.6 ? 24 : 6.9; this.U.uCut.value = this.samples ? 0.06 : 0.5;
+      this.dust.visible = this.beyond.visible = false; this.dust.material.uniformsNeedUpdate = this.beyond.material.uniformsNeedUpdate = true; U.uOpen.value = this.open; U.uWide.value = this.wide; U.uOpenS.value = this.openS; U.uWideS.value = this.wideS; U.uHome.value = this.home; if (this.open) r.setClearColor(this.farCol, 0);
+      for (const l of this.lawns) { l.visible = false; l.material.uniformsNeedUpdate = true; } this.U.uLawn.value = this.grass; { const far = this.scale > 0.6 ? 24 : 14, l = this.lawns[1], n = Math.ceil(far / 0.18); l.material.uniforms.uTuft.value.x = n; l.material.uniforms.uTuft.value.w = this.U.uTurf.value = far; l.geometry.instanceCount = n * n; } this.U.uCut.value = this.samples ? 0.06 : 0.5;
       if (useMirror) {                                      // the camera, reflected in the water
         const e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], ux = e[4], uy = e[5], uz = e[6];
         m.position.set(p.x, 2 * plane - p.y, p.z); m.up.set(-ux, uy, -uz).normalize(); m.lookAt(p.x + dx, 2 * plane - p.y - dy, p.z + dz);
@@ -116,7 +130,7 @@ BR.module(function (BR) {
         if (this.thin) this.thin(p, true, plane); U.uCamW.value = -1e6; U.uPass.value = 1; U.uReflOn.value = 0; U.uCam.value.copy(m.position); U.tRefl.value = null; this.touch();
         r.setRenderTarget(t.refl); r.clear(); r.render(this.scene, m); U.tRefl.value = t.refl.texture;
       }
-      if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.beyond.visible = this.open > 0 || this.wide > -1e4; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0 && (i === 0 || this.scale > 0.6); });
+      if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.beyond.visible = this.open > 0 || this.wide > -1e4; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0; });
       U.uCamW.value = this.camW; U.uPass.value = 0; U.uReflOn.value = useMirror ? 1 : 0; U.uCam.value.copy(p); U.tScene.value = U.tDepth.value = null; this.touch();
       r.setRenderTarget(t.main); r.clear(); r.render(this.scene, cam);
 
@@ -132,7 +146,7 @@ BR.module(function (BR) {
       t.downs.forEach((b, i) => { d.tSrc.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : this.exposure; this.down.uniformsNeedUpdate = true; this.pass(this.down, b); src = b; });
       for (let i = 3; i >= 0; i--) { u.tSrc.value = src.texture; u.tAdd.value = t.downs[i].texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uMix.value = 0.9; this.up.uniformsNeedUpdate = true; this.pass(this.up, t.ups[i]); src = t.ups[i]; }
       let dy = cam.rotation.y - this.yaw; dy -= Math.round(dy / 6.2831853) * 6.2831853; const dp = cam.rotation.x - this.pitch, k = this.still ? 0 : 0.5 / (2 * Math.tan(cam.fov * 0.00872665)); this.yaw = cam.rotation.y; this.pitch = cam.rotation.x;
-      l.uTurn.value.set(clamp(-dy * k / cam.aspect, -0.03, 0.03), clamp(dp * k, -0.03, 0.03)); l.tSrc.value = main.texture; l.tBloom.value = src.texture; l.uTime.value = time % 1000; l.uExp.value = this.exposure; l.uUnder.value = this.under; l.uTape.value = this.tape; l.uVig.value = this.vig; l.uHalo.value = this.halo; l.uFade.value = this.fade; l.uGlitch.value = this.still ? 0 : this.glitch; l.uAspect.value = cam.aspect; l.uRes.value.copy(this.size);
+      l.uTurn.value.set(clamp(-dy * k / cam.aspect, -0.03, 0.03), clamp(dp * k, -0.03, 0.03)); l.uCrisp.value = this.crisp === undefined ? clamp((0.96 - this.scale) * 2.4, 0, 1) : this.crisp; l.tSrc.value = main.texture; l.tBloom.value = src.texture; l.uTime.value = time % 1000; l.uExp.value = this.exposure; l.uUnder.value = this.under; l.uTape.value = this.tape; l.uVig.value = this.vig; l.uHalo.value = this.halo; l.uFade.value = this.fade; l.uGlitch.value = this.still ? 0 : this.glitch; l.uAspect.value = cam.aspect; l.uRes.value.copy(this.size);
       this.pass(this.lens, null);
     }
   };

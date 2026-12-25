@@ -18,30 +18,73 @@ BR.module(function (BR) {
   const game = BR.game = { view, world, opt, time: 0, playing: false, started: false, player: null, audio, frames: 0, manual: false };
 
   // ---- quality ---------------------------------------------------------------------------------
-  const PRESET = { high: [1, 4, 2], medium: [0.8, 4, 1.25], low: [0.6, 0, 1] };
-  let auto = 1;
+  const PRESET = { high: [1, 4, 2], medium: [0.8, 4, 1.25], low: [0.6, 2, 1] };
+  let auto = opt.auto >= 0.45 && opt.auto <= 1 ? opt.auto : 1;
   function resize() {
-    const q = PRESET[opt.qual] || [auto, auto > 0.8 ? 4 : auto > 0.6 ? 2 : 0, 1.5];
+    const q = PRESET[opt.qual] || [auto, auto > 0.8 ? 4 : 2, 1.5];
     view.scale = q[0]; view.samples = q[1]; view.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, q[2]));
   }
   addEventListener('resize', resize);
-  let slow = 0, fast = 0;
+  // Automatic: gives way when the frames come late, and takes it back once they have been on time for a while. If that was too
+  // much it waits twice as long before the next try. When even the smallest picture comes no quicker, the card is not to blame
+  // (a browser that saves energy, a busy processor), and the full picture is given back
+  let slow = 0, calm = 0, clock = 0, pace = 16, limit = 23, wait = 6, tried = -99, moved = 0, before = null;
   function adapt(ms) {
-    if (opt.qual !== 'auto' || document.hidden) return;
-    if (ms > 23) { slow += ms > 70 ? 6 : ms > 40 ? 3 : 1; fast = 0; } else if (ms < 13) { fast++; slow = Math.max(0, slow - 1); } else { slow = Math.max(0, slow - 0.5); fast = Math.max(0, fast - 1); }
-    if (slow > 50 && auto > 0.45) { auto = Math.max(0.45, auto - (ms > 40 ? 0.26 : 0.13)); slow = fast = 0; resize(); }   // the slower it is, the quicker it gives way
-    else if (fast > 900 && auto < 1) { auto = Math.min(1, auto + 0.08); slow = fast = 0; resize(); }
+    if (opt.qual !== 'auto' || document.hidden) return; ms = Math.min(ms, 250); clock += ms / 1000; pace += (ms - pace) * 0.15;
+    if (ms > limit) { slow += ms > 70 ? 6 : ms > 40 ? 3 : 1; calm = Math.max(0, calm - ms / 100); } else { slow = Math.max(0, slow - 0.5); calm += ms / 1000; }
+    const set = v => { auto = v; slow = calm = 0; moved = clock; resize(); }, trial = clock - tried < 4;
+    if (slow > (trial ? 20 : 50) && auto > 0.45) { if (trial) wait = Math.min(wait * 2, 300); if (!before) before = { auto, pace }; set(Math.max(0.45, auto - (ms > 40 ? 0.26 : 0.13))); }   // the slower it is, the quicker it gives way
+    else if (before && auto === 0.45 && slow > 50 && pace > before.pace * 0.9) { limit = pace * 1.35; const v = before.auto; before = null; set(v); }
+    else if (calm > wait && auto < 1) { before = null; tried = clock; set(Math.min(1, auto + 0.13)); }
+    if (moved && clock - moved > 15) { moved = 0; opt.auto = auto; save(); }   // the next visit begins with what has proved itself
   }
 
   // ---- world start -----------------------------------------------------------------------------
   // A spot to stand on inside a room of the wanted kind
   function wake(key) {
-    if (key === 'street') return BR.findStreet();
+    if (key === 'street') return stroll(BR.findStreet());
     const z = Z[key.toUpperCase()], P = z === undefined ? null : BR.findPlace(z); if (!P) return null; const L = P.block, B = BR.BLOCK, ox = P.bx * SIDE, oz = P.bz * SIDE;
-    if (z === Z.SEA) { const w = L.walks.filter(q => q.kind === 'way').sort((a, b) => (b.x1 - b.x0) * (b.z1 - b.z0) - (a.x1 - a.x0) * (a.z1 - a.z0))[0]; if (w) return { x: ox + (w.x0 + w.x1) / 2, z: oz + (w.z0 + w.z1) / 2, s: P.s }; }
-    let best = null, bd = 1e9; const r = P.room, mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2;
-    for (let cz = r.z0; cz < r.z1; cz++) for (let cx = r.x0; cx < r.x1; cx++) { const i = cx + cz * B, h = L.h[cx * 4 + 1 + (cz * 4 + 1) * B * 4], d = Math.hypot(cx + 0.5 - mx, cz + 0.5 - mz) + (z === Z.MEADOW && d0(L, cx, cz) < 5 ? 9 : 0); if (L.cell[i] !== r.id || L.cv[i] || h === VOID || h < -2 || L.hits[i] || L.bins[i] || d >= bd) continue; bd = d; best = { x: ox + (cx + 0.5) * CELL, z: oz + (cz + 0.5) * CELL, s: P.s }; }
+    if (z === Z.SEA) for (let d = 0; d < 4; d++) {       // on the nearest tiled path, looking along it the longer way
+      let top = 0, at = null; const open = (x, q, a) => { let n = 0; while (n < 40) { const gx = Math.floor((x - Math.sin(a) * n) / CELL), gz = Math.floor((q - Math.cos(a) * n) / CELL); n += CELL; const hx = Math.floor((x - Math.sin(a) * n) / CELL), hz = Math.floor((q - Math.cos(a) * n) / CELL); if (gx !== hx && BR.edgeW(Math.max(gx, hx), gz, P.s) === 1 || gz !== hz && BR.edgeN(hx, Math.max(gz, hz), P.s) === 1) break; } return n; };
+      for (let b = -d; b <= d; b++) for (let a = -d; a <= d; a++) { if (Math.max(Math.abs(a), Math.abs(b)) !== d || BR.themeAt(P.bx + a, P.bz + b, P.s) !== z) continue; for (const w of BR.blockAt(P.bx + a, P.bz + b, P.s).walks) { const lx = w.x1 - w.x0, lz = w.z1 - w.z0; if (w.kind !== 'way' || Math.max(lx, lz) <= top) continue; top = Math.max(lx, lz); const x = (P.bx + a) * SIDE + (w.x0 + w.x1) / 2, q = (P.bz + b) * SIDE + (w.z0 + w.z1) / 2, y0 = lx > lz ? Math.PI / 2 : 0; at = { x, z: q, s: P.s, yaw: open(x, q, y0) >= open(x, q, y0 + Math.PI) ? y0 : y0 + Math.PI }; } }
+      if (at) return at;
+    }
+    let best = null, bd = 1e9; const r = P.room, mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, spots = [];
+    for (let cz = r.z0; cz < r.z1; cz++) for (let cx = r.x0; cx < r.x1; cx++) { const i = cx + cz * B, h = L.h[cx * 4 + 1 + (cz * 4 + 1) * B * 4], d = Math.hypot(cx + 0.5 - mx, cz + 0.5 - mz) + (z === Z.MEADOW && d0(L, cx, cz) < 5 ? 9 : 0); if (L.cell[i] !== r.id || L.cv[i] || h === VOID || h < -2 || L.hits[i] || L.bins[i]) continue; spots.push([d, cx, cz]); if (d >= bd) continue; bd = d; best = { x: ox + (cx + 0.5) * CELL, z: oz + (cz + 0.5) * CELL, s: P.s }; }
+    if (best && z !== Z.MEADOW && z !== Z.WELL) prospect(best, spots, P, r);
+    const T = z === Z.MEADOW && L.meadow && L.meadow.tower; if (best && T) {     // on the lawn: some way from the climbing frame, looking at it, with the sun behind
+      let top = 1e9; for (const [, cx, cz] of spots) { const x = (cx + 0.5) * CELL, q = (cz + 0.5) * CELL, X = T.x - x, Q = T.z - q, d = Math.hypot(X, Q), v = Math.abs(d - 15) + 4 * (X * BR.SUN[0] + Q * BR.SUN[2]) / Math.max(d, 1) + (d < 9 ? 40 : 0); if (v < top) { top = v; best.x = ox + x; best.z = oz + q; best.yaw = Math.atan2(-X, -Q) + 0.14; } }
+    }
     return best || { x: ox + (r.x0 + 0.5) * CELL, z: oz + (r.z0 + 0.5) * CELL, s: P.s };
+  }
+  // On which dash of the street's middle line to stand and which way to look along it, so that neither a house nor a tower fills the view
+  function stroll(at) {
+    if (!at) return at; const bx = Math.floor(at.x / SIDE), bz = Math.floor(at.z / SIDE), M = BR.blockAt(bx, bz, at.s).meadow; let top = 0, best = at;
+    const free = (x, z) => { const a = Math.floor(x / SIDE), b = Math.floor(z / SIDE), T = BR.blockAt(a, b, at.s).meadow; if (!T || !T.town) return false; const u = x - a * SIDE, v = z - b * SIDE; return !BR.streets.indoors(T, u, v) && !T.wells.some(w => u > w.x0 && u < w.x1 && v > w.z0 && v < w.z1); };
+    for (const [lx, lz, v] of M.lines) for (const a of v ? [Math.PI / 2, -Math.PI / 2] : [0, Math.PI]) {
+      const x = bx * SIDE + lx + 0.4, z = bz * SIDE + lz + 0.4; let sum = 0;
+      for (const o of [0, -0.12, 0.12, -0.28, 0.28, -0.5, 0.5, -0.8, 0.8]) { let d = 1; while (d < 45 && free(x - Math.sin(a + o) * d, z - Math.cos(a + o) * d)) d += 1; sum += Math.sqrt(d); }
+      if (sum > top) { top = sum; best = { x, z, s: at.s, yaw: a }; }
+    }
+    return best;
+  }
+  // Of some spots in the room and the directions one can look there, the finest view: far, nothing right before one's eyes, and in the cavern along the opening in its roof
+  function prospect(best, spots, P, r) {
+    const L = P.block, ox = P.bx * SIDE, oz = P.bz * SIDE, things = L.pillars.concat(L.props).filter(p => p.x !== undefined && p.z !== undefined), stairs = L.walks.filter(w => Math.min(w.y0, w.y1) < 1.8 && Math.max(w.y0, w.y1) > 1.2), shut = e => e !== BR.E.OPEN && !(r.sky && e === BR.E.ARCH); let top = -1e9;   // the arcades of the cavern belong to it
+    spots.sort((a, b) => a[0] - b[0]); const n = Math.min(spots.length, 28), step = r.sky ? Math.max(1, Math.floor(spots.length / n)) : 1;
+    for (let k = 0; k < n; k++) {
+      const x = (spots[k * step][1] + 0.5) * CELL, z = (spots[k * step][2] + 0.5) * CELL;
+      for (let i = 0; i < 24; i++) {
+        const a = i / 24 * 6.2832; let v = -spots[k * step][0] * 0.2;
+        for (const [o, w] of [[0, 1.2], [-0.22, 1], [0.22, 1], [-0.45, 1], [0.45, 1], [-0.7, 0.7], [0.7, 0.7]]) {
+          const sx = -Math.sin(a + o), sz = -Math.cos(a + o); let d = 0, gx = Math.floor((ox + x) / CELL), gz = Math.floor((oz + z) / CELL);
+          while (d < 34) { d += 0.8; const hx = Math.floor((ox + x + sx * d) / CELL), hz = Math.floor((oz + z + sz * d) / CELL); if (hx !== gx && shut(BR.edgeW(Math.max(gx, hx), gz, P.s)) || hz !== gz && shut(BR.edgeN(hx, Math.max(gz, hz), P.s)) || stairs.some(w => x + sx * d > w.x0 && x + sx * d < w.x1 && z + sz * d > w.z0 && z + sz * d < w.z1)) break; gx = hx; gz = hz; }
+          v += 3.2 * Math.sqrt(Math.min(d, 34)) * w; if (r.sky && w >= 1) for (let q = 5; q < Math.min(d, 26); q += 3) if (BR.skyGap(r, x + sx * q, z + sz * q) < -0.2) v += 3 * w;   // a root: one near wall costs more than a long passage gives
+        }
+        for (const p of things) { const X = p.x - x, Q = p.z - z, f = -X * Math.sin(a) - Q * Math.cos(a), l = Math.abs(X * Math.cos(a) - Q * Math.sin(a)); if (f > -0.5 && f < 9 && l < 0.7 + f * 0.42) v -= (9 - f) * 3.2 * (1 - 0.7 * l / (0.7 + f * 0.42)); }
+        if (v > top) { top = v; best.x = ox + x; best.z = oz + z; best.yaw = a; }
+      }
+    }
   }
   const d0 = (L, cx, cz) => (L.meadow && L.meadow.tower && L.meadow.wheel ? Math.min(Math.hypot((cx + 0.5) * CELL - L.meadow.tower.x, (cz + 0.5) * CELL - L.meadow.tower.z), Math.hypot((cx + 0.5) * CELL - L.meadow.wheel.x, (cz + 0.5) * CELL - L.meadow.wheel.z)) : 99);
 
@@ -59,6 +102,7 @@ BR.module(function (BR) {
       while (d < 30) { d += 0.4; const p = [player.x - Math.sin(a) * d, player.z - Math.cos(a) * d], q = [player.x - Math.sin(a) * (d - 0.4), player.z - Math.cos(a) * (d - 0.4)]; const gx = Math.floor(p[0] / CELL), gz = Math.floor(p[1] / CELL), hx = Math.floor(q[0] / CELL), hz = Math.floor(q[1] / CELL); if (gx !== hx && BR.edgeW(Math.max(gx, hx), gz, player.s) === 1) break; if (gz !== hz && BR.edgeN(gx, Math.max(gz, hz), player.s) === 1) break; }
       if (d > best) { best = d; player.yaw = a; }
     }
+    if (at && at.yaw !== undefined && !exact) player.yaw = at.yaw;
     const sat = game.saturn = BR.saturn(); if (sat) { const o = [-sat.nx, -sat.nz]; view.U.uSat.value.set(-o[1], 0, o[0], 0, 1, 0, o[0], 0, o[1]); }   // columns: right, up, out of the window
     first = true; ready(false); where(true);
   }
@@ -188,11 +232,11 @@ BR.module(function (BR) {
     view.under += ((player.under ? 1 : 0) - view.under) * (1 - Math.exp(-dt * 9)); view.camW = player.under ? cam.position.y + 0.1 : -1e6;
     for (let i = 0; i < 3; i++) { const c = player.under ? P.scatter[i] / HAZE : P.fog[i]; air[i] += (c - air[i]) * (first || player.under !== game.was ? 1 : k); } game.was = player.under;
     const lit = Math.min(lum * HAZE, 5); view.fogCol.setRGB(air[0] * lit, air[1] * lit, air[2] * lit);
-    if (world.sea && !player.under && near.theme !== Z.SEA) { const q = PLACES[Z.SEA].fog, m = 3.4 * HAZE; view.farCol.setRGB(q[0] * m, q[1] * m, q[2] * m); } else view.farCol.copy(view.fogCol);   // what shows where nothing has been built yet
+    view.farCol.copy(view.fogCol); if (near.theme === Z.SEA) view.seaCol.copy(view.fogCol); else { const q = PLACES[Z.SEA].fog, m = 3.4 * HAZE; view.seaCol.setRGB(q[0] * m, q[1] * m, q[2] * m); }   // what shows where nothing has been built yet: the haze of this place, or the bright end of the sea
     if ((game.frames & 7) === 0 || first) { const W = world.waters(px, cam.position.y, pz, player.s);  view.levels = W.map(o => o[0]); view.mirrorOn = W.length > 0 && W[0][1] < 42; view.waterClose = near.pool || (W.length > 0 && W[0][1] < 9); if (W.length) view.mirrorY = W[0][0]; }
     view.grass = [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]].some(o => BR.themeAt(Math.floor((px + o[0]) / SIDE), Math.floor((pz + o[1]) / SIDE), player.s) === Z.MEADOW) ? player.s - (near.town && near.k > 0 ? 1 : 0) : -1;
     world.here = player.s;
-    view.open = world.sea && !player.under && !near.town ? world.sea : 0; view.wide = view.open ? -1e6 : world.wide;                // only one of the two can lie on the horizon
+    view.open = player.under ? 0 : world.sea; view.wide = world.wide; view.openS = world.seaS; view.wideS = world.wideS; view.home = near.theme === Z.SEA ? 1 : near.town ? 2 : 0;   // what may lie on the horizon; which of them does, every point of the picture finds out for itself
     view.sunny = near.theme === Z.CAVE && near.sky ? { roof: player.s * RISE + (near.n > 1 ? (near.n - 1 - near.k) * RISE + near.lid : near.ceil), s: player.s, k: 0.07 } : null;
     player.ripples.forEach((r, i) => r && ring[i].set(r[0], r[1], r[2], r[3]));
 
@@ -208,12 +252,12 @@ BR.module(function (BR) {
   // The rooms round the start are built by the helpers while the walls are still being painted, and the graphics card gets
   // its programs ready in the meantime
   function gather(budget) {
-    world.update(player.x, player.z, player.s, budget, 1); const rooms = world.progress(player.x, player.z, player.s, 1), card = view.prepared(); OPENING.set('rooms', rooms); OPENING.set('card', card); return rooms >= 1 && card >= 1;
+    world.update(player.x, player.z, player.s, view.patient ? -1 : budget, 1); const rooms = world.progress(player.x, player.z, player.s, 1), card = view.prepared(); OPENING.set('rooms', rooms); OPENING.set('card', card); return rooms >= 1 && card >= 1;
   }
   const breath = () => new Promise(r => { const t = setTimeout(r, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });   // two frames, so that what has been said shows; in a hidden tab there are none
   // The first pictures are drawn before the button lets anybody in: that is when textures and rooms go over to the graphics card
   async function light() {
-    const me = run; game.lighting = true; OPENING.set('first', 0); OPENING.last(); await breath();
+    const me = run; game.lighting = true; OPENING.set('first', 0); OPENING.last(); await breath(); view.warm();
     for (let i = 0; i < 3 && me === run && !game.manual; i++) { first = true; step(0.016); await view.drawn(); OPENING.set('first', i ? 0.9 : 0.8); }
     game.lighting = false; if (me !== run || game.manual) return; OPENING.set('first', 1); game.loaded = OPENING.done(); first = true; ready(true);
   }
@@ -233,9 +277,10 @@ BR.module(function (BR) {
   BR.tally.show($('tally'));
   (async () => {
     try {
-      OPENING.set('scripts', 1); OPENING.set('walls', 0); await breath(); resize(); apply(); view.prepare(); spawn(seedText, placeKey, there); if (there) game.started = true; gather(4);
+      OPENING.set('scripts', 1); OPENING.set('walls', 0); await breath(); resize(); apply(); view.prepare(OPENING.recall('card', 3200)); spawn(seedText, placeKey, there); if (there) game.started = true; gather(4);
       const tex = await BR.makeTextures(view.renderer, f => { OPENING.set('walls', f * 0.99); gather(6); });
-      view.setTextures(tex); OPENING.set('walls', 1); game.booted = true; requestAnimationFrame(frame);
+      while (view.prepared() < 1) { gather(6); await new Promise(r => setTimeout(r, 20)); }   // the sky is drawn next, and would have to wait for its program
+      if (view.took) OPENING.keep('card', view.took); view.setTextures(tex); OPENING.set('walls', 1); game.booted = true; requestAnimationFrame(frame);
     } catch (e) { console.error(e); fail('Something went wrong while building the maze. The browser console has the details.'); }
   })();
 });

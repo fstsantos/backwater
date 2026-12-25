@@ -179,9 +179,13 @@ BR.module(function (BR) {
   // The writing on the wall: [drawing, along the wall, height, size]
   const MURAL = [['smile', -1.25, 1.42, 1], ['tired', -0.05, 1.86, 1], ['they', 1.08, 1.8, 1.1], ['stay', -0.75, 0.68, 1], ['girl', 0.48, 1.06, 1], ['ever', 1.45, 1.04, 1.1], ['eyeA', 0.62, 2.44, 1.15], ['eyeD', 0.2, 2.56, 1], ['eyeC', 1.12, 2.62, 0.9], ['eyeD', 1.14, 2.32, 0.9], ['eyeD', 0.96, 2.1, 0.8],
     ['eyeB', 1.02, 0.62, 1], ['eyeC', 1.62, 0.5, 1], ['noteA', -0.1, 2.24, 0.9], ['noteB', -2.0, 1.5, 0.75], ['noteB', 0.55, 1.5, 0.62], ['noteA', 0.5, 0.46, 0.9], ['noteA', -1.35, 2.3, 0.7], ['tally', 2.15, 1.75, 1], ['noteB', 2.2, 0.8, 0.8], ['eyeA', -2.3, 0.72, 0.9]];
+  // The big figures lose their hold when they are met twice in a minute: they are drawn at most once in a block, and only in some. Where the walk begins there may be two, well apart
+  const FIGURES = ['smile', 'they', 'ever', 'girl', 'stay', 'tired'], SMALL = [['tally', 1.5, 1.1], ['eyeB', 1.62, 1.3], ['noteB', 1.5, 1.0], ['eyeC', 1.3, 1.3], ['noteA', 1.35, 1.0]];
+  const mayWrite = (L, near, f) => (near ? !L.wrote || (L.wrote.length < 2 && f && L.wrote.every(p => Math.hypot(p[0] - f.x * CELL, p[1] - f.z * CELL) > 22)) : !L.wrote && new Rng(BR.hash(L.bx * 13 + L.s, L.bz, BR.getSeed() + 641)).f() < 0.45);
+  const once = (L, what) => { const s = L.once = L.once || new Set(); if (s.has(what)) return { inks: [] }; s.add(what); return L; };   // where to draw something that may come only once in a block
   function mural(L, rng, f, loose) {                       // loose: by another hand, never twice the same
     const half = f.len / 2, wide = half > 2.6;
-    if (wide) { const shift = (half - 2.6) * rng.range(-0.8, 0.8); for (const [id, u, y, k] of MURAL) if (rng.chance(loose ? 0.55 : 0.93)) { const q = loose ? rng.range(0.85, 1.3) : 1; ink(L, id, f, clamp(u + shift + (loose ? rng.range(-0.35, 0.35) : 0), -half + 0.7, half - 0.7), loose ? clamp(y + rng.range(-0.15, 0.3), 0.55, 2.6) : y, k * q); } return shift; }
+    if (wide) { const shift = (half - 2.6) * rng.range(-0.8, 0.8); for (const [id, u, y, k] of MURAL) if (rng.chance(loose ? 0.55 : 0.93)) { const q = loose ? rng.range(0.85, 1.3) : 1; ink(loose && L.wrote && FIGURES.includes(id) ? { inks: [] } : L, id, f, clamp(u + shift + (loose ? rng.range(-0.35, 0.35) : 0), -half + 0.7, half - 0.7), loose ? clamp(y + rng.range(-0.15, 0.3), 0.55, 2.6) : y, k * q); } return shift; }
     const set = rng.pick([[['they', 0, 1.75, 1.2], ['noteA', -0.2, 1.15, 1], ['eyeB', 0.9, 2.2, 1]], [['smile', 0, 1.45, 1.15], ['tired', 0.95, 2.0, 0.8]], [['girl', -0.4, 1.35, 1.25], ['stay', 0.55, 0.75, 0.9]], [['eyeA', -0.6, 1.9, 1.2], ['eyeB', 0.3, 1.55, 1.3], ['eyeC', -0.2, 1.2, 1.2], ['eyeD', 0.8, 2.1, 1.3], ['eyeC', 0.95, 1.1, 1.1]], [['tally', -0.7, 1.55, 1.1], ['noteB', 0.35, 1.7, 1.1], ['ever', 0.3, 1.0, 0.9]], [['wakeA', 0, 1.7, 1], ['wakeB', 0.1, 1.15, 0.95]]]);
     for (const [id, u, y, k] of set) ink(L, id, f, clamp(u, -half + 0.6, half - 0.6), y, k); return 0;
   }
@@ -194,11 +198,12 @@ BR.module(function (BR) {
       if (r.k > 0 || r.light === 'black') return;
       const near = r.dawn || (Math.abs(L.bx) + Math.abs(L.bz) === 0 && L.s === START), list = runs(L, r).filter(f => free(L, f)), long = list.filter(f => f.n > 1);
       if (rng.chance(near ? 0.7 : r.area > 20 ? 0.2 : 0.09) && list.length && !r.dawn) {
-        const f = rng.pick(long.length ? long : list), s = mural(L, rng, f); claim(L, f);
-        if (rng.chance(0.75)) { const a = f.at(s - 1.15, 0.55), b = f.at(s - 0.35, 0.5); ball(L, a[0], a[1], 0, 0.2, 0.2); ball(L, b[0], b[1], 1, 0.125, 0.125); }
+        const f = rng.pick(long.length ? long : list), may = mayWrite(L, near, f), s = mural(may ? L : { inks: [] }, rng, f); claim(L, f);
+        if (rng.chance(0.75) && may) { const a = f.at(s - 1.15, 0.55), b = f.at(s - 0.35, 0.5); ball(L, a[0], a[1], 0, 0.2, 0.2); ball(L, b[0], b[1], 1, 0.125, 0.125); }
+        if (may) (L.wrote = L.wrote || []).push([f.x * CELL, f.z * CELL]); else { const q = new Rng(BR.hash(f.x + L.bx * 16, f.z + L.bz * 16, BR.getSeed() + 642 + L.s)); if (q.chance(0.45)) { const [id, y, k] = q.pick(SMALL); ink(L, id, f, q.range(-0.5, 0.5) * Math.max(0, f.len - 1.6), y, k); } }
       }
       if (r.n > 1 && r.area > 40) {                                                         // the great halls have been written on from end to end, over the years
-        const more = 1 + rng.int(3); for (let i = 0; i < more; i++) { const w = long.filter(f => free(L, f)); if (!w.length) break; const f = rng.pick(w); mural(L, rng, f, true); claim(L, f); }
+        const more = 1 + rng.int(3); for (let i = 0; i < more; i++) { const w = long.filter(f => free(L, f)); if (!w.length) break; const f = rng.pick(w); if (!mayWrite(L, false)) L.wrote = L.wrote || []; mural(L, rng, f, true); L.wrote = L.wrote || []; claim(L, f); }
       }
       for (const f of list) if (free(L, f) && rng.chance(r.n > 1 ? 0.12 : 0.03)) { ink(L, rng.pick(['eyeA', 'eyeB', 'noteA', 'noteB', 'tally', 'they', 'eyeC', 'wakeA', 'tired', 'ever']), f, rng.range(-0.8, 0.8), rng.range(1.0, 2.0), 1); }
       if (r.area > 8 && list.length && rng.chance(near ? 0.5 : 0.045)) {                     // somebody left a bear behind
@@ -211,9 +216,9 @@ BR.module(function (BR) {
       for (const p of cols) {
         const q = rng.f(), d = rng.int(4), f = pillarFace(p, d);
         if (q < 0.035) { p.face = d; continue; }                                             // something is trying to get out
-        if (q < 0.10) [['wakeA', 0.02, 2.0, 1], ['wakeB', -0.12, 1.42, 1], ['wakeA', 0.1, 0.92, 0.95], ['wakeB', -0.1, 0.42, 1.08]].forEach(([id, u, y, k]) => ink(L, id, f, u, y, k));
-        else if (q < 0.15) { ink(L, 'big', f, 0, 1.55, 0.95); ink(L, 'tally', f, rng.range(-0.3, 0.3), 0.55, 1); } else if (q < 0.18) ink(L, 'scrawl', f, 0, 1.55, 1);
-        else if (q < 0.205) { ink(L, 'eyeA', f, -0.4, 1.9, 1.3); ink(L, 'eyeC', f, 0.35, 1.4, 1.5); ink(L, 'they', f, 0, 0.8, 1); }
+        if (q < 0.10) { const to = once(L, 'wake'); [['wakeA', 0.02, 2.0, 1], ['wakeB', -0.12, 1.42, 1], ['wakeA', 0.1, 0.92, 0.95], ['wakeB', -0.1, 0.42, 1.08]].forEach(([id, u, y, k]) => ink(to, id, f, u, y, k)); }
+        else if (q < 0.15) { const to = once(L, 'big'); ink(to, 'big', f, 0, 1.55, 0.95); ink(to, 'tally', f, rng.range(-0.3, 0.3), 0.55, 1); } else if (q < 0.18) ink(once(L, 'scrawl'), 'scrawl', f, 0, 1.55, 1);
+        else if (q < 0.205) { const to = once(L, 'they'); ink(to, 'eyeA', f, -0.4, 1.9, 1.3); ink(to, 'eyeC', f, 0.35, 1.4, 1.5); ink(to, 'they', f, 0, 0.8, 1); }
         if (rng.chance(0.045)) { const g = pillarFace(p, d ^ 1), [x, z] = g.at(rng.range(-0.4, 0.4), 0.02); L.trims.push({ kind: 'exit', x, z, y: 1.95, nx: g.nx, nz: g.nz, room: r.id }); }
       }
       if (r.light !== 'black') each(L, r, (x, z) => { if (rng.chance(0.06)) afloat(L, rng, r, x, z); });
@@ -247,14 +252,16 @@ BR.module(function (BR) {
           const x = r.ax ? r.bays[i] : k, z = r.ax ? k : r.bays[i], X = x * CELL, Q = z * CELL, s = 0.36; if (L.cell[x + z * N] !== r.id || L.cell[x - 1 + (z - 1) * N] !== r.id || (fl && X + s + 0.3 > fl.x0 * BR.SUBM && X - s - 0.3 < fl.x1 * BR.SUBM && Q + s + 0.3 > fl.z0 * BR.SUBM && Q - s - 0.3 < fl.z1 * BR.SUBM)) continue; L.pillars.push({ x: X, z: Q, s, round: false, room: r.id, kind: 'pier' });
         }
       }
-      if (r.k > 0 && !r.last) return; const y0 = r.last ? r.ceil - 1.85 : 2.45;
+      if (r.k > 0 && !r.last) return; const low0 = r.last ? r.ceil - 1.85 : 2.45, hung = {}, hang = t => { hung[t.sign] = (hung[t.sign] || 0) + 1; if (hung[t.sign] <= ({ rules: 3, dive: 3 }[t.sign] || 1)) L.trims.push(t); };   // one poster and one board to a room, and not a notice beside every door
+      const vault = c => { const b = r.bays.findIndex(v => v * CELL > c); if (b < 1) return 0; const p = r.bays[b - 1] * CELL, q = r.bays[b] * CELL, t = (c - (p + q) / 2) / ((q - p) / 2); return r.ceil - 1.05 + 1.05 * Math.sqrt(Math.max(0, 1 - t * t)); };   // must match vault in build.js
       for (const f of singles(L, r, true)) {               // tall round-headed windows, cyan on one side and magenta on the other
-        const side = r.ax ? f.d < 2 : f.d > 1, cyan = f.d === 0 || f.d === 2, end = !side && Math.min(r.w, r.d) < 7, c = end ? [0.86, 0.90, 1.0] : cyan ? [0.10, 0.62, 1.0] : [1.0, 0.16, 0.86]; const low = !L.cv[f.x + f.z * N];
-        for (const u of [-0.8, 0.8]) { const [x, z] = f.at(u), k = f.d < 2 ? (z / CELL - r.z0) / r.d : (x / CELL - r.x0) / r.w; L.trims.push({ kind: 'lunette', x, z, y: y0, w: 1.0, h: 0.72, nx: f.nx, nz: f.nz, c: end ? [lerp(0.22, 1.0, k), lerp(0.80, 0.42, k), 1.0] : c, room: r.id }); }
-        glow(L, r, f, 0, y0 + 0.3, { c: end ? [0.66, 0.66, 1.0] : cyan ? [0.20, 0.62, 1.20] : [0.95, 0.32, 1.05], i: end ? 0.34 : 0.95, reach: 8.5, lofty: r.n > 1 && r.last });
+        const side = r.ax ? f.d < 2 : f.d > 1, cyan = f.d === 0 || f.d === 2, end = !side && Math.min(r.w, r.d) < 7, mid = r.ax ? f.at(0)[0] : f.at(0)[1], tall = !side && r.k === 0 && (!r.last || Math.min(vault(mid - 1.35), vault(mid + 1.35)) > low0 + 0.40 + 0.72 + 0.10), y0 = low0 + (tall ? 0.40 : 0), c = end ? [0.86, 0.90, 1.0] : cyan ? [0.10, 0.62, 1.0] : [1.0, 0.16, 0.86]; const low = !L.cv[f.x + f.z * N];
+        for (const u of [-0.8, 0.8]) { const [x, z] = f.at(u), k = smooth(0.25, 0.75, f.d < 2 ? (z / CELL - r.z0) / r.d : (x / CELL - r.x0) / r.w); L.trims.push({ kind: 'lunette', x, z, y: y0, w: 1.0, h: 0.72, nx: f.nx, nz: f.nz, c: end ? [lerp(0.12, 1.0, k), lerp(0.70, 0.26, k), 1.0] : c, room: r.id }); }
+        glow(L, r, f, 0, y0 + 0.3, { c: end ? [0.66, 0.66, 1.0] : cyan ? [0.14, 0.70, 1.25] : [0.98, 0.30, 1.02], i: end ? 0.34 : 0.95, reach: 8.5, lofty: r.n > 1 && r.last });
         if (r.k > 0 || !low || L.busy.has(wallKey(f.x, f.z, f.d))) continue;
-        const q = rng.f() * (end ? 0.62 : 1.25); if (q < 0.45) { for (const u of [-0.72, 0.72]) { const [x, z] = f.at(u); L.trims.push({ kind: 'door', x, z, y: r.bed, nx: f.nx, nz: f.nz, room: r.id }); } glow(L, r, f, 0, 1.2, { c: [1.0, 0.93, 0.80], i: 0.32, reach: 6 }); L.busy.add(wallKey(f.x, f.z, f.d)); }
-        const s = f.at(0); if (q < 0.45) L.trims.push({ kind: 'plate', x: s[0], z: s[1], y: 1.55, nx: f.nx, nz: f.nz, sign: rng.pick(['rules', 'dive']), w: 0.34, h: 0.42 }); else if (q < 0.7) { const p = f.at(rng.range(-0.7, 0.7)); L.trims.push({ kind: 'plate', x: p[0], z: p[1], y: 1.85, nx: f.nx, nz: f.nz, sign: rng.pick(['poster', 'baths', 'rules']), w: 1.05, h: 0.4 }); }
+        // a pair of doors, with a poster and a board between them and the windows where there is room
+        const q = rng.f() * (end ? 0.62 : 1.25); if (q < 0.45) { for (const u of [-0.72, 0.72]) { const [x, z] = f.at(u); L.trims.push({ kind: 'door', x, z, y: r.bed, nx: f.nx, nz: f.nz, room: r.id }); } if (tall) [[-0.8, 'poster'], [0.8, 'baths']].forEach(([u, sign]) => { const [x, z] = f.at(u); hang({ kind: 'plate', x, z, y: 2.31, nx: f.nx, nz: f.nz, sign, w: 1.05, h: 0.38 }); }); glow(L, r, f, 0, 1.2, { c: [1.0, 0.93, 0.80], i: 0.32, reach: 6 }); L.busy.add(wallKey(f.x, f.z, f.d)); }
+        const s = f.at(0); if (q < 0.45) hang({ kind: 'plate', x: s[0], z: s[1], y: 1.55, nx: f.nx, nz: f.nz, sign: rng.pick(['rules', 'dive']), w: 0.34, h: 0.42 }); else if (q < 0.7) { const p = f.at(rng.range(-0.7, 0.7)); hang({ kind: 'plate', x: p[0], z: p[1], y: 1.85, nx: f.nx, nz: f.nz, sign: rng.pick(['poster', 'baths', 'rules']), w: 1.05, h: 0.4 }); }
       }
       if (r.k === 0 && !r.dry) hoop(L, rng, r);
     },
@@ -310,6 +317,19 @@ BR.module(function (BR) {
     const [x, z] = at(0.9), [bx, bz] = at(2 * CELL - HALF), nx = r.ax ? 0 : -along, nz = r.ax ? -along : 0, c = [1.0, 0.90, 0.72], o = { room: r.id, on: 1, flick: 0, c, reach: 9, lofty: false };
     L.lamps.push(Object.assign({ kind: 'disc', x, z, y: r.last ? r.ceil : RISE - SLAB, hw: 0.3, hd: 0.3, i: 0.72, buzz: r.hum }, o));
     if (!r.last) L.lamps.push(Object.assign({ kind: 'bulk', x: bx + nx * 0.06, z: bz + nz * 0.06, y: 4.55, hw: 0.2, hd: 0.2, nx, nz, i: 0.8, buzz: 0 }, o));
+  }
+
+  // What the years have left on the walls of a stairwell, so that no storey is quite like the one below: hands along the wall, water
+  // that has come through from the pools next door, now and then a drawing. Everything at its height above the steps there
+  function wear(L, rng, r) {
+    const walls = singles(L, r, true).filter(f => !L.busy.has(wallKey(f.x, f.z, f.d))); if (!walls.length) return;
+    const [dx, dz] = BR.doorstep(r), out = BR.roomAt(L.bx * N + dx, L.bz * N + dz, L.s).theme, wet = out !== Z.YELLOW && out !== Z.MEADOW, put = [];
+    const lay = (id, u0, y0, y1, k, tint) => { for (let t = 0; t < 8; t++) { const f = rng.pick(walls), e = Math.min(u0, 1.6 - BR.INK[id][4] * k / 2), u = rng.range(-e, e), [x, z] = f.at(u, 0.5), w = L.walks.find(w => w.kind === 'well' && x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1), y = (w ? BR.climb(w, x, z) : 0) + rng.range(y0, y1), q = BR.INK[id], h = q[5] * k; if (y + h / 2 > RISE - 0.5 || put.some(o => Math.hypot(o[0] - x, o[1] - z) < (o[3] + q[4] * k) / 2 && Math.abs(o[2] - y) < 1)) continue; put.push([x, z, y, q[4] * k]); ink(L, id, f, u, y, k, 0, { tint }); return; } };
+    if (wet) for (let i = 2 + rng.int(3); i > 0; i--) lay('drip', 1.0, 1.6, 2.6, rng.range(1.0, 1.7), [0.26, 0.34, 0.29]);
+    // the drawings on the far wall of the landing half way up, beside the lamp: that is where one looks while climbing
+    const far = walls.find(f => f.d === (r.ax ? (r.flip ? 2 : 3) : r.flip ? 0 : 1));
+    if (far && !r.last && rng.chance(0.45)) { const id = rng.pick(['eyeA', 'eyeB', 'eyeC', 'tally', 'they', 'stay', 'wakeB', 'girl', 'saturn']), q = BR.INK[id], k = Math.min(rng.range(0.85, 1.1), 1.28 / q[4]), w = q[4] * k / 2; ink(L, id, far, rng.range(0.28 + w, 1.58 - w) * (rng.chance(0.5) ? 1 : -1), RISE / 2 + rng.range(1.35, 1.7), k, 0, { tint: [0.09, 0.08, 0.075] }); }
+    for (let i = 1 + rng.int(3); i > 0; i--) lay('smudge', 1.1, 0.95, 1.4, rng.range(0.45, 0.95), [0.40, 0.36, 0.31]);
   }
 
   // A passage so narrow and dark that it swallows the light: the cell is solid but for a channel towards each opening
@@ -381,7 +401,7 @@ BR.module(function (BR) {
       for (const [id, u] of [['wink', -3.4], ['open', 3.5]]) { const [x, z] = f.at(u); if (x >= 0 && z >= 0 && x < SIDE && z < SIDE) ink(L, id, f, u, 0.32, 1); }
     }
     if (inside(P.head.x, P.head.z)) { L.props.push({ kind: 'head', x: P.head.x - ox, z: P.head.z - oz, y: -0.9, r: P.head.r, k: 1 }); }
-    round(L, P.head.x - ox, P.head.z - oz, 3.0, -99, 3.6);
+    round(L, P.head.x - ox - 0.8 * Math.sin(P.head.r), P.head.z - oz - 0.8 * Math.cos(P.head.r), 3.12, -99, 3.6);   // about the middle of the skull: the back of the head reaches much further than the nose
     for (const [x, z, c] of P.balls) if (inside(x, z)) L.props.push({ kind: 'ball', afloat: true, x: x - ox, z: z - oz, y: r.sea, c, r: 0.2, s: rng.f() * 6 });
   }
 
@@ -471,7 +491,7 @@ BR.module(function (BR) {
   BR.dress = function (L, rng) {
     L.busy = new Set(); L.lids = new Map(); L.trunk = null; const S = BR.saturn(); L.saturn = S && S.bx === L.bx && S.bz === L.bz && S.s === L.s ? S : null; if (L.saturn) { const r = L.rooms[S.room]; r.saturn = true; r.light = 'black'; r.hum = 0; }
     for (const r of L.rooms) { r.sky = skyOf(r); r.bays = r.theme === Z.VIOLET ? baysOf(r) : null; }
-    for (const r of L.rooms) if (r.well) well(L, rng, r); else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
+    for (const r of L.rooms) if (r.well) { well(L, rng, r); wear(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1810 + L.s)), r); } else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
     steps(L);
     for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); code(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1710 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
   };

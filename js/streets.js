@@ -90,9 +90,16 @@ BR.module(function (BR) {
       const x = (tx + 0.5 + bx * 0.22) * U, z = (tz + 0.5 + bz * 0.22) * U; if (M.posts.some(p => Math.hypot(p.x - x, p.z - z) < 3) || M.taps.some(p => Math.hypot(p.x - x, p.z - z) < 20)) continue; M.taps.push({ x, z, c: tap, v }); kit.round(L, x, z, 0.17, -1, 0.72); n--;
     }
 
-    // How far every corner of the tiles is from anything level, for the lie of the land
-    const g = M.gap = new Float32Array((K + 1) * (K + 1)), hard = []; for (let z = 0; z < K; z++) for (let x = 0; x < K; x++) if (map[x + z * K] || busy[x + z * K]) hard.push([x, z]);
-    for (let z = 0; z <= K; z++) for (let x = 0; x <= K; x++) { let d = Math.min(x, z, K - x, K - z); for (const [a, b] of hard) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - a - 1), Math.max(b - z, 0, z - b - 1))); g[x + z * (K + 1)] = d * U; }
+    // How far every corner of the tiles is from anything level, for the lie of the land: first along each row of tiles, then across the rows
+    const g = M.gap = new Float32Array((K + 1) * (K + 1)), along = new Uint8Array(K * (K + 1)), hard = (x, z) => map[x + z * K] || busy[x + z * K];
+    for (let z = 0; z < K; z++) {
+      let d = 99; for (let x = 0; x <= K; x++) { d = x && hard(x - 1, z) ? 0 : Math.min(99, d + 1); along[x + z * (K + 1)] = d; }
+      d = 99; for (let x = K; x >= 0; x--) { d = x < K && hard(x, z) ? 0 : Math.min(99, d + 1); const k = x + z * (K + 1); if (d < along[k]) along[k] = d; }
+    }
+    for (let z = 0; z <= K; z++) for (let x = 0; x <= K; x++) {
+      let best = 1e9, dx = 0, dz = 0; for (let b = 0; b < K; b++) { const u = along[x + b * (K + 1)], v = b >= z ? b - z : z - b - 1; if (u < 99 && u * u + v * v < best) { best = u * u + v * v; dx = u; dz = v; } }
+      g[x + z * (K + 1)] = Math.min(x, z, K - x, K - z, best < 1e9 ? Math.hypot(dx, dz) : K) * U;
+    }
     for (let i = park ? 9 : 5; i > 0; i--) M.bumps.push([rng.range(5, SIDE - 5), rng.range(5, SIDE - 5), rng.range(8, 14), rng.range(0.6, park ? 2.1 : 1.5)]);
 
     // Trees, round as if from a toy box
@@ -212,6 +219,16 @@ BR.module(function (BR) {
   // A sheet of ink laid over something: see mark in build.js
   const mark = (m, id, a, u, v, n, tint, gain) => { const q = BR.INK[id]; m.mat(0, tint, gain); m.card(a, u, v, n, [q[0] / 2048, (q[1] + q[3]) / 2048, (q[0] + q[2]) / 2048, q[1] / 2048]); };
 
+  // A patch of sun with the corners O, a and b, as much of it as lies in the rectangle [u0, u1, v0, v1] of the plan
+  function sunlit(m, O, a, b, [u0, u1, v0, v1], P) {
+    const q = BR.INK.patch, o = P(0, 0, 0), U = P(1, 0, 0), V = P(0, 0, 1), at = (s, t) => [0, 1, 2].map(i => O[i] + (a[i] - O[i]) * s + (b[i] - O[i]) * t), on = (p, E) => (p[0] - o[0]) * (E[0] - o[0]) + (p[2] - o[2]) * (E[2] - o[2]);
+    let poly = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const far of [p => on(p, U) - u0, p => u1 - on(p, U), p => on(p, V) - v0, p => v1 - on(p, V)]) {
+      const next = []; poly.forEach((p, i) => { const r = poly[(i + 1) % poly.length], d = far(at(...p)), e = far(at(...r)); if (d >= 0) next.push(p); if ((d < 0) !== (e < 0)) next.push([0, 1].map(k => p[k] + (r[k] - p[k]) * d / (d - e))); }); poly = next; if (poly.length < 3) return;
+    }
+    m.mat(0, [1.0, 0.93, 0.76], 3.4); const v = m.v, X = poly.map(p => at(...p)); X.forEach((p, i) => m.vert(p[0], p[1], p[2], 0, 1, 0, (q[0] + q[2] * poly[i][0]) / 2048, (q[1] + q[3] * (1 - poly[i][1])) / 2048));
+    let turn = 0; X.forEach((p, i) => { const r = X[(i + 1) % X.length]; turn += p[2] * r[0] - p[0] * r[2]; }); for (let i = 1; i + 1 < X.length; i++) if (turn > 0) m.tri(v, v + i, v + i + 1); else m.tri(v, v + i + 1, v + i);
+  }
   const INDOORS = 5;                                       // the shader's mode for rooms lit only by what comes in at the window
   function house(g, m, H, ox, oz) {
     const f = frontOf(H, ox, oz), { floors, stairs: st, W, D } = plan(H), TOP = H.top, RIDGE = TOP + PEAK, P = (u, y, v) => f.p(u, y, -v), nU = f.v(1, 0, 0), nV = f.v(0, 0, -1), neg = n => n.map(q => -q), paper = H.rnd < 0.18, wallIn = paper ? [T.PAPER, W1] : [T.PAINT, [[1.0, 0.98, 0.92], [0.93, 0.98, 1.0], [1.0, 0.94, 0.90], [0.95, 1.0, 0.93]][Math.floor(H.rnd * 40) % 4]];
@@ -243,10 +260,12 @@ BR.module(function (BR) {
           const e = hw + b + 0.02, far = c + s * (e + 0.36); if (Math.abs(far) > W - 0.12 || w.ops.some(q => q !== o && Math.min(Math.abs(q.a - far), Math.abs(q.b - far)) < 0.16) || w.ops.some(q => q !== o && far > q.a && far < q.b)) continue;
           const k = w.along && w.out < 0 ? -1 : 1, p = s * k > 0 ? e : -e - 0.34, y0 = o.y0 - 0.06, y1 = o.y1 + 0.06; g.mat(T.PAINT, H.leaf); S.bar(g, F, p, p + 0.34, y0, y1, 0, 0.035); g.mat(T.CLAP, H.leaf.map(v => v * 0.92)); for (const [a, z] of [[y0 + 0.05, (y0 + y1) / 2 - 0.025], [(y0 + y1) / 2 + 0.025, y1 - 0.05]]) g.quad(F.p(p + 0.045, a, 0.038), F.p(p + 0.295, a, 0.038), F.p(p + 0.295, z, 0.038), F.p(p + 0.045, z, 0.038), F.n, [[p * 3, a * 3], [p * 3 + 0.75, a * 3], [p * 3 + 0.75, z * 3], [p * 3, z * 3]]);
         }
+        if (o.win) { const r = H.rnd * 97.3 + o.a * 1.713 + o.y0 * 0.917 + w.c * 0.311, e = -0.08; m.fine = true; m.mat(0, [r % 1, (r * 5.17) % 1, 0]); m.quad(F.p(-hw, o.y0, e), F.p(hw, o.y0, e), F.p(hw, o.y1, e), F.p(-hw, o.y1, e), F.n, [[0, 0], [1, 0], [1, 1], [0, 1]]); m.fine = false; }   // the glass, all four panes
         g.mat(T.PAINT, WHITE); if (o.win) { S.bar(g, F, -hw - b - 0.03, hw + b + 0.03, o.y0 - b, o.y0, 0, 0.09); const my = (o.y0 + o.y1) / 2, back = S.frame(q[0] - out[0] * w.t, q[2] - out[2] * w.t, -out[0], -out[2]); S.bar(g, F, -0.022, 0.022, o.y0, o.y1, -0.09, -0.07, 'tb'); S.bar(g, F, -hw, hw, my - 0.03, my + 0.03, -0.09, -0.06, 'lr'); g.mat(T.PAINT, WHITE, 0, INDOORS); g.shade = 0.34; S.bar(g, back, -0.022, 0.022, o.y0, o.y1, -0.11, -0.09, 'tb'); S.bar(g, back, -hw, hw, my - 0.03, my + 0.03, -0.11, -0.08, 'lr');   /* the outer half of every bar belongs to the day, the inner half to the room */ g.shade = 1; }
         if (out[0] * BR.SUN[0] + out[2] * BR.SUN[2] > 0) {   // the sun is on this side
+          const u = w.along ? c : w.c, v = w.along ? w.c : c, gu = u - (w.along ? 0 : w.out * 0.3), gv = v - (w.along ? w.out * 0.3 : 0), R = list.find(q => gu > q.u0 && gu < q.u1 && gv > q.v0 && gv < q.v1), spots = R ? minus([Math.max(R.u0, -W + OUT), Math.min(R.u1, W - OUT), Math.max(R.v0, OUT), Math.min(R.v1, D - OUT)], fl.y === UP && st ? st.hole : null) : [];   // it ends at the walls of the room
           const fall = (a, y) => { const p = at(a, y, -w.out * t), k = (y - FLOOR) / BR.SUN[1]; return [p[0] - BR.SUN[0] * k, FLOOR + 0.008, p[2] - BR.SUN[2] * k]; }, top = eave ? Math.min(o.y1, WALL - 0.72) : o.y1, half = (o.y0 + top) / 2, bits = o.win ? [[o.a + 0.03, c - 0.03, o.y0, half - 0.03], [c + 0.03, o.b - 0.03, o.y0, half - 0.03], [o.a + 0.03, c - 0.03, half + 0.03, top], [c + 0.03, o.b - 0.03, half + 0.03, top]] : [[o.a, o.b, o.y0 + 0.05, H.porch ? 1.2 : top]];
-          for (const [p, q, y0, y1] of bits) { const O = fall(p, y0), a = fall(q, y0), b = fall(p, y1); mark(m, 'patch', O, a.map((v, i) => v - O[i]), b.map((v, i) => v - O[i]), [0, 1, 0], [1.0, 0.93, 0.76], 3.4); }
+          for (const [p, q, y0, y1] of bits) { const O = fall(p, y0), a = fall(q, y0), b = fall(p, y1); for (const e of spots) sunlit(m, O, a, b, e, P); }
         }
       } else { g.fine = true; for (const k of [-1, 1]) { const q = at(c, 0, k * t), n = (w.along ? nV : nU).map(v => v * k), F = S.frame(q[0], q[2], n[0], n[2]); g.mat(T.PAINT, WHITE, 0, INDOORS); g.shade = 0.4; for (const e of [-1, 1]) S.bar(g, F, e > 0 ? hw : -hw - 0.07, e > 0 ? hw + 0.07 : -hw, FLOOR, o.y1 + 0.07, 0, 0.02); S.bar(g, F, -hw, hw, o.y1, o.y1 + 0.07, 0, 0.02); g.shade = 1; } g.fine = false; }
     }
@@ -363,34 +382,79 @@ BR.module(function (BR) {
     bar(o, o + len, 0.22, 0.29, -0.038, -0.013); bar(o, o + len, 0.58, 0.65, -0.038, -0.013); const m = Math.max(1, Math.round(len / 2)); for (let i = 0; i <= m; i++) { const a = o + len * i / m; bar(a - 0.045, a + 0.045, -0.05, 0.93, -0.06, 0.03); }
   }
 
+  // A single leaf at c on something green that faces n (T1 and T2 lie in its surface). For whoever stands near: without them a tree
+  // has the outline of a ball and a hedge that of a box. They lie like shingles, their tips standing off. R(k): its lots, 0..1
+  function leaf(g, R, c, n, T1, T2, shade) {
+    const e = R(1) * 6.283185307, ce = Math.cos(e), se = Math.sin(e), out = 0.45 + 0.4 * R(2), len = 0.10 + 0.07 * R(3), half = 0.028 + 0.016 * R(4), u = R(5) * 9, v = R(6) * 9;
+    const side = [0, 1, 2].map(k => T1[k] * ce + T2[k] * se), along = [0, 1, 2].map(k => (T2[k] * ce - T1[k] * se) * (1 - out * 0.4) + n[k] * out), at = (k, s) => [0, 1, 2].map(m => c[m] + along[m] * len * k + side[m] * half * s);
+    g.tint = [0.86, 1.0, 0.72].map(m => m * (0.95 + 0.5 * R(7))); g.quad(at(0, 0), at(0.45, 1), at(1, 0), at(0.45, -1), n, [[u, v], [u + 0.01, v], [u + 0.01, v + 0.01], [u, v + 0.01]], [shade, shade, shade, shade]);
+  }
+
   // Everything that belongs to one chunk, by where its middle is
   function build(g, m, M, ox, oz) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
     for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) house(g, m, h, ox, oz);
     for (const [x, z, v] of M.lines) if (own(x, z)) { const a = v ? [x - ox - 0.95, -KERB + 0.006, z - oz - 0.065] : [x - ox - 0.065, -KERB + 0.006, z - oz - 0.95]; mark(m, 'patch', a, v ? [1.9, 0, 0] : [0.13, 0, 0], v ? [0, 0, 0.13] : [0, 0, 1.9], [0, 1, 0], [1.0, 0.96, 0.80], 4.2); }
     g.zone = Z.MEADOW;
+    // The shadow of something slender: points [height, half its width, how far off its foot in x, in z]. It lies on whatever is
+    // there, lawn, pavement or road, and is left out where the shade of a house or a tree lies already
+    const cast = (x0, z0, pts) => {
+      const q = BR.INK.patch, D = BR.SUN, v = (q[1] + q[3] / 2) / 2048, G = pts.map(([h, w, dx = 0, dz = 0]) => [x0 + dx - D[0] / D[1] * h, z0 + dz - D[2] / D[1] * h, w * 1.15 + 0.012 * h]); m.mat(0, [0.27, 0.29, 0.34], 0);
+      for (let i = 0; i + 1 < G.length; i++) {
+        const [A, B] = [G[i], G[i + 1]], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1e-3, n = Math.ceil(l / 0.3), sx = -(B[1] - A[1]) / l, sz = (B[0] - A[0]) / l, at = k => [0, 1, 2].map(j => lerp(A[j], B[j], k / n));
+        for (let k = 0; k < n; k++) {
+          const a = at(k), b = at(k + 1), cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, on = tile(M, cx, cz); if (on === HOUSE || on === WELL || on === STAIRS || cx < 0 || cz < 0 || cx > SIDE || cz > SIDE) return; if (shadow(M, cx, 0.05, cz) > 0.4) continue;
+          const y = 0.016 + (on === ROAD ? -KERB : on === LAWN ? lawn(M, cx, cz) : 0), V = (e, s) => [e[0] + sx * e[2] * s - ox, y, e[1] + sz * e[2] * s - oz]; m.quad(V(a, -1), V(a, 1), V(b, 1), V(b, -1), [0, 1, 0], [[q[0] / 2048, v], [(q[0] + q[2]) / 2048, v], [(q[0] + q[2]) / 2048, v], [q[0] / 2048, v]]);
+        }
+      }
+    };
     for (const p of M.posts) if (own(p.x, p.z)) {          // a street lamp, off like all the others
-      const x = p.x - ox, z = p.z - oz; g.mat(T.PAINT, [0.30, 0.36, 0.36]); g.lathe(x, z, [[0.10, -0.02], [0.10, 0.5], [0.055, 0.62], [0.045, 4.2]], 10); g.tube([[x, 4.15, z], [x + p.nx * 0.12, 4.42, z + p.nz * 0.12], [x + p.nx * 0.5, 4.58, z + p.nz * 0.5], [x + p.nx * 1.25, 4.60, z + p.nz * 1.25]], 0.035, 8); g.box(x + p.nx * 1.35, 4.52, z + p.nz * 1.35, p.nx ? 0.62 : 0.24, 0.11, p.nx ? 0.24 : 0.62); g.mat(T.PAINT, [1.0, 0.98, 0.90]); g.box(x + p.nx * 1.38, 4.50, z + p.nz * 1.38, p.nx ? 0.46 : 0.17, 0.025, p.nx ? 0.17 : 0.46);
+      cast(p.x, p.z, [[0, 0.10], [0.55, 0.10], [0.62, 0.055], [4.2, 0.045], [4.55, 0.04, p.nx * 0.5, p.nz * 0.5], [4.58, 0.04, p.nx * 1.06, p.nz * 1.06]]); cast(p.x, p.z, [[4.57, 0.11, p.nx * 1.06, p.nz * 1.06], [4.57, 0.11, p.nx * 1.66, p.nz * 1.66]]); const x = p.x - ox, z = p.z - oz; g.mat(T.PAINT, [0.30, 0.36, 0.36]); g.lathe(x, z, [[0.10, -0.02], [0.10, 0.5], [0.055, 0.62], [0.045, 4.2]], 10); g.tube([[x, 4.15, z], [x + p.nx * 0.12, 4.42, z + p.nz * 0.12], [x + p.nx * 0.5, 4.58, z + p.nz * 0.5], [x + p.nx * 1.25, 4.60, z + p.nz * 1.25]], 0.035, 8); g.box(x + p.nx * 1.35, 4.52, z + p.nz * 1.35, p.nx ? 0.62 : 0.24, 0.11, p.nx ? 0.24 : 0.62); g.mat(T.PAINT, [1.0, 0.98, 0.90]); g.box(x + p.nx * 1.38, 4.50, z + p.nz * 1.38, p.nx ? 0.46 : 0.17, 0.025, p.nx ? 0.17 : 0.46);
     }
     const blot = (x, z, r, y = 0.014) => mark(m, 'blob', [x - r, y, z - r], [2 * r, 0, 0], [0, 0, 2 * r], [0, 1, 0], [0.25, 0.25, 0.25], 0);
     for (const [x, z, a, b] of M.bars) if (own(x, z)) mark(m, 'patch', [x - ox - a / 2, -KERB + 0.006, z - oz - b / 2], [a, 0, 0], [0, 0, b], [0, 1, 0], [1.0, 0.98, 0.90], 4.0);
     for (const f of M.fences) if (own((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2)) palings(g, f, ox, oz);
     for (const p of M.taps) if (own(p.x, p.z)) {           // a hydrant
-      const x = p.x - ox, z = p.z - oz; blot(x, z, 0.34); g.mat(T.PLUSH, p.c, 0, 4); g.lathe(x, z, [[0.155, -0.02], [0.155, 0.05], [0.105, 0.07], [0.100, 0.46], [0.135, 0.47], [0.135, 0.52], [0.105, 0.57], [0.055, 0.63], [0.030, 0.64], [0.030, 0.70], [0.002, 0.70]], 14); g.tube(p.v ? [[x, 0.36, z - 0.17], [x, 0.36, z + 0.17]] : [[x - 0.17, 0.36, z], [x + 0.17, 0.36, z]], 0.052, 10); g.tube(p.v ? [[x - 0.16, 0.30, z], [x + 0.16, 0.30, z]] : [[x, 0.30, z - 0.16], [x, 0.30, z + 0.16]], 0.066, 10);
+      const x = p.x - ox, z = p.z - oz; blot(x, z, 0.34); cast(p.x, p.z, [[0, 0.15], [0.06, 0.12], [0.52, 0.13], [0.64, 0.05], [0.70, 0.03]]); g.mat(T.PLUSH, p.c, 0, 4);
+      g.lathe(x, z, [[0.160, -0.02], [0.160, 0.035], [0.150, 0.045], [0.112, 0.05], [0.104, 0.08], [0.100, 0.445], [0.112, 0.455], [0.138, 0.46], [0.142, 0.47], [0.142, 0.505], [0.136, 0.515]], 22); g.lathe(x, z, [[0.128, 0.513], [0.122, 0.555], [0.100, 0.600], [0.066, 0.632], [0.034, 0.645]], 22, { smooth: true }); g.lathe(x, z, [[0.040, 0.642], [0.040, 0.655], [0.026, 0.66], [0.026, 0.70], [0.001, 0.70]], 6);
+      const N = (a, b, y, rad, far) => { const d = [a, 0, b], c = [x, y, z]; g.spin(c, d, [[0.07, rad], [far - 0.045, rad], [far - 0.045, rad * 1.22], [far - 0.006, rad * 1.22], [far, rad * 1.1], [far, 0.018], [far + 0.022, 0.018], [far + 0.022, 0]], 16); };   // the caps of its mouths: one to the road, one to each side
+      N(p.v ? 0 : 1, p.v ? 1 : 0, 0.365, 0.040, 0.165); N(p.v ? 0 : -1, p.v ? -1 : 0, 0.365, 0.040, 0.165); for (const s of [-1, 1]) if (M.map[Math.floor((p.x + (p.v ? s * 0.9 : 0)) / U) + Math.floor((p.z + (p.v ? 0 : s * 0.9)) / U) * K] === ROAD) N(p.v ? s : 0, p.v ? 0 : s, 0.31, 0.055, 0.175);
+      g.fine = true; for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 6.283185307; for (const [rad, y] of [[0.137, 0.045], [0.124, 0.512]]) g.box(x + Math.cos(a) * rad, y, z + Math.sin(a) * rad, 0.018, 0.014, 0.018, -a); } g.fine = false;
     }
     for (const p of M.hoops) if (own(p.x, p.z)) {          // a basketball hoop at the end of a drive
-      const x = p.x - ox, z = p.z - oz, X = d => x + p.nx * d, Q = d => z + p.nz * d, v = p.nx !== 0, box = (d, y, w, h, t) => g.box(X(d), y, Q(d), v ? t : w, h, v ? w : t); blot(x, z, 0.22); g.mat(T.PAINT, [0.34, 0.37, 0.40]); g.tube([[x, -0.05, z], [x, 3.05, z], [X(0.16), 3.28, Q(0.16)], [X(0.5), 3.34, Q(0.5)]], 0.045, 9);
+      const x = p.x - ox, z = p.z - oz, X = d => x + p.nx * d, Q = d => z + p.nz * d, v = p.nx !== 0, box = (d, y, w, h, t) => g.box(X(d), y, Q(d), v ? t : w, h, v ? w : t); blot(x, z, 0.22); cast(p.x, p.z, [[0, 0.045], [3.05, 0.045], [3.30, 0.04, p.nx * 0.3, p.nz * 0.3]]); { const e = (k, h) => [h, 0.41 * BR.SUN[v ? 0 : 2] / BR.SUN[1] * 0.72, p.nx * 0.52 + (v ? 0 : k), p.nz * 0.52 + (v ? k : 0)]; cast(p.x, p.z, [e(-0.6, 3.35), e(0.6, 3.35)]); } g.mat(T.PAINT, [0.34, 0.37, 0.40]); g.tube([[x, -0.05, z], [x, 3.05, z], [X(0.16), 3.28, Q(0.16)], [X(0.5), 3.34, Q(0.5)]], 0.045, 9);
       g.mat(T.PAINT, WHITE); box(0.52, 2.94, 1.20, 0.82, 0.035); g.mat(T.PLUSH, [0.88, 0.16, 0.08], 0, 4); for (const [w, h, y, e] of [[0.50, 0.035, 3.08, 0], [0.50, 0.035, 3.42, 0], [0.035, 0.37, 3.08, -0.235], [0.035, 0.37, 3.08, 0.235]]) g.box(X(0.543) + (v ? 0 : e), y, Q(0.543) + (v ? e : 0), v ? 0.012 : w, h, v ? w : 0.012);
       g.mat(T.PLUSH, [1.0, 0.40, 0.08], 0, 4); const ring = []; for (let i = 0; i <= 18; i++) { const a = i / 18 * 6.283185307; ring.push([X(0.80) + Math.cos(a) * 0.23, 3.05, Q(0.80) + Math.sin(a) * 0.23]); } g.tube(ring, 0.011, 6);
     }
-    for (const p of M.letters) if (own(p.x, p.z)) { const x = p.x - ox, z = p.z - oz, v = p.d < 2; g.mat(T.PAINT, WHITE); g.box(x, -0.05, z, 0.09, 1.0, 0.09, 0, 'tb'); g.mat(T.PLUSH, p.c, 0, 4); g.box(x, 0.93, z, v ? 0.46 : 0.20, 0.17, v ? 0.20 : 0.46); g.tube(v ? [[x - 0.23, 1.10, z], [x + 0.23, 1.10, z]] : [[x, 1.10, z - 0.23], [x, 1.10, z + 0.23]], 0.10, 10); }
+    for (const p of M.letters) if (own(p.x, p.z)) {        // a letter box: a tin tunnel on a post, a door at either end, and a flag that nobody has put up
+      const x = p.x - ox, z = p.z - oz, v = p.d < 2, L = [v ? 1 : 0, 0, v ? 0 : 1], A = [v ? 0 : 1, 0, v ? 1 : 0], Q = (l, a, y) => [x + L[0] * l + A[0] * a, y, z + L[2] * l + A[2] * a], B = (l, a, y, sl, sy, sa) => { const c = Q(l, a, y); g.box(c[0], c[1], c[2], v ? sl : sa, sy, v ? sa : sl); }, dark = p.c.map(q => q * 0.82);
+      blot(x, z, 0.16); cast(p.x, p.z, [[0, 0.045], [0.93, 0.045]]); cast(p.x + L[0] * 0.12, p.z + L[2] * 0.12, [[0.92, 0.17], [1.20, 0.15]]);
+      g.mat(T.PAINT, WHITE); g.box(x, -0.05, z, 0.09, 0.96, 0.09, 0, 'tb'); B(0, 0, 0.905, 0.40, 0.025, 0.17); g.fine = true; for (const s of [-1, 1]) B(s * 0.09, 0, 0.80, 0.03, 0.105, 0.05); g.fine = false;
+      const rim = [[-0.1, 0.93, -1, 0], [-0.1, 1.10, -1, 0]]; for (let i = 1; i < 14; i++) { const a = Math.PI * (1 - i / 14); rim.push([Math.cos(a) * 0.1, 1.10 + Math.sin(a) * 0.1, Math.cos(a), Math.sin(a)]); } rim.push([0.1, 1.10, 1, 0], [0.1, 0.93, 1, 0]);
+      const row = (l, k) => { const at = g.v; rim.forEach(([a, y, na, ny], i) => { const c = Q(l, a * k, 1.03 + (y - 1.03) * k); g.vert(c[0], c[1], c[2], A[0] * na, ny, A[2] * na, l, i * 0.03); }); return at; }, end = (l, k, s) => { const c = Q(l, 0, 1.05), at = g.vert(c[0], c[1], c[2], L[0] * s, 0, L[2] * s, 0, 0), n = rim.length; rim.forEach(([a, y]) => { const e = Q(l, a * k, 1.03 + (y - 1.03) * k); g.vert(e[0], e[1], e[2], L[0] * s, 0, L[2] * s, a, y); }); const turn = (A[0] * L[2] - A[2] * L[0]) * s > 0; for (let i = 1; i <= n; i++) { const o = i % n + 1; if (turn) g.tri(at, at + i, at + o); else g.tri(at, at + o, at + i); } };
+      g.mat(T.PLUSH, p.c, 0, 4); g.weave(row(-0.23, 1), row(0.23, 1), rim.length - 1); { const c = [Q(-0.23, -0.1, 0.93), Q(0.23, -0.1, 0.93), Q(0.23, 0.1, 0.93), Q(-0.23, 0.1, 0.93)]; g.quad(...c, [0, -1, 0], [[0, 0], [0.4, 0], [0.4, 0.2], [0, 0.2]]); }
+      for (const s of [-1, 1]) { end(s * 0.23, 1, s); g.mat(T.PLUSH, dark, 0, 4); g.weave(row(s * 0.222, 1.05), row(s * 0.236, 1.05), rim.length - 1); end(s * 0.236, 1.05, s); g.fine = true; B(s * 0.244, 0, 1.135, 0.016, 0.03, 0.03); g.fine = false; g.mat(T.PLUSH, p.c, 0, 4); }
+      g.mat(T.PLUSH, p.c[0] > 0.6 && p.c[1] < 0.3 ? [0.98, 0.94, 0.86] : [0.90, 0.14, 0.10], 0, 4); B(0.06, 0.108, 1.055, 0.16, 0.022, 0.010); B(-0.05, 0.108, 1.045, 0.055, 0.042, 0.011);
+    }
     for (const h of M.hedges) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) {
-      const e = 0.10, x0 = h.x0 - ox, x1 = h.x1 - ox, z0 = h.z0 - oz, z1 = h.z1 - oz, y = 0.98; g.mat(T.LEAF, [0.80, 1.0, 0.74]); const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], I = [[x0 + e, z0 + e], [x1 - e, z0 + e], [x1 - e, z1 - e], [x0 + e, z1 - e]], N = [[0, -1], [1, 0], [0, 1], [-1, 0]]; g.flat(x0 + e, z0 + e, x1 - e, z1 - e, y, 1);
+      const e = 0.10, x0 = h.x0 - ox, x1 = h.x1 - ox, z0 = h.z0 - oz, z1 = h.z1 - oz, y = 0.98; g.mat(T.LEAF, [0.72, 0.88, 0.62]); const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], I = [[x0 + e, z0 + e], [x1 - e, z0 + e], [x1 - e, z1 - e], [x0 + e, z1 - e]], N = [[0, -1], [1, 0], [0, 1], [-1, 0]]; g.flat(x0 + e, z0 + e, x1 - e, z1 - e, y, 1);
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, [a, b] = [P[i], P[j]], [c, d] = [I[i], I[j]], n = [N[i][0], 0, N[i][1]], t = [N[i][0] * 0.7, 0.71, N[i][1] * 0.7], s = N[i][0] ? 1 : 0, l = (p, h) => [p[s], h]; g.quad([a[0], -0.1, a[1]], [b[0], -0.1, b[1]], [b[0], y - e, b[1]], [a[0], y - e, a[1]], [n, n, t, t], [l(a, 0), l(b, 0), l(b, y - e), l(a, y - e)], [0.55, 0.55, 1, 1]); g.quad([a[0], y - e, a[1]], [b[0], y - e, b[1]], [d[0], y, d[1]], [c[0], y, c[1]], [t, t, [0, 1, 0], [0, 1, 0]], [l(a, y - e), l(b, y - e), l(d, y + e), l(c, y + e)]); }
+      g.fine = true; const id = Math.round(h.x0 * 10) * 7 + Math.round(h.z0 * 10) * 131; let c = 0;
+      const strew = (n, at, face, A, B) => { for (let i = 0; i < n; i++) { const q = c++, R = k => hash01(q, id, 950 + k), p = at(R(8), R(9)); leaf(g, R, p, face, A, B, p[1] > 0.7 ? 1 : 0.55 + 0.6 * Math.max(0, p[1])); } };
+      const w = x1 - x0, d = z1 - z0; strew(Math.round(w * d * 45), (a, b) => [x0 + a * w, y - 0.015, z0 + b * d], [0, 1, 0], [1, 0, 0], [0, 0, 1]);   // on top, along the edges, down the sides
+      for (let i = 0; i < 4; i++) { const n = N[i], long = n[0] ? d : w, on = (a, y, o) => (n[0] ? [(n[0] > 0 ? x1 : x0) + n[0] * o, y, z0 + a * d] : [x0 + a * w, y, (n[1] > 0 ? z1 : z0) + n[1] * o]), T1 = n[0] ? [0, 0, 1] : [1, 0, 0]; strew(Math.round(long * 16), a => on(a, y - e * 0.5, -e * 0.5), [n[0] * 0.7, 0.71, n[1] * 0.7], T1, [-n[0] * 0.71, 0.7, -n[1] * 0.71]); strew(Math.round(long * 22), (a, b) => on(a, 0.03 + b * (y - e - 0.03), -0.01), [n[0], 0, n[1]], T1, [0, 1, 0]); }
+      g.fine = false;
     }
     for (const t of M.trees) if (own(t.x, t.z)) {
-      const x = t.x - ox, z = t.z - oz; g.mat(T.STONE, [0.55, 0.42, 0.32]); g.lathe(x, z, [[0.20, t.y - 0.1], [0.13, t.y + 0.25], [0.10, t.h]], 9); g.mat(T.LEAF, [0.86, 1.0, 0.72]); const rows = 12 + Math.round(t.r * 3), seg = 20 + Math.round(t.r * 6); let last = -1;
-      for (let j = 0; j <= rows; j++) { const a = j / rows * Math.PI, at = g.v; for (let i = 0; i <= seg; i++) { const b = i / seg * 6.283185307, w = 1 + 0.045 * Math.sin(b * 3 + t.x) * Math.sin(a * 4) + 0.03 * Math.sin(b * 5 + t.z + j), nx = Math.sin(a) * Math.cos(b), ny = Math.cos(a), nz = Math.sin(a) * Math.sin(b); g.vert(x + nx * t.r * w, t.h + ny * t.r * 0.94 * w, z + nz * t.r * w, nx, ny, nz, i / seg * 6 * t.r, j / rows * 3 * t.r, 0.55 + 0.45 * smooth(-0.8, 0.5, ny)); } if (last >= 0) g.weave(last, at, seg); last = at; }
+      const x = t.x - ox, z = t.z - oz; g.mat(T.STONE, [0.55, 0.42, 0.32]); g.lathe(x, z, [[0.20, t.y - 0.1], [0.13, t.y + 0.25], [0.10, t.h]], 9); g.mat(T.LEAF, [0.86, 1.0, 0.72]); const rows = 16 + Math.round(t.r * 2), seg = 28 + Math.round(t.r * 4), lump = (a, b, c) => 1 + 0.04 * Math.sin(3.1 * a + t.x) * Math.sin(3.7 * b + t.z) + 0.035 * Math.sin(7.3 * b + t.x) * Math.sin(6.7 * c + t.z) + 0.03 * Math.sin(8.9 * a + t.z) * Math.sin(9.7 * c + 1.3), lit = y => 0.55 + 0.45 * smooth(-0.8, 0.5, y); let last = -1;
+      const row = (j, cap) => { const a = j / rows * Math.PI, at = g.v; for (let i = 0; i <= seg; i++) { const b = (i % seg) / seg * 6.283185307, nx = Math.sin(a) * Math.cos(b), ny = Math.cos(a), nz = Math.sin(a) * Math.sin(b), w = lump(nx, ny, nz); g.vert(x + nx * t.r * w, t.h + ny * t.r * 0.94 * w, z + nz * t.r * w, nx, ny, nz, cap ? nx * t.r : i / seg * 6 * t.r, cap ? nz * t.r : j / rows * 3 * t.r, lit(ny)); } return at; };
+      const top = Math.round(rows * 0.25), low = rows - top; for (let j = 0; j < rows; j++) { const cap = j < top || j >= low; if (last < 0 || j === top || j === low) last = row(j, cap); const at = row(j + 1, cap); g.weave(last, at, seg); last = at; }   // above and below the picture of the leaves is laid on flat, or it would run together at the poles
+      g.fine = true; const id = Math.round(t.x * 10) * 7 + Math.round(t.z * 10) * 131, R = (i, k) => hash01(i, id, 900 + k);
+      for (let i = 0, n = Math.round(420 * t.r * t.r); i < n; i++) {
+        const ny = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(1 - ny * ny), b = i * 2.399963 + R(i, 0), nx = q * Math.cos(b), nz = q * Math.sin(b), w = lump(nx, ny, nz) * t.r - 0.02;
+        leaf(g, k => R(i, k), [x + nx * w, t.h + ny * w * 0.94, z + nz * w], [nx, ny, nz], [-Math.sin(b), 0, Math.cos(b)], [-ny * Math.cos(b), q, -ny * Math.sin(b)], lit(ny));
+      }
+      g.fine = false;
     }
   }
 

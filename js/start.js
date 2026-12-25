@@ -6,7 +6,7 @@ const OPENING = (() => {
   // ---- the picture ------------------------------------------------------------------------------
   // start/KIND-NUMBER.webp, thirty of them: what kind of place each kind is called, and the floor every picture was taken on
   const SHOW = {
-    yellow: ['Level 0', 4, 2, 8, 3, 6, 2], flood: ['Flooded halls', 4, 3, 3, 3], sea: ['The sea', 1, 1, 1], cave: ['The cavern', 7, 7, 2, 3], mint: ['Mint baths', 6, 4],
+    yellow: ['Level 0', 6, 2, 8, 2, 6, 2], flood: ['Flooded halls', 4, 3, 3, 3], sea: ['The sea', 1, 1, 1], cave: ['The cavern', 7, 7, 2, 3], mint: ['Mint baths', 6, 4],
     violet: ['Violet baths', 6, 8, 4], night: ['Night pool', 7, 8], white: ['White corridors', 4, 7], meadow: ['The playground', 2], street: ['The neighbourhood', 5, 5, 1],
   };
   const img = $('photo'), note = $('scene');
@@ -52,5 +52,7 @@ const OPENING = (() => {
   begin(['scripts', 'walls', 'rooms', 'card', 'first']); set('scripts', 0);
   let here = 0; document.addEventListener('load', e => { if (e.target.tagName === 'SCRIPT') set('scripts', Math.min(0.95, ++here / 24)); }, true);
   // What the last part, one long breath, will take: the bar is sent all the way
-  return { photo, begin, set, done, draw, last: () => draw(Math.max(120, left('first', performance.now()))), shown: () => !img.hidden, get parts() { return parts; } };
+  // Numbers to be found again on the next visit
+  const recall = (k, usually) => +store.get('backwater.' + k) || usually, keep = (k, v) => store.set('backwater.' + k, String(Math.round(v)));
+  return { recall, keep, photo, begin, set, done, draw, last: () => draw(Math.max(120, left('first', performance.now()))), shown: () => !img.hidden, get parts() { return parts; } };
 })();

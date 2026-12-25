@@ -135,10 +135,10 @@ BR.module(function (BR) {
   // The message in the sky when the power fails, white on nothing
   // A strip of lawn seen from the side, a metre long and a quarter high: red how bright, green how pale, alpha where there is grass
   function drawBlades() {
-    const W = 1024, H = 256, g = sheet(W, H), k = sheet(W, H), r = new Rng(4242), n = 300; g.fillStyle = 'rgb(66,50,0)'; g.fillRect(0, 0, W, H); k.fillStyle = '#000'; k.fillRect(0, 0, W, H); k.fillStyle = '#fff'; k.fillRect(0, H - 14, W, 14);
+    const W = 1024, H = 256, g = sheet(W, H), k = sheet(W, H), r = new Rng(4242), n = 360; g.fillStyle = 'rgb(66,50,0)'; g.fillRect(0, 0, W, H); k.fillStyle = '#000'; k.fillRect(0, 0, W, H); k.fillStyle = '#fff'; k.fillRect(0, H - 14, W, 14);
     for (let i = 0; i < n; i++) {
-      const front = i / n, x = r.f() * W, len = H * (0.40 + 0.55 * Math.pow(r.f(), 0.8)) * (1 - 0.20 * front), lean = (r.f() - 0.42) * 150 * len / H, w = 2.4 + r.f() * 2.8, b = (0.42 + 0.58 * front) * (0.62 + 0.38 * r.f()), pale = Math.pow(r.f(), 3) * 255;
-      const side = (q0, q1) => { const p = []; for (let j = 0; j <= 9; j++) { const t = j / 9; p.push([x + lean * t * t + q0 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } for (let j = 9; j >= 0; j--) { const t = j / 9; p.push([x + lean * t * t + q1 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } return p; };
+      const front = i / n, x = r.f() * W, len = H * (0.40 + 0.55 * Math.pow(r.f(), 0.8)) * (1 - 0.20 * front), lean = (r.f() + r.f() - 1) * 125 * len / H, w = 1.9 + r.f() * 2.5, b = (0.50 + 0.50 * front) * (0.16 + 1.18 * r.f()), pale = Math.pow(r.f(), 3) * 255;
+      const side = (q0, q1) => { const p = []; for (let j = 0; j <= 9; j++) { const t = j / 9; p.push([x + lean * Math.pow(t, 1.4) + q0 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } for (let j = 9; j >= 0; j--) { const t = j / 9; p.push([x + lean * Math.pow(t, 1.4) + q1 * w * (1 - Math.pow(t, 1.8)), H - len * t]); } return p; };
       for (const off of [-W, 0, W]) for (const [c, q0, q1, m] of [[g, -1, 1, 1], [g, 0.1, 1, 1.25], [k, -1, 1, 0]]) {
         if (c === g) { const e = c.createLinearGradient(0, H, 0, H - len), v = t => `rgb(${Math.min(255, b * m * t * 255) | 0},${pale | 0},0)`; e.addColorStop(0, v(0.42)); e.addColorStop(0.45, v(0.78)); e.addColorStop(1, v(1)); c.fillStyle = e; }
         c.beginPath(); side(q0, q1).forEach((p, j) => (j ? c.lineTo(p[0] + off, p[1]) : c.moveTo(p[0] + off, p[1]))); c.fill();
