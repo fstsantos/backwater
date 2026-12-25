@@ -139,6 +139,10 @@
       let sr = 24000; try { new OAC(1, 64, sr); } catch (e) { sr = 44100; }
       const n = Math.floor(len * sr), out = new Float32Array(n);
       const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.7) / Math.tanh(1.7); }
+      // All of this happens while somebody is walking, so it stops for breath every other millisecond: in one go it would hold up the picture
+      let since = performance.now(); const breathe = async () => { if (performance.now() - since > 2) { await new Promise(r => setTimeout(r, 4)); since = performance.now(); } };
+      const over = async (n, f) => { for (let i = 0; i < n; i += 30000) { f(i, Math.min(n, i + 30000)); await breathe(); } };
+      const score = [], pen = new Proxy({}, { get: (_, k) => (t, ...a) => { score.push([k, t, a]); } }); S.play(pen, at, new Rng(BR.strSeed(id)));   // every note once: instrument, second, the rest
       // Rendered as short overlapping segments: far fewer live nodes, so many times faster. Every note belongs
       // to the segment it starts in and rings on into the next; the last tail wraps, so the loop has no seam.
       const segment = async j => {
@@ -146,16 +150,15 @@
         sh.curve = curve; hp.type = 'highpass'; hp.frequency.value = S.hp; lp.type = 'lowpass'; lp.frequency.value = S.lp; dl.delayTime.value = 0.02;
         for (const [f, a] of [[0.55, 1], [1.3, 0.35], [6.2, 0.05]]) { const l = c.createOscillator(), g = c.createGain(); l.frequency.value = Math.round(f * SEG) / SEG; g.gain.value = S.wow * a; l.connect(g); g.connect(dl.delayTime); l.start(); }
         inp.connect(sh); sh.connect(hp); hp.connect(lp); lp.connect(dl); dl.connect(c.destination);
-        const kit = band(c, inp, new Rng(j + 5)), t0 = j * SEG, gate = {};
-        for (const k in kit) gate[k] = (t, ...a) => { if (t >= t0 && t < t0 + SEG) kit[k](t - t0, ...a); };
-        S.play(gate, at, new Rng(BR.strSeed(id)));
-        const raw = (await c.startRendering()).getChannelData(0), o = Math.floor(t0 * sr); for (let i = 0; i < raw.length; i++) out[(o + i) % n] += raw[i];
+        const kit = band(c, inp, new Rng(j + 5)), t0 = j * SEG;
+        for (const [k, t, a] of score) if (t >= t0 && t < t0 + SEG) { kit[k](t - t0, ...a); await breathe(); }
+        const raw = (await c.startRendering()).getChannelData(0), o = Math.floor(t0 * sr); await over(raw.length, (a, b) => { for (let i = a; i < b; i++) out[(o + i) % n] += raw[i]; });
       };
       let next = 0; const worker = async () => { while (next < count) { await segment(next++); await new Promise(r => setTimeout(r, 12)); } };
       await Promise.all([worker(), worker(), worker()]);
-      let sq = 0, pk = 0; for (let i = 0; i < n; i++) sq += out[i] * out[i]; const g0 = 0.13 / Math.max(1e-5, Math.sqrt(sq / n)); for (let i = 0; i < n; i++) { out[i] = Math.tanh(out[i] * g0 * 0.9); pk = Math.max(pk, Math.abs(out[i])); }
+      let sq = 0, pk = 0; await over(n, (a, b) => { for (let i = a; i < b; i++) sq += out[i] * out[i]; }); const g0 = 0.13 / Math.max(1e-5, Math.sqrt(sq / n)); await over(n, (a, b) => { for (let i = a; i < b; i++) { out[i] = Math.tanh(out[i] * g0 * 0.9); pk = Math.max(pk, Math.abs(out[i])); } });
       if (S.crackle) {                                      // surface noise, turning at 78 rpm
-        let s = 0; const rev = 78 / 60; for (let i = 0; i < n; i++) { s = s * 0.86 + (rng.f() - 0.5) * 0.02; out[i] += s * S.crackle * (0.55 + 0.45 * Math.sin(i / sr * rev * 6.2832)); }
+        let s = 0; const rev = 78 / 60; await over(n, (a, b) => { for (let i = a; i < b; i++) { s = s * 0.86 + (rng.f() - 0.5) * 0.02; out[i] += s * S.crackle * (0.55 + 0.45 * Math.sin(i / sr * rev * 6.2832)); } });
         for (let j = 0, m = len * 13 * S.crackle; j < m; j++) { const p = rng.int(n - 60), a = Math.pow(rng.f(), 5) * 0.5 * (rng.f() < 0.5 ? -1 : 1) * Math.sqrt(S.crackle), w = 3 + rng.int(18); for (let i = 0; i < w; i++) out[p + i] += a * Math.exp(-i / w * 4) * (i & 1 ? -0.6 : 1); }
       }
       return { data: out, rate: sr, len: n / sr, peak: pk };
