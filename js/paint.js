@@ -112,6 +112,9 @@ BR.module(function (BR) {
     soft('smudge', (u, v) => { const d = Math.hypot(u - 0.5, v - 0.5) * 2; const a = u * 0.8 + v * 0.6, b = v * 0.8 - u * 0.6; return clamp((N(u * 4, v * 4, 21) * 0.45 + N(a * 9 + 3, b * 9, 22) * 0.3 + N(b * 21, a * 21 + 7, 23) * 0.25 - 0.28) * 1.4 * smooth(1, 0.25, d), 0, 1); });
     // machine code: labels, instructions, operands and remarks each in a column of their own
     for (const id in ASM) { at(id); const wide = W > 400, lab = ASM[id].some(l => l[0]) ? (wide ? 120 : 104) : 0, step = (H - 14) / ASM[id].length, size = Math.min(lab && !wide ? 23 : 27, step * 0.66); ASM[id].forEach((l, i) => { const y = 8 + step * (i + 0.76) + J(3), x = 14 + J(5); if (l[0]) write(l[0], x, y, size, 2.6); const e = write(l[1], x + lab, y, size, 2.6), o = Math.max(e + size * 0.45, x + lab + size * 3.3); const n = l[2] ? write(l[2], o, y, size, 2.6) : e; if (l[3]) write('; ' + l[3], Math.max(n + size * 0.7, W * (wide ? 0.58 : 0.62)), y + J(3), size * 0.95, 2.1); }); out(); }
+    // the parking garage: stencilled words, and the arrow on its lanes, drawn out for drivers
+    const print = (id, s, k) => { at(id); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${Math.round(H * k)}px "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif`; g.fillText(s, ox + W / 2, oy + H * 0.54, W - 16); out(); };
+    print('shops', 'SHOPS', 0.86); print('limit', 'MAX 2.1 m', 0.78); print('parked', 'YOU ARE PARKED ON FLOOR', 0.62); at('arrow'); fill([64, 6, 118, 96, 80, 96, 80, 218, 48, 218, 48, 96, 10, 96], 1); out();
     const px = g.getImageData(0, 0, 2048, 2048).data, d = new Uint8Array(2048 * 2048); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; return d;
   }
 

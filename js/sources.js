@@ -8,6 +8,7 @@ BR.module(function (BR) {
   BR.resetSources = s => { cache = new Map(); seed = s >>> 0; };
 
   const DRY = [['gramophone', 'ballroom', 4], ['radio', 'daisy', 3], ['gramophone', 'gymno', 3], ['radio', 'muzak', 3], ['radio', 'mall', 2]];
+  const HALL = [['speaker', 'mall', 3], ['speaker', 'muzak', 2]];   // in the parking garage, as in the shops above it
   const WET = [['speaker', 'tide', 4], ['speaker', 'muzak', 2], ['speaker', 'mall', 3], ['speaker', 'gymno', 2]];
 
   function find(dx, dz, s) {
@@ -20,9 +21,9 @@ BR.module(function (BR) {
       const L = BR.layout(cx, cz, s), r = L.rooms[L.cell[x + z * N]], K = L.block, bx = L.ox + x, bz = L.oz + z, i0 = bx + bz * B; if (r.well || r.saturn || r.kind === 'tunnel' || L.cv[x + z * N] || K.bins[i0]) continue;
       if (home) { const d = Math.hypot(gx - 3, gz - 3); if (d < 4 || d > 10) continue; }
       const pick = list => { const o = rng.weighted(list.map(e => [e, e[2]])); return { prop: o[0], song: o[1] }; };
-      if (r.pool) {                                        // a loudspeaker high on a bare stretch of wall
+      if (r.pool || r.decks) {                                      // a loudspeaker high on a bare stretch of wall
         const free = [[0, 0, 0.5, 1, 0], [1, 1, 0.5, -1, 0], [2, 0.5, 0, 0, 1], [3, 0.5, 1, 0, -1]].filter(q => BR.edgeOf(K, bx, bz, q[0]) === E.WALL && !K.busy.has(i0 + q[0] * B * B)); if (!free.length) continue;
-        const [, u, v, nx, nz] = rng.pick(free); src = Object.assign(pick(WET), { x: (gx + u) * CELL + nx * HALF, z: (gz + v) * CELL + nz * HALF, nx, nz, y: 2.45 });
+        const [, u, v, nx, nz] = rng.pick(free); src = Object.assign(pick(r.decks ? HALL : WET), { x: (gx + u) * CELL + nx * HALF, z: (gz + v) * CELL + nz * HALF, nx, nz, y: 2.45 });
       } else {
         let flat = !K.hits[i0]; for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) if (L.h[x * SUB + a + (z * SUB + b) * NS] !== 0) flat = false; if (!flat) continue;
         const X = (gx + 0.5) * CELL, Q = (gz + 0.5) * CELL, fl = r.theme === Z.MEADOW ? BR.floorAt(X, Q, s) : 0; src = Object.assign(pick(DRY), { x: X, z: Q, y: fl + 1.1, fl, r: rng.int(4) * 1.5708 + 0.2 });

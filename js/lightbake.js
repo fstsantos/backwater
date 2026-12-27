@@ -18,7 +18,7 @@ BR.module(function (BR) {
   const pass = (type, a) => { if (type < 2) return 1 - type; const f = a * 10, i = f | 0, k = type * 38 + i; return LUT[k] + (LUT[k + 1] - LUT[k]) * (f - i); };
 
   // How much light the surfaces of each kind of place throw back: r g b, and the flickering share
-  const RHO = [[0.66, 0.61, 0.38, 0.57], [0.62, 0.69, 0.71, 0.66], [0.34, 0.40, 0.43, 0.4], [0.46, 0.60, 0.65, 0.6], [0.71, 0.70, 0.70, 0.66], [0.55, 0.55, 0.68, 0.6], [0.22, 0.34, 0.46, 0.35], [0.68, 0.67, 0.60, 0.66], [0.5, 0.6, 0.5, 0.5], [0.58, 0.55, 0.48, 0.55]];
+  const RHO = [[0.66, 0.61, 0.38, 0.57], [0.62, 0.69, 0.71, 0.66], [0.34, 0.40, 0.43, 0.4], [0.46, 0.60, 0.65, 0.6], [0.71, 0.70, 0.70, 0.66], [0.55, 0.55, 0.68, 0.6], [0.22, 0.34, 0.46, 0.35], [0.68, 0.67, 0.60, 0.66], [0.5, 0.6, 0.5, 0.5], [0.58, 0.55, 0.48, 0.55], [0.50, 0.51, 0.50, 0.5]];
 
   const EX = new Uint8Array(W * W), EZ = new Uint8Array(W * W), WET = new Uint8Array(W * SUB * W * SUB), KIND = new Uint8Array(W * W);
 

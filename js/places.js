@@ -1,9 +1,9 @@
-/* The ten kinds of place the building is made of, and what each is made from. Colours were measured off the
+/* The eleven kinds of place the building is made of, and what each is made from. Colours were measured off the
    reference footage. To change how a place looks start here; layout.js decides where it goes, build.js what stands in it. */
 'use strict';
 BR.module(function (BR) {
   // Numbers double as the zone index in the shaders
-  const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9 };
+  const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9, GARAGE: 10 };
 
   // Surface layers. The first sixteen are painted by paint.js. The rest are tilings that the surface shader draws
   // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
@@ -37,6 +37,8 @@ BR.module(function (BR) {
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.97, 0.90], lamp: 0, lift: 1, wall: [0.5, 0.6, 0.5], gloss: 1, vig: 0.6, sight: 40, mirror: 0, ripple: 1 },
     { key: 'well', name: 'Stairwell', ceil: 2.9, deep: 0, sea: -0.1, fog: [0.36, 0.35, 0.31], haze: 0.0085, see: 1.5,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.95, 0.82], lamp: 7, lift: 1, wall: [0.55, 0.52, 0.46], gloss: 0.5, vig: 0.8, sight: 5, mirror: 0, ripple: 1 },
+    { key: 'garage', name: 'The parking garage', ceil: 3.2, deep: 0, sea: -0.1, fog: [0.21, 0.23, 0.222], haze: 0.0058, see: 1.42,
+      absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.94, 1.0, 0.95], lamp: 9, lift: 1.15, wall: [0.50, 0.52, 0.51], gloss: 1.5, vig: 1.0, sight: 30, mirror: 0, ripple: 1 },
   ];
 
   BR.placeName = r => (r.town ? 'The neighbourhood' : BR.PLACES[r.theme].name);
@@ -48,6 +50,9 @@ BR.module(function (BR) {
     { paper: [0.97, 1.01, 0.98], rug: [0.96, 0.99, 0.98], gloom: 0.03 }, { paper: [1.03, 0.98, 0.99], rug: [1.02, 0.97, 0.97], gloom: 0 },
     { paper: [0.97, 0.98, 1.05], rug: [0.95, 0.96, 1.01], gloom: 0.06 }, { paper: [1.04, 1.03, 1.06], rug: [1.03, 1.02, 1.04], gloom: -0.15 },
   ];
+
+  // Every floor of a parking garage has a colour of its own, on its walls and columns, so that people find their car again
+  BR.BAND = [[0.78, 0.13, 0.10], [0.08, 0.27, 0.62], [0.96, 0.70, 0.06], [0.07, 0.46, 0.25], [0.92, 0.38, 0.05], [0.40, 0.18, 0.56], [0.04, 0.50, 0.56], [0.80, 0.22, 0.44]];
 
   // What a room is lined with. walls: from the bottom up, [upper height, layer, tint]; under: walls below the water;
   // floor: dry floor; basin: floor under water; top: ceiling; base: skirting [height, tint, capped]; sill: inside of openings
@@ -67,11 +72,12 @@ BR.module(function (BR) {
       case Z.NIGHT: r.walls = [[INF, T.BATH, [0.17, 0.33, 0.43]]]; r.floor = [T.BATH, [0.27, 0.43, 0.53]]; r.basin = [T.CHECK, W1]; r.top = [T.PAINT, [0.050, 0.205, 0.40]]; r.sill = r.walls[0].slice(1); break;
       case Z.WHITE: r.walls = [[INF, T.PAINT, [0.76, 0.755, 0.715]]]; r.floor = [T.DECK, [0.76, 0.75, 0.70]]; r.basin = [T.DECK, [0.25, 0.35, 0.34]]; r.top = [T.PAINT, [0.82, 0.825, 0.80]]; r.sill = r.walls[0].slice(1); break;
       case Z.MEADOW: r.walls = [[INF, T.SKY, W1]]; r.floor = [T.TURF, W1]; r.basin = r.floor; r.top = [T.SKY, W1]; r.sill = [T.PAINT, mul([0.60, 0.545, 0.175], F.paper)]; break;
+      case Z.GARAGE: r.walls = [[0, T.PAINT, [0.56, 0.57, 0.555]], [0.14, T.PAINT, [0.10, 0.10, 0.105]], [1.16, T.PAINT, BR.BAND[storey]], [1.24, T.PAINT, [0.92, 0.92, 0.90]], [INF, T.PAINT, [0.66, 0.67, 0.655]]]; r.floor = [T.STONE, [0.60, 0.62, 0.62]]; r.basin = r.floor; r.top = [T.PAINT, [0.56, 0.57, 0.555]]; r.sill = [T.PAINT, [0.60, 0.61, 0.60]]; break;
       default: r.walls = [[INF, T.BLOCK, [0.95, 0.92, 0.86]]]; r.floor = [T.STONE, [0.95, 0.93, 0.88]]; r.basin = r.floor; r.top = [T.STONE, [0.80, 0.78, 0.74]]; r.sill = [T.STONE, W1];
     }
     r.under = r.theme === Z.SEA ? [T.BIG, [0.74, 0.80, 0.86]] : r.theme === Z.FLOOD ? [T.TILE, [0.80, 0.85, 0.88]] : r.theme === Z.MINT ? [T.MOSAIC, [0.42, 0.62, 0.56]] : r.walls[0].slice(1);
   };
 
   // Stone, everywhere there are steps: the same quarry, a different bed for every place
-  BR.STONE = { [Z.YELLOW]: [0.98, 0.90, 0.66], [Z.FLOOD]: [1.0, 1.0, 0.98], [Z.SEA]: [1.04, 1.06, 1.06], [Z.CAVE]: [1.26, 1.27, 1.25], [Z.MINT]: [0.98, 0.98, 0.94], [Z.VIOLET]: [1.12, 1.12, 1.18], [Z.NIGHT]: [0.92, 1.02, 1.08], [Z.WHITE]: [1.02, 0.99, 0.90], [Z.MEADOW]: [0.95, 0.94, 0.90], [Z.WELL]: [0.92, 0.88, 0.80] };
+  BR.STONE = { [Z.YELLOW]: [0.98, 0.90, 0.66], [Z.FLOOD]: [1.0, 1.0, 0.98], [Z.SEA]: [1.04, 1.06, 1.06], [Z.CAVE]: [1.26, 1.27, 1.25], [Z.MINT]: [0.98, 0.98, 0.94], [Z.VIOLET]: [1.12, 1.12, 1.18], [Z.NIGHT]: [0.92, 1.02, 1.08], [Z.WHITE]: [1.02, 0.99, 0.90], [Z.MEADOW]: [0.95, 0.94, 0.90], [Z.WELL]: [0.92, 0.88, 0.80], [Z.GARAGE]: [0.90, 0.91, 0.90] };
 }, true);

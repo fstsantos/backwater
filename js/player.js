@@ -157,7 +157,7 @@ BR.module(function (BR) {
       this.tilt += (-s * 0.012 * Math.min(1, sp / 2) - this.tilt) * (1 - Math.exp(-dt * 6));
       this.pitch = clamp(this.pitch, -1.5, 1.5);
     }
-    footing() { const h = this.here.on; if (h) return h; const th = this.room(); return th.theme === Z.MEADOW ? 'grass' : th.theme === Z.WELL ? 'stone' : th.floor[0] === BR.T.CARPET ? 'carpet' : 'tile'; }
+    footing() { const h = this.here.on; if (h) return h; const th = this.room(); return th.theme === Z.MEADOW ? 'grass' : th.theme === Z.WELL || th.theme === Z.GARAGE ? 'stone' : th.floor[0] === BR.T.CARPET ? 'carpet' : 'tile'; }
     land(v) { if (v > 1.5) { this.dip = -Math.min(0.22, v * 0.035); if (this.wade <= 0) this.events.push([this.footing(), clamp(0.55 + v * 0.07, 0.75, 1.4)]); } if (v > 6) this.dip = -0.75; }
 
     place(cam, t) {

@@ -54,9 +54,34 @@ BR.module(function (BR) {
   const aloft = (bx, bz, s) => s > 0 && zone(s - 1) === zone(s) && town(bx, bz, s - 1);
   BR.town = town; BR.aloft = aloft;
 
+  // Here and there the parking garage of a shopping centre takes the place of whatever else would be there (garage.js): two or three
+  // blocks by two, on four to six storeys right above one another, joined by ramps. There is at most one in every square of LOT
+  // blocks, with a block between two of them at least, and never where there is a sea or a neighbourhood. One is always near the
+  // start, and one of its floors is the one you wake up on. ax: which way its lanes run, 0 along x, 1 along z
+  const LOT = 8, lotCache = cache(400);
+  function lotIn(i, j) {
+    const k = i * 100003 + j, old = lotCache.get(k); if (old !== undefined) return old; const home = !i && !j, rng = new Rng(hash(i, j, seed + 4100)); let out = null;
+    if (home || rng.chance(0.75)) for (let t = 0; t < (home ? 600 : 12) && !out; t++) {
+      const w = rng.chance(0.4) ? 3 : 2, d = w < 3 && rng.chance(0.4) ? 3 : 2, n = home && t > 300 ? 3 : 4 + rng.int(3), x0 = i * LOT - 4 + rng.int(LOT - w), z0 = j * LOT - 4 + rng.int(LOT - d), s0 = home ? clamp(START - rng.int(n), 0, FLOORS - n) : rng.int(FLOORS - n + 1);
+      if (home && x0 < 2 && x0 + w > -1 && z0 < 2 && z0 + d > -1) continue; let ok = true;
+      for (let s = s0; s < s0 + n && ok; s++) for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) if (town(x, z, s) || aloft(x, z, s) || (s < 2 && region(x, z, s).world === Z.SEA)) ok = false;
+      if (ok) out = { id: i * 4096 + j, x0, z0, x1: x0 + w, z1: z0 + d, s0, n, ax: rng.int(2) };
+    }
+    return lotCache.set(k, out);
+  }
+  const lotAt = (bx, bz) => { const G = lotIn(Math.floor((bx + 4) / LOT), Math.floor((bz + 4) / LOT)); return G && bx >= G.x0 && bx < G.x1 && bz >= G.z0 && bz < G.z1 ? G : null; };
+  const garage = (bx, bz, s) => { const G = lotAt(bx, bz); return G && s >= G.s0 && s < G.s0 + G.n ? G : null; };
+  BR.garageAt = garage; BR.garageIn = lotIn;
+  // The ramps of a block, in every second one of a garage. They lie side by side in the middle, two cells wide and ten long, in the
+  // place of one lane with its bays, and climb in turn one way and the other: whoever comes up one has only to turn round for the
+  // next. Clear of a stairwell and its door. u runs along the lanes, v across them, in cells
+  const rampFits = (v, ax, w) => { if (!w) return true; const [x, z] = doorstep(w), q = { x0: Math.min(w.x0, x), z0: Math.min(w.z0, z), x1: Math.max(w.x1, x + 1), z1: Math.max(w.z1, z + 1) }; return !hits(q, ax ? { x0: v - 1, x1: v + 5, z0: 2, z1: 14 } : { x0: 2, x1: 14, z0: v - 1, z1: v + 5 }); };
+  // The ramp that climbs from slice k of such a room to the next: where it lies, which way it goes (dir as in L.walks), and h0 to h1, the part of the floor above it that is left out
+  BR.rampOf = (r, k) => { const q = r.ramp, odd = k & 1, v0 = q.v + (odd ? 2 : 0); return { u0: 3, u1: 13, v0, v1: v0 + 2, up: odd ? -1 : 1, dir: (q.ax ? 2 : 0) + odd, h0: odd ? 3 : 4, h1: odd ? 12 : 13 }; };
+
   // A few blocks of Level 0 are not rooms at all but a playground under a painted sky. One is always next door to the start
   function outside(bx, bz, s) {
-    if (town(bx, bz, s) || aloft(bx, bz, s)) return true;
+    if (town(bx, bz, s) || aloft(bx, bz, s)) return true; if (garage(bx, bz, s)) return false;
     if ((!bx && !bz && s === START) || region(bx, bz, s).pool) return false;
     if (s === START && Math.abs(bx) + Math.abs(bz) === 1) {
       let d = miscCache.get('home'); if (d === undefined) { const o = hash(3, 5, seed) % 4; d = miscCache.set('home', [0, 1, 2, 3].map(i => (i + o) % 4).find(i => !region([1, 0, -1, 0][i], [0, 1, 0, -1][i], s).pool) ?? -1); }
@@ -64,7 +89,7 @@ BR.module(function (BR) {
     }
     return hash01(bx, bz, seed + 77 + s) < 0.055;
   }
-  const themeAt = (bx, bz, s) => { const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
+  const themeAt = (bx, bz, s) => { if (garage(bx, bz, s)) return Z.GARAGE; const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
   BR.themeAt = themeAt;
   const dead = (bx, bz, s) => (s === 1 && themeAt(bx, bz, 1) === Z.SEA) || aloft(bx, bz, s);   // nothing but air above the sea, and above a neighbourhood
 
@@ -79,7 +104,7 @@ BR.module(function (BR) {
   function makeRoom(bx, bz, s, rng, r, n, theme) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0, area = w * d, min = Math.min(w, d), max = Math.max(w, d), D = region(bx, bz, s), P = PLACES[theme], big = area > BIG;
     const gx = bx * N + (r.x0 + r.x1) / 2 + s * 61.7, gz = bz * N + (r.z0 + r.z1) / 2 - s * 47.3;
-    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA || theme === Z.MEADOW && town(bx, bz, s), look: hash(D.i, D.j, seed + 24 + s) });
+    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA || theme === Z.GARAGE || theme === Z.MEADOW && town(bx, bz, s), look: hash(D.i, D.j, seed + 24 + s) });
     const mood = noise(gx / 13, gz / 13, seed + 31) + rng.range(-0.1, 0.1) + BR.FLOOR[s].gloom;
 
     // Sound: about half of the building is dead quiet. Elsewhere the lamps hum, some rooms far louder than others.
@@ -105,8 +130,9 @@ BR.module(function (BR) {
       if (theme === Z.VIOLET && n > 1) r.ceil = 4.9;
       if (theme === Z.CAVE && n === 1) r.ceil = min >= 3 ? 4.2 : 3.4;
     } else if (theme === Z.MEADOW) { r.kind = 'meadow'; r.town = r.vast; r.hum = 0; r.lap = 0; }
+    else if (theme === Z.GARAGE) { r.kind = 'garage'; r.lap = 0; r.cols = { every: 2, ex: r.lot.ax ? 4 : 2, ez: r.lot.ax ? 2 : 4, s: 0.3 }; }
     r.lid = r.ceil;                                        // ceiling height on its top floor
-    if (n > 1 && theme !== Z.SEA && theme !== Z.MEADOW) tall(r, rng, big); else r.gal = 0;
+    if (n > 1 && theme !== Z.SEA && theme !== Z.MEADOW && theme !== Z.GARAGE) tall(r, rng, big); else r.gal = 0;
     BR.line(r, rng, s);
   }
 
@@ -168,7 +194,8 @@ BR.module(function (BR) {
     const k0 = key(bx, bz, 0); let P = planCache.get(k0); if (P) return P;
     const rng = new Rng(hash(bx, bz, seed)), home = !bx && !bz, st = [], sea = themeAt(bx, bz, 0) === Z.SEA;
     // You wake up in a long room of aligned openings
-    const dawn = home ? (rng.int(2) ? { x0: 2, x1: 5, z0: 1, z1: 11 } : { x0: 1, x1: 11, z0: 2, z1: 5 }) : null, well = placeWell(bx, bz, rng, dawn, sea);
+    const dawn = home ? (rng.int(2) ? { x0: 2, x1: 5, z0: 1, z1: 11 } : { x0: 1, x1: 11, z0: 2, z1: 5 }) : null, lot = lotAt(bx, bz); let well = placeWell(bx, bz, rng, dawn, sea), ramp = null;
+    if (lot && !((bx - lot.x0 + bz - lot.z0) & 1)) { const near = well && well.s0 < lot.s0 + lot.n && well.s0 + well.n > lot.s0 ? well : null, first = hash(bx, bz, seed + 4101) & 1 ? 8 : 4, v = [first, 12 - first].find(q => rampFits(q, lot.ax, near)); if (v === undefined) well = null; ramp = { v: v || first, ax: lot.ax }; }   // a stairwell in the way of both places is left out
     P = { bx, bz, st, well };
     const tallRooms = [], fixed = s => { const o = tallRooms.filter(t => t.s0 < s && t.s0 + t.n > s); if (well && s >= well.s0 && s < well.s0 + well.n) o.push(well); if (dawn && s === START) o.push(dawn); return o; };
 
@@ -204,7 +231,7 @@ BR.module(function (BR) {
       // One room as large as the block, perhaps with a stairwell standing in it like an island
       const whole = from => { leaf(0, 0, N, N, from); for (const o of res) if (o !== from) S.isles.push(leaf(o.x0, o.z0, o.x1, o.z1, o)); };
       const full0 = res.find(r => r.area === N * N), alone = res.every(r => r.well);
-      const form = theme === Z.SEA || theme === Z.MEADOW ? 'giant' : home && s === START ? 'mixed' : rng.weighted(theme === Z.FLOOD ? [['mixed', 24], ['giant', 36], ['mostly', 40]] : theme === Z.CAVE ? [['mixed', 26], ['giant', 26], ['mostly', 48]] : theme === Z.VIOLET || theme === Z.WHITE ? [['mixed', 62], ['giant', 8], ['mostly', 30]] : [['mixed', 40], ['giant', 17], ['mostly', 43]]);
+      const form = theme === Z.SEA || theme === Z.MEADOW || theme === Z.GARAGE ? 'giant' : home && s === START ? 'mixed' : rng.weighted(theme === Z.FLOOD ? [['mixed', 24], ['giant', 36], ['mostly', 40]] : theme === Z.CAVE ? [['mixed', 26], ['giant', 26], ['mostly', 48]] : theme === Z.VIOLET || theme === Z.WHITE ? [['mixed', 62], ['giant', 8], ['mostly', 30]] : [['mixed', 40], ['giant', 17], ['mostly', 43]]);
       let done = false;
       if (full0) { whole(full0); done = true; }
       else if (form === 'giant' && alone) { whole(null); done = true; }
@@ -217,10 +244,11 @@ BR.module(function (BR) {
 
       for (const r of fresh) {
         const w = r.x1 - r.x0, d = r.z1 - r.z0, big = w * d > BIG, all = w * d === N * N; let n = 1;
-        if (w * d >= 9 && Math.min(w, d) >= 3 && !r.dawn) {
+        if (theme === Z.GARAGE) { n = lot.s0 + lot.n - s; Object.assign(r, { decks: true, lot, ramp }); }      // one room through all its storeys, each with its own ceiling
+        else if (w * d >= 9 && Math.min(w, d) >= 3 && !r.dawn) {
           const open = theme === Z.MEADOW && town(bx, bz, s), want = Math.max(open ? 2 : 1, rng.weighted(TALL[theme][big ? 0 : 1]));
           for (let q = s + 1; n < want && q < FLOORS; q++, n++) {
-            if (outside(bx, bz, q) && !open) break;
+            if ((outside(bx, bz, q) && !open) || garage(bx, bz, q)) break;
             if (!big && themeAt(bx, bz, q) !== theme) break;                              // only the enormous halls join two worlds
             const f = fixed(q); if (all ? !f.every(o => o.well) : f.some(o => hits(o, r)) || !separable(f.concat(r), 0, 0, N, N)) break;
           }
@@ -229,7 +257,7 @@ BR.module(function (BR) {
         if (r.dawn) { r.light = 'normal'; r.hum = 0.5; }                                  // a calm, lit place to wake up in
       }
       // Height of the walls in this storey: a room that goes on above has no ceiling here
-      for (const r of S.rooms) { r.last = r.k === r.n - 1; r.ceil = r.last ? r.lid : RISE; }
+      for (const r of S.rooms) { r.last = r.k === r.n - 1; r.ceil = r.last || r.decks ? r.lid : RISE; if (r.decks && r.k) BR.line(r, null, s); }
       galleries(S);
     }
     return planCache.set(k0, P);
@@ -248,6 +276,9 @@ BR.module(function (BR) {
       each(slices[0], (x, z, i) => { S.cv[i] = 1; });
       for (const w of S.rooms) if (w.well) { const [x, z] = doorstep(w); if (x >= 0 && z >= 0 && x < N && z < N) S.cv[x + z * N] = 0; }
       return;
+    }
+    if (slices[0].decks) {                                 // a floor from wall to wall, but for the way up from below
+      const r = slices[0], q = r.ramp && BR.rampOf(r, r.k - 1); if (q) each(r, (x, z, i) => { const [u, v] = r.ramp.ax ? [z, x] : [x, z]; if (u >= q.h0 && u < q.h1 && v >= q.v0 && v < q.v1) S.cv[i] = 1; }); return;
     }
     const lay = () => { for (const r of slices) each(r, (x, z, i) => { S.cv[i] = (r.gal & 1 && x === r.x0) || (r.gal & 2 && x === r.x1 - 1) || (r.gal & 4 && z === r.z0) || (r.gal & 8 && z === r.z1 - 1) ? 0 : 1; }); for (const w of S.isles) { const [x, z] = doorstep(w); if (x >= 0 && z >= 0 && x < N && z < N && S.cv[x + z * N] === 1) S.cv[x + z * N] = 0; } };
     lay();
@@ -323,7 +354,7 @@ BR.module(function (BR) {
   // is a way around it through the two blocks beside them, counting only borders that rank higher (same world, or a larger
   // random number). Whatever is shut can be bypassed that way, step by step, so nothing gets cut off.
   function shut(bx, bz, axis, s) {
-    const world = (x, z) => { const D = region(x, z, s); return D.pool ? D.i * 4096 + D.j : -1e9; };
+    const world = (x, z) => { const G = garage(x, z, s); if (G) return -2e9 - G.id; const D = region(x, z, s); return D.pool ? D.i * 4096 + D.j : -1e9; };
     const rank = (x, z, ax) => { const a = ax ? x : x - 1, b = ax ? z - 1 : z; return dead(a, b, s) || dead(x, z, s) ? -1 : world(a, b) === world(x, z) ? 2 : hash01(x * 2 + ax, z, seed + 61 + s); };
     const own = rank(bx, bz, axis); if (own === 2) return false; if (own < 0) return true;
     const over = (...e) => e.every(([x, z, ax]) => rank(x, z, ax) > own);
@@ -331,7 +362,7 @@ BR.module(function (BR) {
       : over([bx, bz + 1, 0], [bx, bz + 1, 1], [bx - 1, bz + 1, 1]) || over([bx, bz - 1, 0], [bx, bz, 1], [bx - 1, bz, 1]);
   }
 
-  const KINDS = { [Z.YELLOW]: [[E.PORTAL, 6], [E.DOOR, 2.2], [E.WIDE, 1.6]], [Z.FLOOD]: [[E.DOOR, 3], [E.WIDE, 3]], [Z.SEA]: [[E.DOOR, 1]], [Z.CAVE]: [[E.ARCH, 1]], [Z.MINT]: [[E.WIDE, 3], [E.ARCH, 1.4]], [Z.VIOLET]: [[E.ARCH, 3], [E.DOOR, 2]], [Z.NIGHT]: [[E.WIDE, 2], [E.DOOR, 2]], [Z.WHITE]: [[E.ARCH, 3], [E.DOOR, 1.4]], [Z.MEADOW]: [[E.TUNNEL, 1]] };
+  const KINDS = { [Z.YELLOW]: [[E.PORTAL, 6], [E.DOOR, 2.2], [E.WIDE, 1.6]], [Z.FLOOD]: [[E.DOOR, 3], [E.WIDE, 3]], [Z.SEA]: [[E.DOOR, 1]], [Z.CAVE]: [[E.ARCH, 1]], [Z.MINT]: [[E.WIDE, 3], [E.ARCH, 1.4]], [Z.VIOLET]: [[E.ARCH, 3], [E.DOOR, 2]], [Z.NIGHT]: [[E.WIDE, 2], [E.DOOR, 2]], [Z.WHITE]: [[E.ARCH, 3], [E.DOOR, 1.4]], [Z.MEADOW]: [[E.TUNNEL, 1]], [Z.GARAGE]: [[E.DOOR, 1]] };
   function opening(A, B, rng) {
     if (A.kind === 'tunnel' || B.kind === 'tunnel' || A.theme === Z.MEADOW || B.theme === Z.MEADOW) return E.TUNNEL;
     if (A.theme !== B.theme) return E.DOOR;
@@ -375,6 +406,7 @@ BR.module(function (BR) {
     if (r.n > 1) {                                         // parapets along the galleries, open where the stairs land
       if (r.k === 0 || r.well) return;
       each(L, r, (x, z) => { const i = x + z * N; if (own(x - 1, z) && L.cv[i] !== L.cv[i - 1]) X(x, z, E.RAIL); if (own(x, z - 1) && L.cv[i] !== L.cv[i - N]) H(x, z, E.RAIL); });
+      if (r.ramp) { const q = BR.rampOf(r, r.k - 1), u = q.up > 0 ? q.h1 : q.h0; for (let v = q.v0; v < q.v1; v++) if (r.ramp.ax) H(v, u, E.OPEN); else X(u, v, E.OPEN); }
       if (r.steps) {
         const q = r.steps, open = row => { if (q.side < 2) X(q.side ? r.x1 - 1 : r.x0 + 1, r.z0 + row, E.OPEN); else H(r.x0 + row, q.side === 3 ? r.z1 - 1 : r.z0 + 1, E.OPEN); };
         open(q.dir ? q.row : q.row + 3); if (!r.last) open(q.dir ? q.row + 3 : q.row);
@@ -461,6 +493,11 @@ BR.module(function (BR) {
       L.wells.push({ x0: r.x0 * CELL, x1: r.x1 * CELL, z0: r.z0 * CELL, z1: r.z1 * CELL, ax: r.ax, flip: r.flip, last: r.last, k: r.k, room: r.id });
       return;
     }
+    if (r.ramp && !r.last) {                               // in two halves, one to a chunk, with a parapet on both sides
+      const q = BR.rampOf(r, r.k), ax = r.ramp.ax, box = (u0, u1, v0, v1) => (ax ? { x0: v0, x1: v1, z0: u0, z1: u1 } : { x0: u0, x1: u1, z0: v0, z1: v1 }), at = u => RISE * (q.up > 0 ? u - q.u0 : q.u1 - u) / (q.u1 - q.u0);
+      for (const [a, b] of [[q.u0, 8], [8, q.u1]]) { const m = box(a * SUB, b * SUB, q.v0 * SUB, q.v1 * SUB), y = [at(a), at(b)]; put(m, Math.min(...y), Math.max(...y), q.dir, 'ramp', { solid: true }); }
+      for (let u = q.u0; u < q.u1; u += 0.25) for (const [a, b] of [[q.v0, q.v0 + 0.2 / CELL], [q.v1 - 0.2 / CELL, q.v1]]) { const m = box(u * CELL, (u + 0.25) * CELL, a * CELL, b * CELL), y = Math.max(at(u), at(u + 0.25)); L.bars.push(Object.assign(m, { y0: -99, y1: y + 0.9, rail: true })); }
+    }
     if (!r.steps) return;
     const b = flightBox(r);
     if (r.k > 0) fill(L.h, b.high, 0);
@@ -476,7 +513,7 @@ BR.module(function (BR) {
       ex: new Uint8Array(M1 * N), ez: new Uint8Array(N * M1), h: new Float32Array(NS * NS), pit: new Uint8Array(NS * NS), walks: [], bars: [], wells: [],
     };
     for (let i = 0; i < N * N; i++) {
-      const r = L.rooms[L.cell[i]]; L.cel[i] = r.last ? r.ceil : r.well || above.cv[i] ? HIGH : RISE - SLAB;
+      const r = L.rooms[L.cell[i]]; L.cel[i] = r.last ? r.ceil : r.decks ? (above.cv[i] === 1 ? HIGH : r.ceil) : r.well || above.cv[i] ? HIGH : RISE - SLAB;
       if (L.cv[i] === 1) for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) L.h[(i % N) * SUB + a + (((i / N) | 0) * SUB + b) * NS] = VOID;
     }
     for (const r of L.rooms) {
@@ -547,7 +584,7 @@ BR.module(function (BR) {
   function shine(bx, bz, s) {
     const k = key(bx, bz, s); let out = shineCache.get(k); if (out) return out;
     const B = full(bx, bz, s); out = B.lamps.slice();
-    for (const r of B.rooms) if (r.n > 1 && !r.well) for (let q = r.s0; q < r.s0 + r.n; q++) {
+    for (const r of B.rooms) if (r.n > 1 && !r.well && !r.decks) for (let q = r.s0; q < r.s0 + r.n; q++) {
       if (q === s || (q > s ? q < r.s0 + r.n - 1 : true)) continue;
       const O = full(bx, bz, q), near = O.lamps.filter(l => l.on && l.lofty && O.rooms[l.room].root === r.root), y = (q - s) * RISE, sum = new Map();   // from this far below, two by two lamps are as good as one
       for (const l of near) { const c = Math.floor(l.x / CELL / 2) + Math.floor(l.z / CELL / 2) * 64, g = sum.get(c); if (g) { g.x += l.x * l.i; g.z += l.z * l.i; g.i += l.i; } else sum.set(c, Object.assign({}, l, { x: l.x * l.i, z: l.z * l.i, y: l.y + y, hw: 1.8, hd: 1.8, room: r.id, far: q - s })); }
@@ -647,7 +684,7 @@ BR.module(function (BR) {
   BR.findPlace = function (theme) {
     for (let d = 0; d < 9; d++) for (const s of [START, 0, 2, 5, 6, 7, 4, 1]) for (let bz = -d; bz <= d; bz++) for (let bx = -d; bx <= d; bx++) {
       if (Math.max(Math.abs(bx), Math.abs(bz)) !== d || themeAt(bx, bz, s) !== theme || (theme === Z.MEADOW && town(bx, bz, s))) continue;
-      const L = full(bx, bz, s), r = L.rooms.filter(q => q.theme === theme && q.k === 0 && q.light !== 'black').sort((a, b) => b.area - a.area)[0]; if (!r || (r.area < 24 && theme !== Z.WELL)) continue;
+      const L = full(bx, bz, s), r = L.rooms.filter(q => q.theme === theme && (q.decks ? q.ramp && !q.last : q.k === 0) && q.light !== 'black').sort((a, b) => b.area - a.area)[0]; if (!r || (r.area < 24 && theme !== Z.WELL)) continue;
       return { bx, bz, s, room: r, block: L };
     }
     return null;

@@ -44,6 +44,10 @@ BR.module(function (BR) {
   function wake(key) {
     if (key === 'street') return stroll(BR.findStreet());
     const z = Z[key.toUpperCase()], P = z === undefined ? null : BR.findPlace(z); if (!P) return null; const L = P.block, B = BR.BLOCK, ox = P.bx * SIDE, oz = P.bz * SIDE;
+    if (z === Z.GARAGE) {                                  // some way before a ramp, looking up it and past it
+      const r = P.room, q = BR.rampOf(r, r.k), u = (q.up > 0 ? q.u0 - 2.35 : q.u1 + 2.35) * CELL, v = (r.ramp.v + (q.v0 > r.ramp.v ? 1.3 : 2.7)) * CELL, turn = (q.v0 > r.ramp.v ? -1 : 1) * q.up * (r.ramp.ax ? -1 : 1);
+      return { x: ox + (r.ramp.ax ? v : u), z: oz + (r.ramp.ax ? u : v), s: P.s, yaw: (r.ramp.ax ? (q.up > 0 ? Math.PI : 0) : -q.up * Math.PI / 2) + turn * 0.16 };
+    }
     if (z === Z.SEA) for (let d = 0; d < 4; d++) {       // on the nearest tiled path, looking along it the longer way
       let top = 0, at = null; const open = (x, q, a) => { let n = 0; while (n < 40) { const gx = Math.floor((x - Math.sin(a) * n) / CELL), gz = Math.floor((q - Math.cos(a) * n) / CELL); n += CELL; const hx = Math.floor((x - Math.sin(a) * n) / CELL), hz = Math.floor((q - Math.cos(a) * n) / CELL); if (gx !== hx && BR.edgeW(Math.max(gx, hx), gz, P.s) === 1 || gz !== hz && BR.edgeN(hx, Math.max(gz, hz), P.s) === 1) break; } return n; };
       for (let b = -d; b <= d; b++) for (let a = -d; a <= d; a++) { if (Math.max(Math.abs(a), Math.abs(b)) !== d || BR.themeAt(P.bx + a, P.bz + b, P.s) !== z) continue; for (const w of BR.blockAt(P.bx + a, P.bz + b, P.s).walks) { const lx = w.x1 - w.x0, lz = w.z1 - w.z0; if (w.kind !== 'way' || Math.max(lx, lz) <= top) continue; top = Math.max(lx, lz); const x = (P.bx + a) * SIDE + (w.x0 + w.x1) / 2, q = (P.bz + b) * SIDE + (w.z0 + w.z1) / 2, y0 = lx > lz ? Math.PI / 2 : 0; at = { x, z: q, s: P.s, yaw: open(x, q, y0) >= open(x, q, y0 + Math.PI) ? y0 : y0 + Math.PI }; } }
@@ -214,7 +218,7 @@ BR.module(function (BR) {
     game.power += (want - game.power) * (1 - Math.exp(-dt * (want < 1 ? 14 : 5))); const pw = game.power * (want === 1 && game.power < 0.97 && Math.random() < 0.3 ? 0.55 : 1); view.U.uPower.value = pw; view.U.uFault.value = clamp(1 - game.power * 1.4, 0, 1);
 
     // eyes adapt, slowly and only partly
-    let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0][near.theme];
+    let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0, 0][near.theme];
     if (outside) { l = player.below ? 0.42 : player.indoors ? 1.0 : 3.3; w = 1; } else {                                                  // looks ahead and to both sides, as far as the next wall, and minds what is bright more than what is dark
       const see1 = (x, z) => { if (world.lightAt(x, z, player.s, lamp)) { l += Math.pow((lamp[0] * 0.3 + lamp[1] * 0.6 + lamp[2] * 0.1) * BR.lerp(game.power, 1, natural), 1.7); w++; } }; see1(px, pz);
       for (const side of [0, 0.6, -0.6]) {

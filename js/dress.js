@@ -18,6 +18,7 @@ BR.module(function (BR) {
     saturn: [0, 1600, 512, 320, 1.25, 0.78], inlayGlobe: [512, 1600, 500, 320, 2.0, 1.28], inlayRing: [1024, 1600, 500, 320, 2.0, 1.28], motif: [1536, 1600, 128, 80, 0.15, 0.094],
     asmBoot: [1664, 1440, 384, 240, 1.05, 0.656], asmPaint: [1664, 1680, 384, 240, 1.05, 0.656], asmScan: [512, 1408, 384, 192, 1.05, 0.525], asmRoom: [896, 1408, 384, 192, 1.05, 0.525],
     asmHalt: [0, 1920, 512, 128, 1.4, 0.35], asmPrint: [512, 1920, 512, 128, 1.4, 0.35], asmKey: [1024, 1920, 512, 128, 1.4, 0.35], asmTime: [1536, 1920, 512, 128, 1.4, 0.35], asmWake: [256, 896, 512, 128, 1.4, 0.35],
+    shops: [512, 1280, 256, 64, 1.24, 0.31], limit: [512, 1344, 256, 64, 2.0, 0.5], arrow: [1536, 1696, 128, 224, 0.85, 1.9], parked: [0, 1536, 512, 64, 2.3, 0.29],
   };
 
   // ---- walls seen from inside ------------------------------------------------------------------
@@ -69,7 +70,7 @@ BR.module(function (BR) {
 
   // ---- lamps -----------------------------------------------------------------------------------
   function lamps(L, rng, r) {
-    const P = PLACES[r.theme], lofty = r.n > 1 && r.last; if (r.light === 'black') return;
+    if (r.decks) return BR.garage.lamps(L, rng, r); const P = PLACES[r.theme], lofty = r.n > 1 && r.last; if (r.light === 'black') return;
     const add = o => L.lamps.push(Object.assign({ room: r.id, on: 1, flick: 0, buzz: 0, hw: 0.6, hd: 0.6, c: P.light, i: 1, reach: lofty ? 14 : 9, lofty, kind: 'panel' }, o));
     const hum = k => (rng.chance(0.5) ? r.hum * rng.range(0.6, 1.3) * (k || 1) : 0);   // many lamps make no sound at all
     const ceilings = fn => each(L, r, (x, z) => { const h = L.cel[x + z * N]; if (h !== HIGH) fn(x, z, h, (x + 0.5) * CELL, (z + 0.5) * CELL); });
@@ -107,10 +108,10 @@ BR.module(function (BR) {
   // On every second line of the maze, counted from the block's corner, so they line up from room to room, from storey to
   // storey, and across the borders of the great halls
   function columns(L, r, kind) {
-    const { every, s } = r.cols, fl = r.steps ? BR.flightBox(r).all : null, out = [];
+    const { every, s, ex = every, ez = every } = r.cols, fl = r.steps ? BR.flightBox(r).all : null, out = [];
     const own = (x, z) => x >= 0 && z >= 0 && x < N && z < N && L.cell[x + z * N] === r.id;
     for (let z = r.z0; z < r.z1; z += 1) for (let x = r.x0; x < r.x1; x += 1) {
-      if (x % every || z % every || !own(x, z)) continue;
+      if (x % ex || z % ez || !own(x, z)) continue;
       const w = x === 0 ? L.ex[z * M1] === E.OPEN && r.vast : own(x - 1, z), n = z === 0 ? L.ez[x] === E.OPEN && r.vast : own(x, z - 1); if (!w || !n) continue;
       let ok;
       if (x > 0 && z > 0) ok = own(x - 1, z - 1);
@@ -193,6 +194,7 @@ BR.module(function (BR) {
 
   // ---- one room each ---------------------------------------------------------------------------
   const DRESS = {
+    [Z.GARAGE](L, rng, r) { BR.garage.dress(L, rng, r); },
     [Z.YELLOW](L, rng, r) {
       if (r.cols) columns(L, r);
       if (r.k > 0 || r.light === 'black') return;
@@ -431,7 +433,7 @@ BR.module(function (BR) {
     for (let x = 0; x < N; x++) for (const [z, d] of [[0, 2], [N - 1, 3]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });
     for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
   }
-  BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower };   // for streets.js
+  BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower, runs, claim, free, columns };   // for streets.js and garage.js
   // Two platforms with stone stairs up to them. Local axes: u along the stairs, v across, turned in quarters
   function tower(L, M, r) {
     const T = M.tower, k = T.turn, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k], at = (u, v) => [T.x + u * c - v * s, T.z + u * s + v * c], rect = (u0, u1, v0, v1) => { const a = at(u0, v0), b = at(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };
@@ -463,12 +465,13 @@ BR.module(function (BR) {
   const seedOf = () => BR.getSeed();
   BR.saturnPull = function (bx, bz, s) { const S = BR.saturn(); return S ? clamp(1.7 - Math.hypot(S.bx - bx, S.bz - bz) * 0.28 - (S.s === s ? 0 : 0.35), 0.45, 1.7) : 0; };
   function traces(L, rng, r) {
-    if (r.k > 0 || r.saturn || r.kind === 'tunnel') return; const k = BR.saturnPull(L.bx, L.bz, L.s), walls = singles(L, r).filter(f => !L.busy.has(wallKey(f.x, f.z, f.d))), at = () => rng.pick(walls), lit = r.light !== 'black', gold = { tint: [1.0, 0.62, 0.16] }, pale = { tint: [0.98, 0.86, 0.58] }, inlay = (f, u, y, q, a, b) => { ink(L, 'inlayGlobe', f, u, y, q, 0, a); ink(L, 'inlayRing', f, u, y, q, 0.001, b); L.busy.add(wallKey(f.x, f.z, f.d)); };
+    if ((r.k > 0 && !r.decks) || r.saturn || r.kind === 'tunnel') return; const k = BR.saturnPull(L.bx, L.bz, L.s), walls = singles(L, r).filter(f => !L.busy.has(wallKey(f.x, f.z, f.d))), at = () => rng.pick(walls), lit = r.light !== 'black', gold = { tint: [1.0, 0.62, 0.16] }, pale = { tint: [0.98, 0.86, 0.58] }, inlay = (f, u, y, q, a, b) => { ink(L, 'inlayGlobe', f, u, y, q, 0, a); ink(L, 'inlayRing', f, u, y, q, 0.001, b); L.busy.add(wallKey(f.x, f.z, f.d)); };
     if (!walls.length && r.theme !== Z.CAVE && r.theme !== Z.VIOLET) return;
     if (r.theme === Z.YELLOW) {
       if (lit && rng.chance(0.55 * k)) for (let i = 1 + rng.int(3); i > 0; i--) ink(L, 'motif', at(), rng.range(-1.4, 1.4), rng.range(0.9, 2.2), 1, 0, { tint: [0.74, 0.68, 0.50] });   // hardly there: a ringed one among the paper's lozenges
       if (rng.chance(0.075 * k)) { const f = at(); ink(L, 'saturn', f, rng.range(-0.7, 0.7), rng.range(1.2, 1.9), rng.range(0.6, 1.15)); L.busy.add(wallKey(f.x, f.z, f.d)); }
     } else if (r.theme === Z.FLOOD) { const cols = L.pillars.filter(p => p.room === r.id && p.face === undefined); if (cols.length && rng.chance(0.5 * k)) { const f = pillarFace(rng.pick(cols), rng.int(4)); if (rng.chance(0.5)) ink(L, 'saturn', f, 0, 1.45, 1.3); else inlay(f, 0, 1.55, 0.85, { tint: [0.95, 0.62, 0.20] }, { tint: [0.30, 0.42, 0.50] }); } }
+    else if (r.decks) { if (rng.chance(0.22 * k)) { const f = at(); ink(L, 'saturn', f, rng.range(-0.6, 0.6), rng.range(1.75, 2.0), rng.range(0.6, 0.95), 0, { tint: [0.10, 0.10, 0.11] }); L.busy.add(wallKey(f.x, f.z, f.d)); } }
     else if (r.theme === Z.MINT) { if (r.area > 6 && rng.chance(0.45 * k)) inlay(at(), 0, 1.65, 1.15, gold, { tint: [0.30, 0.60, 0.52] }); }
     else if (r.theme === Z.NIGHT) { if (r.area > 4 && rng.chance(0.5 * k)) { const f = at(); inlay(f, 0, 1.7, 1.2, { tint: [1.25, 0.86, 0.34], gain: 2.6 }, { tint: [1.1, 1.05, 0.9], gain: 1.8 }); } }
     else if (r.theme === Z.CAVE) { if (r.isle) { const q = r.isle, X = (q.x0 + q.x1) / 2, Q = (q.z0 + q.z1) / 2, w = L.walks.find(w => w.room === r.id && w.kind === 'land' && w.x0 >= q.x0 - 0.01 && w.x1 <= q.x1 + 0.01 && w.z0 >= q.z0 - 0.01 && w.z1 <= q.z1 + 0.01); if (w) L.inks.push({ id: 'saturn', flat: true, turn: r.sky.ax, x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2, y: w.y1, w: 2.2, h: 1.38, tint: [0.42, 0.42, 0.40] }); } }   // cut into the stone where the light falls

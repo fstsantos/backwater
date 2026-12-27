@@ -59,6 +59,12 @@ BR.module(function (BR) {
         const X0 = bx * B + r.x0, X1 = bx * B + r.x1, Z0 = bz * B + r.z0, Z1 = bz * B + r.z1, near = Math.hypot(Math.max(X0 * CELL - x, 0, x - X1 * CELL), Math.max(Z0 * CELL - z, 0, z - Z1 * CELL));
         // The sea and the lawns are looked across from end to end: their walls stand at full height as far as anything is built, or one would see over them. The ceiling between them is painted (endless, sky)
         if (r.theme === BR.Z.SEA || r.theme === BR.Z.MEADOW) for (let q = r.s0; q < r.s0 + r.n; q++) if (q !== s) for (let cz = Math.floor(Z0 / N); cz * N <= Z1; cz++) for (let cx = Math.floor(X0 / N); cx * N <= X1; cx++) if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= R && !seen.has(name(cx, cz, q)) && this.walled(cx, cz, q, r.theme)) put(cx, cz, q, 40);
+        if (r.decks) {                                     // the floors of a garage see one another only where a ramp comes up
+          if (!r.ramp) continue; const [a, b, c, d] = r.ramp.ax ? [r.ramp.v, 3, r.ramp.v + 4, 13] : [3, r.ramp.v, 13, r.ramp.v + 4], x0 = (bx * B + a) * CELL, z0 = (bz * B + b) * CELL, x1 = (bx * B + c) * CELL, z1 = (bz * B + d) * CELL, gap = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); if (gap > 32) continue;
+          for (const q of [s - 1, s + 1]) if (q >= r.s0 && q < r.s0 + r.n) { for (let cz = bz * 2 - 1; cz < bz * 2 + 3; cz++) for (let cx = bx * 2 - 1; cx < bx * 2 + 3; cx++) put(cx, cz, q, 5); if (gap < 7) for (let e = -R; e <= R; e++) for (let f = -R; f <= R; f++) put(pcx + f, pcz + e, q, 14); }   // from the ramp itself one looks along the whole of the next floor
+          if (gap < 1 && s + 2 < r.s0 + r.n) for (let cz = bz * 2 - 1; cz < bz * 2 + 3; cz++) for (let cx = bx * 2 - 1; cx < bx * 2 + 3; cx++) put(cx, cz, s + 2, 20);   // and from its top up the one beside it
+          continue;
+        }
         const span = r.well ? (near < 6 ? 2 : near < 16 ? 1 : 0) : near < 9 ? 5 : near < 22 ? 1 : 0; if (!span) continue;   // from outside, a doorway shows little of what is above
         for (let q = r.s0; q < r.s0 + r.n; q++) {
           if (q === s || Math.abs(q - s) > span) continue;
