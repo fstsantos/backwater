@@ -361,7 +361,7 @@ BR.module(function (BR) {
     // Things
     for (const p of L.props) {
       const r = p.room === undefined ? room(clamp(Math.floor(p.x / CELL), 0, N - 1), clamp(Math.floor(p.z / CELL), 0, N - 1)) : L.rooms[p.room]; g.zone = r.theme;
-      if (p.kind === 'ball') toys.push({ kind: 'ball', x: p.x, y: p.y, z: p.z, c: p.c, r: p.r, afloat: !!p.afloat, s: p.s || 0, sea: r.sea, zone: r.theme });
+      if (p.kind === 'ball') toys.push({ kind: 'ball', x: p.x, y: p.y, z: p.z, c: p.c, r: p.r, afloat: !!p.afloat, tub: !!p.tub, s: p.s || 0, sea: r.sea, zone: r.theme });
       else if (p.kind === 'wheel') toys.push({ kind: 'wheel', x: p.x, y: p.y, z: p.z, ringed: p.ringed });
       else if (p.kind === 'bulge') { extent(g, r, r.bed, r.ceil); S.bulge(g, p, r); }
       else { extent(g, r, p.y, L.cel[clamp(Math.floor(p.x / CELL), 0, N - 1) + clamp(Math.floor(p.z / CELL), 0, N - 1) * N]); g.mat(p.kind === 'head' ? T.MARBLE : T.PLUSH, W1); g.put(BR.sculpt(p.kind), p.x, p.y, p.z, p.r, p.k);
@@ -371,7 +371,7 @@ BR.module(function (BR) {
         if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz); m.zone = 0; }
-    if (K.garage) BR.garage.build(g, m, L, ox, oz);
+    if (K.garage) BR.garage.build(g, m, L, ox, oz, toys);
     if (L.meadow && L.meadow.lone) for (const p of L.meadow.lone) if (p.x >= ox && p.z >= oz && p.x < ox + CHUNK && p.z < oz + CHUNK) { m.zone = Z.MEADOW; for (const [x, z, w] of p.feet) blot(m, x - ox, p.y + 0.01, z - oz, w, w, 0.35); m.zone = 0; g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.lone(g, Object.assign({}, p, { x: p.x - ox, z: p.z - oz })); }
     if (L.meadow && L.meadow.tower) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }
 

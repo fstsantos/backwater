@@ -123,11 +123,13 @@ BR.module(function (BR) {
     { const r = new Rng(BR.hash(L.bx * 13 + L.s, L.bz, seed + 882)); M.yards = M.yards.filter(y => {
         const kind = r.pick(y.aside ? ['bath', 'pool', 'pool', 'table', 'grill', 'kennel'] : ['line', 'line', 'line', 'swing', 'swing', 'bath', 'pool', 'pool', 'table', 'table', 'grill', 'kennel']), say = r.f(), side = r.sign ? r.sign() : r.chance(0.5) ? 1 : -1, wide = { bath: 0.5, grill: 0.5, kennel: 0.9, pool: 1.15, table: 1.5 }[kind] || 2.5, deep = { pool: 1.15, table: 1.5, kennel: 0.9 }[kind] || 0.6; y.kind = kind; y.seed = say; if (say > 0.62) return false; if (y.v) y.z += y.aside * side; else y.x += y.aside * side; y.y = lawn(M, y.x, y.z);
         for (const a of [-wide, 0, wide]) for (const b of [-deep, deep]) { const x = y.x + (y.v ? b : a), z = y.z + (y.v ? a : b); if (x < 1 || z < 1 || x > SIDE - 1 || z > SIDE - 1 || tile(M, x, z) !== LAWN || M.trees.some(t => Math.hypot(t.x - x, t.z - z) < 1.3) || M.fences.concat(M.hedges).some(f => x > f.x0 - 0.5 && x < f.x1 + 0.5 && z > f.z0 - 0.5 && z < f.z1 + 0.5) || kit.wellGap(M, x, z) < 1) return false; }
-        const at = (a, b, q, h) => kit.round(L, y.x + (y.v ? b : a), y.z + (y.v ? a : b), q, -1, y.y + h); if (y.kind === 'line') for (const k of [-1, 1]) at(k * 2.3, 0, 0.05, 2); else if (y.kind === 'bath') at(0, 0, 0.27, 0.8); else if (y.kind === 'pool') at(0, 0, 1.0, 0.42); else if (y.kind === 'grill') at(0, 0, 0.28, 0.95); else if (y.kind === 'kennel') { const e = y.v ? [0.52, 0.42] : [0.42, 0.52]; L.solids.push({ x0: y.x - e[0], x1: y.x + e[0], z0: y.z - e[1], z1: y.z + e[1], y0: -1, y1: y.y + 0.95 }); } else if (y.kind === 'table') { at(0, 0, 0.46, 0.72); for (const [a, b, , down] of seats(y)) at(a, b, down ? 0.36 : 0.24, down ? 0.5 : 0.85); } else for (const k of [-1, 1]) for (const e of [-1, 1]) at(k * 1.5, e * 0.62, 0.06, 1.2);
+        const at = (a, b, q, h) => kit.round(L, y.x + (y.v ? b : a), y.z + (y.v ? a : b), q, -1, y.y + h); if (y.kind === 'line') for (const k of [-1, 1]) at(k * 2.3, 0, 0.05, 2); else if (y.kind === 'bath') at(0, 0, 0.27, 0.8); else if (y.kind === 'pool') kit.solid(L, { x0: y.x - 1, x1: y.x + 1, z0: y.z - 1, z1: y.z + 1, round: true, hollow: TUB, y0: -1, y1: y.y + 0.42 }); else if (y.kind === 'grill') at(0, 0, 0.28, 0.95); else if (y.kind === 'kennel') { const e = y.v ? [0.52, 0.42] : [0.42, 0.52]; L.solids.push({ x0: y.x - e[0], x1: y.x + e[0], z0: y.z - e[1], z1: y.z + e[1], y0: -1, y1: y.y + 0.95 }); } else if (y.kind === 'table') { at(0, 0, 0.46, 0.72); for (const [a, b, , down] of seats(y)) at(a, b, down ? 0.36 : 0.24, down ? 0.5 : 0.85); } else for (const k of [-1, 1]) for (const e of [-1, 1]) at(k * 1.5, e * 0.62, 0.06, 1.2);
+        // in more than half of the pools a ball, that floats there (World.roll)
+        if (y.kind === 'pool') { const q = new Rng(Math.floor(y.seed * 1e9)); q.f(); if (q.chance(0.55)) { const a = q.f() * 6.28, d = q.range(0.2, 0.62); L.props.push({ kind: 'ball', tub: true, afloat: true, x: y.x + Math.cos(a) * d, z: y.z + Math.sin(a) * d, y: y.y + 0.33, c: q.pick([0, 2, 1]), r: 0.10, s: a }); } }
         // what of it lies between the lawn and the sun, as discs: x, z, height, radius
         y.casts = ({ bath: [[0, 0, 0.75, 0.33]], pool: [[0, 0, 0.30, 0.98]], grill: [[0, 0, 0.72, 0.27]], kennel: [[0, 0.2, 0.68, 0.40], [0, -0.2, 0.68, 0.40], [0, 0.25, 0.3, 0.42], [0, -0.25, 0.3, 0.42]], table: [[0, 0, 0.68, 0.50], ...seats(y).map(q => [q[0], q[1], 0.42, 0.24])] }[y.kind] || []).map(([a, b, h, q]) => [y.x + (y.v ? b : a), y.z + (y.v ? a : b), y.y + h, q]);
         return true;
-      }); }
+      }); M.tubs = M.yards.filter(y => y.kind === 'pool'); }
   }
 
   // ---- the lie of the land ---------------------------------------------------------------------
@@ -144,8 +146,10 @@ BR.module(function (BR) {
   function ramp(M, x, z) { for (const h of M.houses) { const c = h.cellar; if (c && within(c, x, z)) return -DEPTH * (1 - clamp(Math.abs((c.along ? x : z) - c.wall) / RUN, 0, 1)); } return 0; }
   const below = (M, x, z) => M.houses.some(h => h.cellar && within(h, x, z));
   // The same for somebody dy above the lawn: whoever is well below it is in a cellar
-  function stand(M, x, z, dy, Y, out) { if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } return height(M, x, z); }
-  const tread = (M, x, z, dy) => { const t = tile(M, x, z); if (t === LAWN) return null; if (t !== HOUSE || dy <= -0.5) return 'stone'; const H = M.houses.find(h => within(h, x, z)); return H && dy < 1 && boards(H) ? 'stone' : 'carpet'; };
+  // The paddling pools: one can jump over the rim, which gives a little under the feet, and stands on their floor. [the pool, how far from its middle]
+  const TUB = 0.79, FULL = 0.30; function tub(M, x, z) { if (M.tubs) for (const y of M.tubs) { const d = Math.hypot(x - y.x, z - y.z); if (d < 0.97) return [y, d]; } return null; }
+  function stand(M, x, z, dy, Y, out) { const q = tub(M, x, z); if (q) return q[0].y + (q[1] < TUB ? 0.02 : 0.44); if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } return height(M, x, z); }
+  const tread = (M, x, z, dy) => { const t = tile(M, x, z); if (t === LAWN) return tub(M, x, z) ? 'rubber' : null; if (t !== HOUSE || dy <= -0.5) return 'stone'; const H = M.houses.find(h => within(h, x, z)); return H && dy < 1 && boards(H) ? 'stone' : 'carpet'; };
   // Half of the houses have floorboards on the ground floor, shown by texture coordinates 100 m off (see surfFS): of which wood
   function boards(H) { const r = H.rnd * 41.7 % 1; return r < 0.22 ? [0.70, 0.46, 0.27] : r < 0.38 ? [0.44, 0.27, 0.16] : r < 0.50 ? [0.80, 0.64, 0.46] : null; }
 
@@ -549,7 +553,7 @@ BR.module(function (BR) {
 
   // The two chairs of a garden table: where, which way they face, and whether this one has fallen over
   const seats = p => { const t = p.seed * 97 % 6.2832, u = t + 2.2 + p.seed * 31 % 1.2; return [[Math.sin(t) * 0.72, Math.cos(t) * 0.72, t, false], [Math.sin(u) * 1.12, Math.cos(u) * 1.12, u + 0.5, p.seed * 53 % 1 < 0.6]]; };
-  function yardThing(g, p, ox, oz) {
+  function yardThing(g, m, M, p, ox, oz) {
     const r = new Rng(Math.floor(p.seed * 1e9)), P = (a, y, b) => [p.x - ox + (p.v ? b : a), p.y + y, p.z - oz + (p.v ? a : b)], N = (a, y, b) => (p.v ? [b, y, a] : [a, y, b]), rust = [0.40, 0.26, 0.19], post = [0.60, 0.61, 0.60]; g.fine = false;
     if (p.kind === 'line') {
       const w = 2.3, top = 1.92, sag = a => top + 0.03 - 0.09 * (1 - a * a / (w * w)); g.mat(T.PAINT, post); for (const k of [-1, 1]) { g.tube([P(k * w, -0.4, 0), P(k * w, top, 0)], 0.032, 8); g.tube([P(k * w, top, -0.55), P(k * w, top, 0.55)], 0.024, 7); }
@@ -559,12 +563,11 @@ BR.module(function (BR) {
         g.mat(T.PAINT, [1.10, 1.07, 1.01]); for (const s of [-1, 1]) { let last = -1; for (let j = 0; j <= ny; j++) { const row = g.v; for (let i = 0; i <= nx; i++) { const A = at(Math.max(0, i - 1), j), B = at(Math.min(nx, i + 1), j), e = at(i, j), da = B[0] - A[0], db = B[2] - A[2], l = Math.hypot(da, db, 0.25 * da) || 1, n = N(-db / l * s, 0.25 * da / l, da / l * s), c = P(e[0], e[1], e[2]); g.vert(c[0], c[1], c[2], n[0], n[1], n[2], i * 0.08, j * 0.2, s * N(0, 0, 1)[2] * BR.SUN[2] + s * N(0, 0, 1)[0] * BR.SUN[0] > 0 ? 1 : 0.72); } if (last >= 0) g.weave(last, row, nx); last = row; } }
         g.fine = true; g.mat(T.PAINT, [0.66, 0.48, 0.30]); for (const u of [-0.92, 0, 0.92]) { const a = c + u * hw, e = P(a, sag(a) - 0.035, 0); g.box(e[0], e[1], e[2], 0.014, 0.07, 0.030); } g.fine = false;
       }
-    } else if (p.kind === 'pool') {                        // a paddling pool: three rings of air, full to a hand's breadth under the rim, and nobody in it
+    } else if (p.kind === 'pool') {                        // a paddling pool: three rings of air, full to a hand's breadth under the rim. Its water is drawn with the panes of the windows (paddle() in shaders.js), the ball in it is a toy of its own
       const c = P(0, 0, 0), dye = [[[0.06, 0.36, 0.95], [1.02, 1.02, 1.0]], [[0.98, 0.80, 0.06], [0.05, 0.62, 0.86]], [[0.95, 0.20, 0.42], [1.02, 1.02, 1.0]]][Math.floor(p.seed * 61 % 1 * 3)], n = 40, ring = (R, y, q) => { const path = []; for (let i = -1; i <= n + 1; i++) { const a = i / n * 6.283185307; path.push([c[0] + Math.cos(a) * R, c[1] + y, c[2] + Math.sin(a) * R]); } g.tube(path, q, 14); };
       for (let i = 0; i < 3; i++) { g.mat(T.PLUSH, dye[i & 1], 0, 4); ring(0.90 - 0.012 * i, 0.085 + i * 0.140, 0.092); }
-      g.mat(T.METAL, [0.34, 0.62, 0.70]); const y = c[1] + 0.300, v = g.vert(c[0], y, c[2], 0, 1, 0, 0, 0); for (let i = 0; i <= n; i++) { const a = i / n * 6.283185307; g.vert(c[0] + Math.cos(a) * 0.84, y, c[2] + Math.sin(a) * 0.84, 0, 1, 0, Math.cos(a), Math.sin(a)); } for (let i = 1; i <= n; i++) g.tri(v, v + i + 1, v + i);
+      m.fine = true; m.mat(0, dye[0], 0, 12); const y = c[1] + FULL, sun = (x, z) => 1 - shadow(M, p.x + x, y + 0.25, p.z + z), v = m.vert(c[0], y, c[2], 0, 1, 0, 0, 0, sun(0, 0)); for (let i = 0; i <= n; i++) { const a = i / n * 6.283185307, x = Math.cos(a) * 0.84, z = Math.sin(a) * 0.84; m.vert(c[0] + x, y, c[2] + z, 0, 1, 0, x, z, sun(x, z)); } for (let i = 1; i <= n; i++) m.tri(v, v + i + 1, v + i); m.fine = false;
       g.fine = true; g.mat(T.PLUSH, dye[0], 0, 4); { const a = r.f() * 6.28, q = [Math.cos(a), Math.sin(a)]; g.tube([[c[0] + q[0] * 0.95, c[1] + 0.40, c[2] + q[1] * 0.95], [c[0] + q[0] * 1.02, c[1] + 0.43, c[2] + q[1] * 1.02]], 0.014, 7); } g.fine = false;   // the valve
-      if (r.chance(0.55)) { const a = r.f() * 6.28, q = r.range(0.2, 0.62); g.mat(T.PLUSH, r.pick([[1.0, 0.09, 0.06], [0.97, 0.80, 0.04], [0.10, 0.70, 0.20]]), 0, 4); g.sphere(c[0] + Math.cos(a) * q, y + 0.03, c[2] + Math.sin(a) * q, 0.10, 18); }
     } else if (p.kind === 'table') {                       // white plastic, the kind that stands behind every house
       const PLASTIC = [1.0, 1.0, 0.97], c = P(0, 0, 0); g.mat(T.PLUSH, PLASTIC, 0, 4); g.lathe(c[0], c[2], [[0.47, c[1] + 0.655], [0.50, c[1] + 0.66], [0.505, c[1] + 0.69], [0.49, c[1] + 0.705], [0.45, c[1] + 0.697], [0.022, c[1] + 0.697]], 30, { smooth: false }); g.lathe(c[0], c[2], [[0.022, c[1] + 0.66], [0.47, c[1] + 0.655]], 30);
       for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * 6.2832 + p.seed * 9; g.tube([P(Math.cos(a) * 0.30, 0.67, Math.sin(a) * 0.30), P(Math.cos(a) * 0.40, -0.08, Math.sin(a) * 0.40)], 0.023, 8); } g.mat(T.PAINT, [0.05, 0.05, 0.05]); g.lathe(c[0], c[2], [[0.022, c[1] + 0.698], [0, c[1] + 0.698]], 10);
@@ -705,7 +708,7 @@ BR.module(function (BR) {
     // Joints across the concrete of the drives, two tracks where tyres have been, and where a car used to stand, what dripped from it
     for (const d of M.drives) { const [x0, z0, x1, z1] = d.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; if (!own(cx, cz)) continue; const l = (d.v ? x1 - x0 : z1 - z0) / 2, h = (d.v ? z1 - z0 : x1 - x0) / 2, r = new Rng(BR.hash(Math.round(cx * 10), Math.round(cz * 10), 5)), lay = (id, a, b, ha, hb, t) => { const x = cx - ox + (d.v ? a : b), z = cz - oz + (d.v ? b : a), q = d.v ? [ha, hb] : [hb, ha]; mark(m, id, [x - q[0], 0.010, z - q[1]], [2 * q[0], 0, 0], [0, 0, 2 * q[1]], [0, 1, 0], [t, t, t * 0.985], 0); };
       for (const a of [-l / 3, l / 3]) lay('patch', a, 0, 0.011, h, 0.42); for (const b of [-0.76, 0.76]) lay('patch', 0, b + r.range(-0.05, 0.05), l, 0.13, 0.90); if (r.chance(0.7)) { const a = d.sg * l * r.range(0.25, 0.5); for (let i = 0; i < 5; i++) { const q = i ? r.range(0.05, 0.16) : r.range(0.24, 0.38); lay('blob', a + (i ? r.range(-0.4, 0.4) : 0), (i ? r.range(-0.35, 0.35) : 0), q, q * r.range(0.7, 1), i ? 0.50 : 0.62); } } }
-    for (const p of M.yards) if (own(p.x, p.z)) yardThing(g, p, ox, oz);
+    for (const p of M.yards) if (own(p.x, p.z)) yardThing(g, m, M, p, ox, oz);
     for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) frontThings(g, m, M, h, ox, oz, blot, cast);
     for (const p of M.hoops) if (own(p.x, p.z)) {          // a basketball hoop at the end of a drive
       const x = p.x - ox, z = p.z - oz, X = d => x + p.nx * d, Q = d => z + p.nz * d, v = p.nx !== 0, box = (d, y, w, h, t) => g.box(X(d), y, Q(d), v ? t : w, h, v ? w : t); blot(x, z, 0.22); cast(p.x, p.z, [[0, 0.045], [3.05, 0.045], [3.30, 0.04, p.nx * 0.3, p.nz * 0.3]]); { const e = (k, h) => [h, 0.41 * BR.SUN[v ? 0 : 2] / BR.SUN[1] * 0.72, p.nx * 0.52 + (v ? 0 : k), p.nz * 0.52 + (v ? k : 0)]; cast(p.x, p.z, [e(-0.6, 3.35), e(0.6, 3.35)]); } g.mat(T.PAINT, [0.34, 0.37, 0.40]); g.tube([[x, -0.05, z], [x, 3.05, z], [X(0.16), 3.28, Q(0.16)], [X(0.5), 3.34, Q(0.5)]], 0.045, 9);
@@ -769,5 +772,5 @@ BR.module(function (BR) {
     }
   }
 
-  BR.streets = { plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE };
+  BR.streets = { tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE };
 }, true);

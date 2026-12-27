@@ -14,10 +14,10 @@ BR.module(function (BR) {
   BR.World = class {
     constructor(view) {
       this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
-      this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
+      this.trolleys = new BR.Trolleys(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
-    clear() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
-    drop(c) { for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
+    clear() { for (const c of this.chunks.values()) this.drop(c); this.trolleys.clear(); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
+    drop(c) { this.trolleys.leave(c); for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
     get(cx, cz, s) { return this.chunks.get(name(cx, cz, s)); }
 
     // Baked light still in the textures need not be made again
@@ -33,15 +33,16 @@ BR.module(function (BR) {
         if (all > main) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.boundingSphere = g.boundingSphere; h.setDrawRange(main, all - main); add(h, glass, 2).userData.mark = true; }
       }
       const loose = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; scene.add(m); meshes.push(m); return m; };
-      const toys = d.toys.map(t => {
-        const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
+      const toys = d.toys.filter(t => t.kind !== 'trolley').map(t => {
+        const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, tub: t.tub ? BR.tubAt(X + t.x, Q + t.z, d.s) : null, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
       });
-      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++;
+      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley'));
     }
     // Geometry shared by all toys of a kind
     shape(k) {
       let g = this.geo.get(k); if (g) return g;
-      if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.05, 0.045, 0.04], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
+      if (k.startsWith('trolley')) { const [, part, n, ramp] = k.split(','); g = geometry(BR.garage.trolleys(part, +n, ramp === '1')); }
+      else if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.05, 0.045, 0.04], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
       else if (k === 'sun') {                              // a disc in full shade with a narrow soft rim
         const q = BR.INK.blob, m = new BR.Geo(200), mid = [(q[0] + q[2] / 2) / 2048, (q[1] + q[3] / 2) / 2048], out = [(q[0] + 2) / 2048, mid[1]], P = (i, r) => [Math.cos(i / 28 * 6.283185307) * r, 0, Math.sin(i / 28 * 6.283185307) * r]; m.mat(0, [0.27, 0.29, 0.34], 0);
         for (let i = 0; i < 28; i++) { m.quad([0, 0, 0], P(i, 0.44), P(i + 1, 0.44), [0, 0, 0], [0, 1, 0], [mid, mid, mid, mid]); m.quad(P(i, 0.44), P(i, 0.56), P(i + 1, 0.56), P(i + 1, 0.44), [0, 1, 0], [mid, out, out, mid]); } g = geometry(m.done());
@@ -171,11 +172,17 @@ BR.module(function (BR) {
       }
       if (dirty) f.needsUpdate = true;
       for (const c of this.chunks.values()) if (!c.off) for (const o of c.toys) if (o.kind === 'wheel') { o.spin += (0.10 - o.spin) * Math.min(1, dt * 0.2); const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 2.1 && player.s === o.s) o.spin += Math.hypot(player.vx, player.vz) * dt * 0.35; o.m.rotation.y += o.spin * dt; } else this.roll(o, t, dt, player);
+      this.trolleys.move(dt, player);
     }
     // A ball: adrift on the water, or rolling where you kick it
     roll(o, t, dt, p) {
       const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 0.01; if (d > 45) return; const Y = o.s * RISE, reach = 0.29 + o.r;
       if (d < reach && p.s === o.s && p.y < o.y + o.r && p.y + 1.8 > o.y - o.r) { const v = Math.max(0.8, (p.vx * dx + p.vz * dz) / d); o.vx += dx / d * v * (o.afloat ? 0.7 : 1.35); o.vz += dz / d * v * (o.afloat ? 0.7 : 1.35); o.x = p.x + dx / d * reach; o.z = p.z + dz / d * reach; if (!o.afloat) o.vy = Math.max(o.vy, v * 0.18); this.kicked = v; }
+      if (o.tub) {                                           // in a paddling pool: it never leaves it, and rides the waves of whoever jumps in
+        const q = o.tub, k = Math.exp(-dt * 0.9), room = 0.79 - o.r; let stir = 0; for (const r of p.ripples) if (r && Math.hypot(r[0] - q.x, r[1] - q.z) < 1) stir += r[3] * Math.exp(-Math.max(0, t % 3600 - r[2]) * 0.85); stir = Math.min(stir, 1.7);
+        o.vx = (o.vx + Math.sin(t * 0.21 + o.seed * 3) * 0.02 * dt) * k; o.vz = (o.vz + Math.cos(t * 0.17 + o.seed * 5) * 0.02 * dt) * k; o.x += o.vx * dt; o.z += o.vz * dt; const ux = o.x - q.x, uz = o.z - q.z, l = Math.hypot(ux, uz); if (l > room) { const vn = (o.vx * ux + o.vz * uz) / l; if (vn > 0) { o.vx -= 1.5 * vn * ux / l; o.vz -= 1.5 * vn * uz / l; } o.x = q.x + ux / l * room; o.z = q.z + uz / l * room; }
+        const h = q.top + o.r * 0.3 + stir * 0.018 * Math.sin(t * 7.3 + o.seed); o.y += (h - o.y) * (1 - Math.exp(-dt * 12)); o.m.rotation.set(Math.sin(t * 1.1 + o.seed) * (0.10 + stir * 0.25), o.seed + t * 0.05, Math.cos(t * 0.9 + o.seed) * (0.10 + stir * 0.25)); this.show(o); return;
+      }
       const sea = BR.seaAt(o.x, o.z, o.s), wet = sea !== null; o.afloat = wet && o.y < Y + sea + o.r;
       if (o.afloat) { o.vx += Math.sin(t * 0.13 + o.seed * 3) * 0.02 * dt; o.vz += Math.cos(t * 0.11 + o.seed * 5) * 0.02 * dt; }
       const drag = Math.exp(-dt * (o.afloat ? 0.8 : o.zone === BR.Z.YELLOW || o.zone === BR.Z.MEADOW ? 0.75 : 0.35)); o.vx *= drag; o.vz *= drag; const sp = Math.hypot(o.vx, o.vz), n = Math.max(1, Math.ceil(sp * dt / 0.1));
@@ -233,10 +240,10 @@ BR.module(function (BR) {
       const far = reflection ? 7 : 26, near = reflection ? 0 : 11, toys = reflection ? 24 : 55;   // near: for chunks with very much that is fine, the flowers of the night pool
       if (reflection || !this.looked) this.look(cam); this.looked = reflection;   // the reflection comes first and is seen from the same spot: one look a frame does for both
       const deep = reflection ? Math.floor((plane + 2) / RISE) : 0;   // the storey the water lies on (as in waterVS): what is below that cannot be mirrored, though the ceiling down there ends a hand's breadth above the water
-      const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE));
+      const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE)), beside = m => [-1, 1].some(a => [-1, 1].some(b => seen(name(Math.floor((m.position.x + a) / CHUNK), Math.floor((m.position.z + b) / CHUNK), Math.floor(m.position.y / RISE + 0.05)))));   // beside: a trolley that stands across the border of its chunk
       for (const c of this.chunks.values()) {
         const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
-        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
+        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m)) || (u.reach && beside(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < (u.reach ? Math.min(u.reach, reflection ? (u.reach < 40 ? 7 : 24) : 1e3) : toys); else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
       }
     }
   };

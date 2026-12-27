@@ -82,6 +82,17 @@ BR.module(function (BR) {
         for (let j = 0; j < 90; j++) { const t0 = r.f() * (d.length / sr - 0.2), f = 260 + r.f() * 620, L = 0.03 + r.f() * 0.07, v = 0.02 + r.f() * 0.07, s = Math.floor(t0 * sr), n = Math.floor(L * sr); let p = 0; for (let i = 0; i < n; i++) { const q = i / n; p += 6.283 * f * (1 + q * 0.9) / sr; d[s + i] += Math.sin(p) * v * Math.sin(Math.PI * Math.min(1, q * 6) * 0.5) * (1 - q); } }
       });
       this.gLap = this.playLoop(lap, this.gain(1, this.bAmb, this.gain(0.35, this.wet)));
+      // A trolley at a walk: four hard little wheels on concrete, one of them no longer round, and the wires of the basket that rattle along
+      const roll = this.loop(6, (d, sr) => {
+        const r = new Rng(47), lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(260), k2 = lp(70), k3 = lp(2300), k4 = lp(700); let a = 0, b = 0, h = 0, e = 0, g = 0, w = 0.5, m = 0.5, q = 0.5, n = 0.5;
+        for (let i = 0; i < d.length; i++) { const x = r.f() * 2 - 1, t = i / sr, turn = t * 7.2; a += (x - a) * k1; b += (a - b) * k1; h += (b - h) * k2; e += (x - e) * k3; g += (e - g) * k4; if (i % 90 === 0) w = r.f() * r.f(); m += (w - m) * 0.02; if (i % 2600 === 0) q = r.f(); n += (q - n) * 0.0006; const lame = Math.pow(0.5 + 0.5 * Math.sin(6.283 * turn), 6); d[i] = (b - h) * (0.45 + 0.7 * lame) * 0.42 + (e - g) * (0.10 + 1.0 * m + 0.10 * lame) * (0.55 + 0.5 * n) * 0.62; }
+        const ring = (t0, f, tau, v) => { const s = Math.floor(t0 * sr), l = Math.min(d.length - s, Math.floor(tau * 6 * sr)); let p = r.f() * 6.28; for (let i = 0; i < l; i++) { p += 6.283 * f / sr; d[s + i] += Math.sin(p) * v * Math.min(1, i / 30) * Math.exp(-i / sr / tau); } }, T = d.length / sr;
+        for (let i = 0; i < 260; i++) { const t0 = r.f() * (T - 0.2), v = 0.034 * Math.pow(r.f(), 2.2) + 0.003; for (const f of [1870, 2690, 3420, 4380]) if (r.f() < 0.6) ring(t0 + r.f() * 0.003, f * (0.96 + r.f() * 0.08), 0.010 + r.f() * 0.030, v * (f < 3000 ? 1 : 0.6)); }
+        for (let i = 0; i < T * 7.2 - 1; i++) ring((i + 0.25) / 7.2 + r.f() * 0.006, 230 + r.f() * 90, 0.010, 0.016 + 0.014 * r.f());   // the flat spot of the lame wheel
+        let s = 0; for (const x of d) s += x * x; s = 0.040 / Math.sqrt(s / d.length); for (let i = 0; i < d.length; i++) d[i] *= s;
+      });
+      this.rollPan = c.createPanner(); this.rollPan.panningModel = 'HRTF'; this.rollPan.distanceModel = 'linear'; this.rollPan.rolloffFactor = 0; this.rollPan.connect(this.bSfx);
+      this.rollLow = this.filt('lowpass', 5000, 0.4, this.rollPan); this.rollLow.connect(this.gain(0.16, this.wet)); this.gRoll = this.playLoop(roll, this.rollLow);
       // Water, from its bubbles: each rings like a small bell that goes flat, the bigger the deeper, a little sharper as it nears the surface
       { const r = new Rng(43), bubbles = (d, sr, count, when, lo, hi, v) => {
           for (let j = 0; j < count; j++) {
@@ -112,6 +123,8 @@ BR.module(function (BR) {
         // up to the waist: no splash at all, only the weight of it moving round you
         this.waist = many(6, 1.1, 0.045, (d, sr) => { const at = 0.24 + r.f() * 0.06; flow(d, sr, 110, 430, 1, swell(at, 0.12, 0.24)); flow(d, sr, 350, 1100, 0.16, swell(at + 0.08, 0.10, 0.22)); bubbles(d, sr, 11, () => at - 0.05 + r.f() * 0.5, 0.0030, 0.0090, 0.030); });
         this.stroke = many(4, 1.7, 0.045, (d, sr) => { const at = 0.42 + r.f() * 0.08; flow(d, sr, 130, 520, 1, swell(at, 0.20, 0.38)); flow(d, sr, 420, 1500, 0.20, swell(at + 0.05, 0.16, 0.30)); bubbles(d, sr, 20, () => at - 0.1 + r.f() * 0.8, 0.0022, 0.0085, 0.034); });
+        // both feet into a paddling pool: a slap, the water thrown up against the sides, and what comes down again as drops
+        this.paddle = many(4, 1.5, 0.075, (d, sr) => { const back = 0.17 + r.f() * 0.05; flow(d, sr, 330, 2700, 1, swell(0.016, 0.007, 0.060)); flow(d, sr, 120, 520, 0.85, swell(0.045, 0.020, 0.095)); flow(d, sr, 420, 2100, 0.42, swell(back, 0.050, 0.12)); flow(d, sr, 380, 1500, 0.16, swell(back + 0.33, 0.09, 0.16)); bubbles(d, sr, 44, () => 0.03 - Math.log(1 - 0.96 * r.f()) * 0.10, 0.0012, 0.0070, 0.075); bubbles(d, sr, 38, () => 0.16 - Math.log(1 - 0.95 * r.f()) * 0.24, 0.0009, 0.0028, 0.060); });
         // out again: it runs off your clothes, then drips
         this.drain = many(3, 2.4, 0.045, (d, sr) => { flow(d, sr, 350, 1800, 1, swell(0.10, 0.05, 0.26)); flow(d, sr, 700, 2600, 0.12, swell(0.35, 0.2, 0.6)); bubbles(d, sr, 70, () => 0.05 - Math.log(1 - 0.97 * r.f()) * 0.60, 0.0009, 0.0036, 0.060); });
       }
@@ -133,7 +146,7 @@ BR.module(function (BR) {
 
     // ---- the player's own noises ---------------------------------------------------------------
     body(kind, p, deep) {                                  // deep: how far up your legs the water comes, in metres
-      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, own = { carpet: STEPS * 0.63, tile: STEPS, stone: STEPS, grass: STEPS, wade: WET, swim: WET, splash: WET, emerge: WET }[kind] || 1, out = this.gain(0.75 * own, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : own === WET ? 0.22 : 0.42, this.wet));
+      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, own = { carpet: STEPS * 0.63, tile: STEPS, stone: STEPS, grass: STEPS, rubber: STEPS, wade: WET, swim: WET, splash: WET, paddle: WET, emerge: WET }[kind] || 1, out = this.gain(0.75 * own, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : own === WET ? 0.22 : 0.42, this.wet));
       if (kind === 'carpet') { this.burst(out, t, { type: 'lowpass', f: 420 * j(), v: 0.17 * p, tau: 0.035, a: 0.008 }); this.tone(out, t, { f: 82 * j(), f2: 48, v: 0.16 * p, tau: 0.035 }); this.burst(out, t + 0.03, { type: 'highpass', f: 2600, v: 0.012 * p, tau: 0.04, a: 0.02 }); }
       else if (kind === 'tile') { this.burst(out, t, { f: 1900 * j(), q: 1.4, v: 0.3 * p, tau: 0.012 }); this.burst(out, t, { type: 'lowpass', f: 600, v: 0.24 * p, tau: 0.025 }); this.tone(out, t, { f: 125 * j(), f2: 70, v: 0.18 * p, tau: 0.03 }); this.burst(out, t + 0.07, { f: 2600 * j(), q: 2, v: 0.035 * p, tau: 0.014 }); }
       else if (kind === 'stone') { this.burst(out, t, { type: 'lowpass', f: 900 * j(), v: 0.26 * p, tau: 0.022 }); this.tone(out, t, { f: 96 * j(), f2: 58, v: 0.24 * p, tau: 0.034 }); this.burst(out, t + 0.02, { f: 3100 * j(), q: 0.8, v: 0.055 * p, tau: 0.035, a: 0.012 }); this.burst(out, t + 0.08, { f: 1500 * j(), q: 1.5, v: 0.03 * p, tau: 0.02 }); }
@@ -141,11 +154,25 @@ BR.module(function (BR) {
         const n = this.turf.length, s = this.ctx.createBufferSource(); this.tread = ((this.tread || 0) + 1 + r.int(n - 1)) % n; s.buffer = this.turf[this.tread]; s.playbackRate.value = (0.9 + r.f() * 0.18) * (p > 0.8 ? 1.07 : 1);
         s.connect(this.filt('lowpass', p > 0.8 ? 6200 : 4300, 0.5, this.gain(Math.min(p, 1.8) * 0.40 * j(), out))); s.start(t);
       }
-      else if (kind === 'ball') { this.tone(out, t, { f: 210 * j(), f2: 120, v: 0.22 * p, tau: 0.05 }); this.burst(out, t, { f: 900 * j(), q: 1.2, v: 0.12 * p, tau: 0.02 }); }
+      else if (kind === 'ball' || kind === 'rubber') { this.tone(out, t, { f: 210 * j(), f2: 120, v: 0.22 * p, tau: 0.05 }); this.burst(out, t, { f: 900 * j(), q: 1.2, v: 0.12 * p, tau: 0.02 }); }
       else if (kind === 'wade') { const k = clamp(((deep || 0.3) - 0.2) / 0.6, 0, 1), v = 0.62 * Math.pow(p, 0.7); if (k < 1) this.play(this.shallow, out, t, v * Math.sqrt(1 - k), 1 - 0.12 * k); if (k > 0) this.play(this.waist, out, t, v * Math.sqrt(k) * 1.2, p > 0.8 ? 1.12 : 1); }
       else if (kind === 'swim') this.play(this.stroke, out, t, 0.75 * Math.pow(p, 0.7), p > 0.8 ? 1.12 : 1);
       else if (kind === 'splash') this.play(this.plunge, out, t, 0.95 * Math.pow(p, 0.8), 1.16 - 0.16 * Math.min(p, 1.6));      // the higher the fall, the deeper
+      else if (kind === 'paddle') this.play(this.paddle, out, t, 0.90 * Math.pow(p, 0.8), 1.10 - 0.10 * Math.min(p, 1.4));
       else if (kind === 'emerge') this.play(this.drain, out, t, 0.75 * Math.pow(p, 0.7));
+    }
+
+    // ---- trolleys ------------------------------------------------------------------------------
+    trolleys(q) {
+      const n = q.noise, c = this.ctx; for (const [x, z, p] of q.bumps.slice(0, 3)) this.clash(x, z, p); q.bumps.length = 0;
+      if (!n) { if (this.rolls) { this.rolls = false; this.set(this.gRoll.gain, 0, 0.06); } return; } this.rolls = true;
+      const v = Math.min(n.v, 5) / 2.55; this.set(this.gRoll.gain, 0.48 * Math.pow(v, 0.85) * (1 + 0.12 * (n.n - 1)) * (n.soft ? 0.45 : 1) / (1 + n.d * 0.16), 0.05); this.set(this.gRoll.src.playbackRate, 0.52 + 0.48 * v, 0.07);
+      this.set(this.rollLow.frequency, (n.soft ? 900 : 7500) * Math.exp(-n.d / 22) * clamp(0.35 + 0.65 * v, 0.3, 1.4), 0.06); this.move(this.rollPan, n.x, 0.6, n.z);
+    }
+    clash(x, z, p) {                                       // the basket gives a jolt: every wire of it, a little after one another, and the thud of the frame
+      const L = this.ear3, d = L ? Math.hypot(x - L[0], z - L[1]) : 1, t = this.ctx.currentTime + 0.005, r = this.rng, out = this.at(x, z, d, 0.9 * Math.pow(p, 0.8));
+      this.burst(out, t, { type: 'lowpass', f: 900, v: 0.20, tau: 0.022 }); this.tone(out, t, { f: 165, f2: 92, v: 0.05, tau: 0.035 });
+      for (let i = 0, u = t; i < 3 + Math.round(p * 5); i++) { const k = Math.exp(-i * 0.42); for (const f of [905, 1480, 2210, 3170, 4420]) if (i === 0 || r.f() < 0.6) this.tone(out, u, { f: f * (0.95 + r.f() * 0.10), v: 0.040 * k * (f < 2000 ? 1 : 0.65), tau: 0.016 + r.f() * 0.034 }); this.burst(out, u, { f: 2900, q: 0.9, v: 0.11 * k, tau: 0.010 }); u += 0.018 + r.f() * 0.040; }
     }
 
     // ---- somewhere else in the building --------------------------------------------------------
@@ -257,6 +284,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

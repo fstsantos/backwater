@@ -655,6 +655,8 @@ BR.module(function (BR) {
     const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), r = BR.roomAt(gx, gz, s); if (r.k > 0 || r.bed >= r.sea) return null;
     return BR.subH(Math.floor(x / SUBM), Math.floor(z / SUBM), s) < r.sea ? r.sea : null;
   };
+  // The paddling pool in a garden that a point lies in, or null: its middle and the absolute level of its water
+  BR.tubAt = function (x, z, s) { const bx = Math.floor(x / SIDE), bz = Math.floor(z / SIDE), M = full(bx, bz, s).meadow, q = M && M.town ? BR.streets.tub(M, x - bx * SIDE, z - bz * SIDE) : null; return q && { x: q.x + bx * SIDE, z: q.z + bz * SIDE, top: s * RISE + q.top }; };
   const climb = (q, x, z) => { if (q.y0 === q.y1) return q.y0; let t = q.dir < 2 ? (x - q.x0) / (q.x1 - q.x0) : (z - q.z0) / (q.z1 - q.z0); if (q.dir & 1) t = 1 - t; return q.y0 + (q.y1 - q.y0) * clamp(t, 0, 1); };
   BR.climb = climb;
   // Height of the bare floor at a point, without stairs and walkways

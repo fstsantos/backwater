@@ -27,7 +27,7 @@ Beside the menu you see one of thirty-two pictures taken inside the game, a diff
 | Esc | menu |
 | / | console |
 
-Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked.
+Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked, the trolleys of the parking garage pushed, and one can jump into the paddling pools behind the houses.
 Some lamps flicker, and now and then the power or the picture fails. With reduced motion switched on in the system settings, all of that stops.
 If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, the grain and the tape faults.
 
@@ -66,6 +66,7 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `STEPS` that of your own steps, `REACH` how far it carries |
 | `js/console.js` | the console and the arrow that points to Saturn. Its window is chosen in `js/layout.js` (`BR.saturn`), its traces are scattered in `js/dress.js` (`traces`) |
 | `js/report.js` | pictures, recordings and notes about problems, and the way back to where they were made |
+| `js/trolleys.js` | the shopping trolleys: how they roll, bump and stay where they were left |
 | `js/world.js`, `js/player.js`, `js/main.js` | chunk streaming and loose things, movement, menu and frame loop |
 | `js/start.js`, `start/` | the first thing to run: the picture beside the menu, and the loading bar |
 | `js/util.js` | shared constants: `RISE` is the height of a floor, `START` the one you wake up on (counted from 0). `FLOORS` should stay at eight: the stairwells, `BR.FLOOR` and the light textures count on it |

@@ -139,8 +139,8 @@ BR.module(function (BR) {
     const vec4 TIL[8] = vec4[8](${BR.TILINGS.map(vec).join(', ')});
     const vec4 MAT[8] = vec4[8](${Array.from({ length: 8 }, (_, i) => vec(MAT[16 + i])).join(', ')});
     const float GROUT[8] = float[8](${Array.from({ length: 8 }, (_, i) => f(GROUT[16 + i])).join(', ')});
-    void main() {
-      vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vUV = uv; vAux = aux; float s = floor(modelMatrix[3].y / ${f(RISE)} + .5); vSpan = span + s * ${f(RISE)}; vTint = vec4(tint.rgb * 1.275, tint.a);
+    void main() {                                           // s: its storey. A ball may float a good way below the floor, a trolley on a ramp (tall: 1) stands above it
+      vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vUV = uv; vAux = aux; float s = floor(modelMatrix[3].y / ${f(RISE)} + (aux.z > 15.5 && aux.z < 31.5 ? .02 : .5)); vSpan = span + s * ${f(RISE)}; vTint = vec4(tint.rgb * 1.275, tint.a);
       int z = int(aux.w + .5), l = int(aux.x + .5); vFog = texelFetch(tZone, ivec2(z, 0), 0); vAbs = texelFetch(tZone, ivec2(z, 1), 0); vSca = texelFetch(tZone, ivec2(z, 2), 0); vLamp = texelFetch(tZone, ivec2(z, 3), 0); vEtc = texelFetch(tZone, ivec2(z, 4), 0); vWal = texelFetch(tZone, ivec2(z, 6), 0); vSight = texelFetch(tZone, ivec2(z, 7), 0).z;
       vTile = l > 15 && l < 24 ? TIL[l - 16] : vec4(1.); vMat = l > 15 && l < 24 ? MAT[l - 16] : vec4(0.); vS = vec2(s, l > 15 && l < 24 ? GROUT[l - 16] : REP[l]);
       gl_Position = projectionMatrix * viewMatrix * w;
@@ -561,12 +561,32 @@ BR.module(function (BR) {
   // ---- the windows of the houses ---------------------------------------------------------------
   // Old panes, each hung a little differently, so that every one of them shows another piece of the sky; dust in the corners.
   // Laid over what is behind: outC.a is how much of that is lost. By day a room seen from the street is far darker than the street
-  const glassFS = COMMON + SPACE + MALL + BATHS + /* glsl */`
+  // The paddling pools behind the houses: what lies under the water is worked out from the angle of view, so no blade of the lawn shows through.
+  // q: metres from the middle; dye: the colour of the rim; sun: how much of it gets there
+  const PADDLE = /* glsl */`
+    uniform vec4 uRip[10];
+    vec3 paddle(vec2 q, vec3 P, vec3 V, float dist, vec3 dye, float sun) {
+      vec2 g = (chop(P.xz * 2.3) * .050 + chop(P.zx * 5.1 + 3.) * .035) / (1. + dist * .05); float stir = 0.;
+      for (int i = 0; i < 10; i++) {                        // rings from the feet, only from those who are in this pool; thrown back by its side they soon are a chop that takes a while to settle
+        vec4 r = uRip[i]; float age = uTime - r.z; vec2 d = P.xz - r.xy, c = r.xy - P.xz + q; if (r.w <= 0. || age < 0. || age > 7. || dot(c, c) > 1.) continue;
+        float l = length(d) + 1e-3, e = l - age * .95; g += d / l * sin(e * 24.) * exp(-e * e * 16.) * exp(-age * 1.5) * r.w * .46; stir += r.w * smoothstep(.0, .5, age) * exp(-age * .85);
+      }
+      g += vec2(sin(q.x * 17. + q.y * 6. + uTime * 8.) + sin(q.x * 11. - q.y * 13. - uTime * 7.1), sin(q.y * 18. - q.x * 5. + uTime * 7.6) + sin(q.y * 12. + q.x * 9. - uTime * 8.7)) * .085 * min(stir, 1.7);
+      vec3 N = normalize(vec3(-g.x, 1., -g.y)), T = refract(V, N, .75); float nv = max(dot(-V, N), .02);
+      float down = max(-T.y, .2), len = .27 / down, a = dot(T.xz, T.xz), b = dot(q, T.xz), c = dot(q, q) - .656; float far = a < 1e-5 ? 9. : (-b + sqrt(max(b * b - a * c, 0.))) / a; bool side = far < len; len = min(len, far); vec2 at = q + T.xz * len; float deep = len * down, w = .002 + dist * .0024;
+      vec3 other = dye.g > .5 ? vec3(.05, .62, .86) : vec3(1., 1., .98), sky_ = vec3(1.15, 1.42, 1.85) * (.35 + .65 * sun), beam = vec3(4.1, 3.7, 2.85) * sun;
+      vec3 pale = vec3(.34, .70, .86); vec2 k = at / .235, n = floor(k), f_ = k - n - .5; vec3 r3 = h3(n + 7.); float dots = length(f_ - (r3.xy - .5) * .42) - .10 - .13 * r3.z;   // the floor is printed with bubbles
+      vec3 base = mix(pale, vec3(.88, .95, .97), smoothstep(w * 5., -w * 5., abs(dots) - .026) * step(.32, r3.y) * .85); float wave = dance(threads(at * 2.6 + g * .5), 1.25, .75);
+      vec3 low = side ? mix(dye, other, smoothstep(.06 - w, .06 + w, deep) * smoothstep(.215 + w, .215 - w, deep)) * (sky_ * .55 + beam * .30 * wave) : base * (sky_ * .85 + beam * uSun.y * wave) * mix(.62, 1., smoothstep(.0, .16, .80 - length(at)));
+      low *= exp(-len * vec3(1.5, .34, .20)) * (1. + clamp(dot(g, vec2(.80, .45)) * 1.1, -.32, .55)); vec3 R = reflect(V, N); R = normalize(vec3(R.x, max(R.y, .03), R.z)); float F = .02 + .98 * pow(1. - nv, 5.);
+      vec3 up_ = sky(R) + vec3(60., 54., 42.) * smoothstep(.9975, .9995, dot(R, uSun)) * sun; return mix(low, up_, F) * mix(.035, 1., uPower);
+    }`;
+  const glassFS = COMMON + SPACE + MALL + BATHS + PADDLE + /* glsl */`
     uniform int uPass; flat in vec4 vAux; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV; centroid in vec4 vTint; layout(location = 0) out vec4 outC;
     void main() {
       if (uPass == 1 && vP.y < uMirY) discard; vec3 V = vP - uCam, N = normalize(vN), up = vec3(0., 1., 0.), T = cross(up, N); float d = length(V); V /= d; bool outside = dot(V, N) < 0.;
       if (int(vAux.x + .5) == ${T.SPACE}) { outC = vec4(space(V) * uKeep, 1.); return; }   // the one window on Saturn
-      int kind = int(vAux.z + .5) & 15; if (kind > 5) { outC = vec4(kind == 6 ? mall(vUV, V, N, d, floor(vP.y / ${f(RISE)})) : kind == 7 ? backroom(vUV, V, N, d, vTint.rg) : kind == 8 ? foliage(vUV, V, N, vTint.rgb) : kind == 9 ? niche(vUV, V, N, d, vTint.r, vTint.g * 4.) : kind == 10 ? dazzle(vUV, V, N, d, vTint.rg) : landing(vUV, V, N, d, vTint.rg), 1.); return; }   // the doors to the shops, those of the violet baths and the arched windows over them
+      int kind = int(vAux.z + .5) & 15; if (kind > 5) { outC = vec4(kind == 12 ? paddle(vUV, vP, V, d, vTint.rgb, vTint.a) : kind == 6 ? mall(vUV, V, N, d, floor(vP.y / ${f(RISE)})) : kind == 7 ? backroom(vUV, V, N, d, vTint.rg) : kind == 8 ? foliage(vUV, V, N, vTint.rgb) : kind == 9 ? niche(vUV, V, N, d, vTint.r, vTint.g * 4.) : kind == 10 ? dazzle(vUV, V, N, d, vTint.rg) : landing(vUV, V, N, d, vTint.rg), 1.); return; }   // the doors to the shops, those of the violet baths and the arched windows over them; the water of a paddling pool
       vec2 pane = step(.5, vUV), k = fract(vTint.rg * 7.31 + pane * vec2(.37, .61) + pane.yx * vec2(.23, .47)) - .5, w = texture(tNoise, vUV * .11 + vTint.rg * 3.).rb - .5, q = abs(fract(vUV * 2.) - .5) * 2.;
       N = normalize(N + T * (k.x * .05 + w.x * .05) + up * (k.y * .03 + w.y * .05)); float F = .07 + .93 * pow(1. - abs(dot(V, N)), 5.); F = 2. * F / (1. + F);
       float dust = smoothstep(.42, 1.1, texture(tNoise, vUV * .43 + vTint.gr * 5.).r * .55 + pow(max(q.x, 1. - fract(vUV.y * 2.)), 9.) * .6) * .14; vec3 lit = vec3(1.25, 1.3, 1.35) * mix(.04, 1., uPower), see = vec3(.20, .195, .18) * mix(.1, 1., uPower);

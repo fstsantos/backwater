@@ -25,6 +25,9 @@ BR.module(function (BR) {
         const L = BR.blockAt(bx, bz, s), ox = bx * SIDE, oz = bz * SIDE, x0 = cell(nx - r - ox), x1 = cell(nx + r - ox), z0 = cell(nz - r - oz), z1 = cell(nz + r - oz), seen = [];
         for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const list = L.hits[x + z * N]; if (list) for (const h of list) {
           if (seen.includes(h) || y0 >= h.y1 - 0.02 || y1 <= h.y0) continue; seen.push(h);
+          if (h.hollow) {                                    // a ring: kept out of it from outside, and from inside in it, where only the shins touch it. The lower the feet, the nearer, so that one who comes down on it slides off
+            const cx = ox + (h.x0 + h.x1) / 2, cz = oz + (h.z0 + h.z1) / 2, dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz), k = clamp((h.y1 - y0) * 5, 0, 1), m = d < h.hollow + 0.09 ? Math.min(d, h.hollow - r * 0.45 * k) : Math.max(d, (h.x1 - h.x0) / 2 + r * k); if (d > 1e-4) { nx = cx + dx / d * m; nz = cz + dz / d * m; } continue;
+          }
           if (h.round) { const cx = ox + (h.x0 + h.x1) / 2, cz = oz + (h.z0 + h.z1) / 2, m = (h.x1 - h.x0) / 2 + r, dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz); if (d < m) { if (d < 1e-4) nx = cx + m; else { nx = cx + dx / d * m; nz = cz + dz / d * m; } } } else box(ox + h.x0, oz + h.z0, ox + h.x1, oz + h.z1);
         } }
       }
@@ -36,7 +39,7 @@ BR.module(function (BR) {
     constructor(world) {
       this.world = world; this.x = this.z = 3.5 * CELL; this.s = START; this.y = START * RISE; this.here = {}; this.there = {}; this.fell = 0; this.vx = this.vz = this.vy = 0; this.yaw = 0; this.pitch = 0;
       this.keys = new Set(); this.move = [0, 0]; this.look = [0, 0]; this.stride = 0; this.bob = 0; this.walked = 0; this.dip = 0;
-      this.swim = false; this.under = false; this.wade = 0; this.onGround = true; this.ripples = []; this.ripI = 0; this.events = []; this.tilt = 0; this.rise = 0; this.air = 0; this.vault = null; this.balked = false;
+      this.swim = false; this.under = false; this.wade = 0; this.onGround = true; this.tub = null; this.ripples = []; this.ripI = 0; this.events = []; this.tilt = 0; this.rise = 0; this.air = 0; this.vault = null; this.balked = false;
     }
     down(...c) { return c.some(k => this.keys.has(k)); }
     room() { return BR.roomAt(Math.floor(this.x / CELL), Math.floor(this.z / CELL), this.s); }
@@ -72,8 +75,8 @@ BR.module(function (BR) {
       }
       return 0;
     }
-    // Height of the water where you are (still, without its swell), or far below when there is none under you
-    sea(floor) { const v = BR.seaAt(this.x, this.z, this.s); return v !== null && floor < this.s * RISE + v ? this.s * RISE + v : -1e6; }
+    // Height of the water where you are (still, without its swell), or far below when there is none under you. tub: it is that of a paddling pool
+    sea(floor) { const v = BR.seaAt(this.x, this.z, this.s); this.tub = v === null ? BR.tubAt(this.x, this.z, this.s) : null; const top = v !== null ? this.s * RISE + v : this.tub ? this.tub.top : -1e6; return floor < top ? top : -1e6; }
     // How high the swell lifts it right now
     lift(x, z, t) { const r = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), this.s); return BR.swell(x, z, t % 3600) * PLACES[r.theme].swell; }
 
@@ -144,7 +147,9 @@ BR.module(function (BR) {
       } else {
         this.onGround = true; this.vy = 0;
       }
-      if (!this.onGround && this.y < sea && g < sea && this.prevY >= sea && this.vy < -1) { this.events.push(['splash', clamp(-this.vy / 5, 0.3, 1.8)]); for (let i = 0; i < (this.vy < -6 ? 4 : 2); i++) this.ripple(t + i * 0.12, 1.6); }
+      if (this.tub && g < sea) {                             // a paddling pool: in with a jump, or down from its rim, and out again
+        if (this.y < sea && this.prevY >= sea) { const p = clamp(-this.vy / 2.2, 0.35, 1.4); this.events.push(['paddle', p]); this.ripple(t, 1.5 * p); this.ripple(t + 0.10, 1.1 * p); } else if (this.y >= sea && this.prevY < sea) { this.events.push(['emerge', 0.28]); this.ripple(t, 0.8); }
+      } else if (!this.onGround && this.y < sea && g < sea && this.prevY >= sea && this.vy < -1) { this.events.push(['splash', clamp(-this.vy / 5, 0.3, 1.8)]); for (let i = 0; i < (this.vy < -6 ? 4 : 2); i++) this.ripple(t + i * 0.12, 1.6); }
       if (this.prevWade > 0.25 && this.wade === 0) this.events.push(['emerge', 0.6]);
       if (!wasSwim && this.swim) this.events.push(['swim', 0.7]);
       this.prevY = this.y; this.prevWade = this.wade;

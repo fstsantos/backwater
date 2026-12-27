@@ -5,7 +5,7 @@
 'use strict';
 BR.module(function (BR) {
   const { CELL, RISE, HIGH, E, PASS, T, Z, Rng, hash, hash01, clamp, lerp, smooth } = BR, N = BR.BLOCK, SIDE = BR.SIDE, S = BR.shapes, W1 = [1, 1, 1];
-  const BAY = 2.4, DEEP = 4.7, ROW = 4 * CELL, BEAM = 0.5, RAIL = 0.95, KERB = 0.2;   // width and length of a bay; from lane to lane; how far the beams hang down; height and thickness of the parapets
+  const BAY = 2.4, DEEP = 4.7, ROW = 4 * CELL, BEAM = 0.5, RAIL = 0.95, KERB = 0.2, NEST = 0.27;   // width and length of a bay; from lane to lane; how far the beams hang down; height and thickness of the parapets; from one trolley to the next in a row
   const WHITE = [0.94, 0.94, 0.91], YELLOW = [1.0, 0.72, 0.06], BLACK = [0.045, 0.045, 0.05], CONCRETE = [0.62, 0.63, 0.615], STEEL = [0.74, 0.76, 0.77];
   const wear = (n, id) => hash01(n, id, 4300);
 
@@ -46,7 +46,8 @@ BR.module(function (BR) {
       if (r.ramp && r.ramp.v === 4 * i) continue; const e = (sg > 0 ? i : i + 1) * ROW; let before = false;
       for (let b = 0; b <= 18; b++) {
         const u = 2 * CELL + b * BAY, ok = b < 18 && clear(u, Math.min(e, e + sg * DEEP), u + BAY, Math.max(e, e + sg * DEEP)); if (ok || before) G.lines.push([u, e, sg]); before = ok; if (!ok) continue;
-        const q = { u: u + BAY / 2, v: e, sg, red: rng.chance(0.012), n: G.bays.length }; G.bays.push(q);
+        const q = { u: u + BAY / 2, v: e, sg, red: rng.chance(0.012), n: G.bays.length }; G.bays.push(q); kit.solid(L, Object.assign(box(q.u - 0.84, e + sg * 0.62 - 0.075, q.u + 0.84, e + sg * 0.62 + 0.075), { y1: 0.11 }));   // the wheel stop: one steps over it, wheels do not
+
         if (rng.chance(0.0045) && clear(u, Math.min(e, e + sg * DEEP), u + BAY, Math.max(e, e + sg * DEEP))) { q.red = true; q.car = true; const o = { u: q.u + rng.range(-0.08, 0.08), v: e + sg * rng.range(2.75, 2.95), turn: rng.range(-0.03, 0.03) + (rng.chance(0.5) ? Math.PI : 0) }; G.cars.push(o); kit.solid(L, Object.assign(box(o.u - 0.9, o.v - 2.2, o.u + 0.9, o.v + 2.2), { y1: 1.35 })); }
         if (rng.chance(0.42)) G.stains.push([q.u + rng.range(-0.3, 0.3), e + sg * rng.range(3.2, 4.0), rng.range(0.16, 0.42), rng.range(0.30, 0.62), rng.f() * 6.28]);
       }
@@ -56,10 +57,10 @@ BR.module(function (BR) {
     for (let i = 0; i < 4; i++) if (!r.ramp || r.ramp.v !== 4 * i) for (const u of [3, 8, 13]) for (const d of [1, -1]) arrow(u * CELL + d * 1.5, (i + 0.5) * ROW + d * right * 1.28, d);
     if (r.ramp && !r.last) { const q = BR.rampOf(r, r.k); arrow((q.up > 0 ? q.u0 : q.u1) * CELL - q.up * 2.6, (q.v0 + 1) * CELL, q.up); }
 
-    // Trolleys: here and there one that rolled away, and a row pushed together beside the shops
-    const cart = (u, v, turn) => { if (!clear(u - 0.6, v - 0.6, u + 0.6, v + 0.6) || Math.min(u, v, SIDE - u, SIDE - v) < 0.8) return; const [x, z] = ax ? [v, u] : [u, v]; G.carts.push({ x, z, turn }); kit.round(L, x, z, 0.36, -9, 1.02); };
+    // Trolleys: here and there one that rolled away, and a row pushed together beside the shops. They can be pushed about (trolleys.js), so they are no part of the building
+    const cart = (u, v, turn) => { if (!clear(u - 0.6, v - 0.6, u + 0.6, v + 0.6) || Math.min(u, v, SIDE - u, SIDE - v) < 0.8) return; const [x, z] = ax ? [v, u] : [u, v]; G.carts.push({ x, z, turn, n: 1 }); };
     for (let i = rng.weighted([[0, 4], [1, 4], [2, 2], [3, 1]]); i > 0; i--) cart(rng.range(3, SIDE - 3), rng.int(4) * ROW + rng.range(5.2, 9.2), rng.f() * 6.28);
-    if (G.lobby) { const f = G.lobby, n = 2 + rng.int(4); for (let i = 0; i < n; i++) { const [x, z] = f.at(-4.35, 0.75 + i * 0.27); G.carts.push({ x, z, turn: Math.atan2(-f.nx, -f.nz) }); } kit.solid(L, Object.assign(f.rect(-4.7, -4.0, 0.2, 1.3 + (n - 1) * 0.27), { y1: 1.0 })); }
+    if (G.lobby) { const f = G.lobby, n = 2 + rng.int(4); const [x, z] = f.at(-4.35, 0.75 + (n - 1) * NEST / 2); G.carts.push({ x, z, turn: Math.atan2(-f.nx, -f.nz), n }); }
 
     // The number of the floor, as tall as a child, on a few bare walls between the beams
     const bare = kit.runs(L, r).flatMap(f => { const o = []; for (let i = 0; i + 2 <= f.n; i++) if ((f.d < 2 ? f.z : f.x) % 2 === i % 2) o.push(kit.face(f.d, f.d < 2 ? f.x : f.x + i, f.d < 2 ? f.z + i : f.z, 2)); return o; }).filter(f => kit.free(L, f));
@@ -99,6 +100,16 @@ BR.module(function (BR) {
       grip: make(g => { g.tube([[-0.25, 1.03, 0.47], [0.25, 1.03, 0.47]], 0.017, 9); g.box(0, 1.045, 0.45, 0.17, 0.012, 0.05); }),
     };
     return trolley;
+  }
+
+  // One of the three meshes of a row of n trolleys, its middle at 0 and the handles towards +z. ramp: lit by both storeys, as the ramp itself is
+  function trolleys(part, n, ramp) {
+    const g = new BR.Geo(9000 * n), w = wires(); g.zone = Z.GARAGE; g.tall = ramp ? 1 : 0; g.span = [-9, 30];
+    for (let i = 0; i < n; i++) {
+      const z = ((n - 1) / 2 - i) * NEST, put = (k, layer, tint) => { g.mat(layer, tint); g.put(w[k], 0, 0, z, 0, 1); };
+      if (part === 'shade') mark(g, 'blob', [-0.5, 0, z - 0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [0.50, 0.50, 0.50], 0); else if (part === 'wires') put('basket', T.METAL, STEEL); else { put('frame', T.METAL, STEEL); put('wheels', T.PAINT, BLACK); put('grip', T.PLUSH, [0.85, 0.10, 0.07]); }
+    }
+    return g.done();
   }
 
   // ---- polygons ---------------------------------------------------------------------------------
@@ -187,7 +198,7 @@ BR.module(function (BR) {
   }
 
   // Everything else that belongs to one chunk, by where its middle is. (ox, oz): the chunk's corner in the block
-  function build(g, m, V, ox, oz) {
+  function build(g, m, V, ox, oz, toys) {
     const K = V.block, G = K.garage, r = G.r, s = K.s, ax = G.ax, lid = r.lid, side = SIDE / 2, band = BR.BAND[s], no = s + 1, star = BR.saturn(), ringed = star && star.s === s, cell = (u, v) => (ax ? v + u * N : u + v * N), ours = (u, v) => u >= 0 && v >= 0 && u < N && v < N && K.cell[cell(u, v)] === r.id;
     const P = (u, y, v) => (ax ? [v - ox, y, u - oz] : [u - ox, y, v - oz]), own = (u, v) => { const q = P(u, 0, v); return q[0] >= 0 && q[2] >= 0 && q[0] < side && q[2] < side; }, mine = f => own(ax ? f.wz : f.wx, ax ? f.wx : f.wz);
     // A box between two corners, without the faces named: 0 and 1 at its ends along u, 2 and 3 along v, t top, b bottom
@@ -270,11 +281,9 @@ BR.module(function (BR) {
 
     for (const o of G.cars) if (own(o.u, o.v)) { const q = P(o.u, 0, o.v); paint('patch', o.u, o.v, 0, 1, 2.3, 4.9, [0.40, 0.40, 0.41], 0, 0.008); g.span = [0, 30]; g.mat(T.PLUSH, [0.60, 0.63, 0.67]); g.put(covered(), q[0], 0, q[2], o.turn + (ax ? Math.PI / 2 : 0), 1); g.span = [-9, 30]; }
     const inside = q => q.x >= ox && q.z >= oz && q.x < ox + side && q.z < oz + side;
-    for (const o of G.carts) if (inside(o)) {
-      const w = wires(), x = o.x - ox, z = o.z - oz; mark(m, 'blob', [x - 0.5, 0.007, z - 0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [0.50, 0.50, 0.50], 0); g.mat(T.METAL, STEEL); g.put(w.frame, x, 0, z, o.turn, 1); g.fine = true; g.put(w.basket, x, 0, z, o.turn, 1); g.fine = false; g.mat(T.PAINT, BLACK); g.put(w.wheels, x, 0, z, o.turn, 1); g.mat(T.PLUSH, [0.85, 0.10, 0.07]); g.put(w.grip, x, 0, z, o.turn, 1);
-    }
+    G.carts.forEach((o, i) => { if (inside(o)) toys.push({ kind: 'trolley', id: [K.bx, K.bz, s, i].join(), n: o.n, x: o.x - ox, z: o.z - oz, a: o.turn }); });
     m.zone = 0;
   }
 
-  BR.garage = { dress, lamps, build, ramp };
+  BR.garage = { dress, lamps, build, ramp, trolleys, NEST };
 }, true);
