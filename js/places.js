@@ -12,7 +12,7 @@ BR.module(function (BR) {
 
   const W1 = [1, 1, 1], INF = 99;
   /* ceil    ceiling height        deep   floor of the flooded part        sea    water level
-     fog     haze colour at full light, haze: density     see  auto-exposure bias
+     fog     haze colour at full light, haze: density     see  auto-exposure bias     dusk  how far the eyes still open in the shade (1: all the way), once they are open as wide as `full` (0.33)
      water   absorb (per metre), scatter (colour of the water itself), murk (how fast the depths go dark), swell in metres, caustic
      lamp    radiance of the fittings, as seen directly and in reflections     lift  how bright the ceiling is for its light
      wall    the colour that shiny things find around them     gloss  polish of painted surfaces     mirror, ripple  of the water: extra reflection, slow unevenness     vig  how dark the corners of the picture get     sight  how far one usually sees: shiny things mirror no lamp beyond it */
@@ -21,13 +21,13 @@ BR.module(function (BR) {
       absorb: [0.9, 0.5, 0.6], scatter: [0.03, 0.05, 0.02], murk: 0.6, swell: 0, caustic: 0.3, light: [1.0, 1.0, 0.89], lamp: 11, lift: 0.95, wall: [0.80, 0.74, 0.36], gloss: 0.6, vig: 0.55, sight: 9, mirror: 0, ripple: 1 },
     { key: 'flood', name: 'Flooded halls', ceil: 3.2, deep: -1.3, sea: -0.1, fog: [0.46, 0.535, 0.585], haze: 0.0072, see: 1.42,
       absorb: [0.225, 0.036, 0.030], scatter: [0.050, 0.118, 0.126], murk: 0.17, swell: 0.155, caustic: 0.16, light: [0.95, 0.993, 1.04], lamp: 13, lift: 0.76, wall: [0.74, 0.79, 0.83], gloss: 1, vig: 1.12, sight: 34, mirror: 0, ripple: 1 },
-    { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.76, 0.96, 1.08], haze: 0.0046, see: 1.80,
+    { key: 'sea', name: 'The sea', ceil: 3.2, deep: -14, sea: -0.9, fog: [0.60, 0.88, 1.08], haze: 0.0046, see: 1.80,
       absorb: [0.24, 0.062, 0.052], scatter: [0.0014, 0.0078, 0.0088], murk: 0.42, swell: 0.21, caustic: 0.12, light: [0.86, 0.985, 1.10], lamp: 11, lift: 1.3, wall: [0.62, 0.68, 0.74], gloss: 1, vig: 1.15, sight: 60, mirror: 0.02, ripple: 1 },
-    { key: 'cave', name: 'The cavern', ceil: 4.3, deep: -1.5, sea: -0.1, fog: [0.25, 0.47, 0.57], haze: 0.0135, see: 1.18,
+    { key: 'cave', name: 'The cavern', ceil: 4.3, deep: -1.5, sea: -0.1, fog: [0.25, 0.47, 0.57], haze: 0.0135, see: 1.18, dusk: 0.78,
       absorb: [0.32, 0.075, 0.060], scatter: [0.010, 0.050, 0.067], murk: 0.42, swell: 0.022, caustic: 1.7, light: [0.90, 1.0, 1.05], lamp: 6, lift: 2.6, wall: [0.55, 0.68, 0.72], gloss: 1, vig: 1.1, sight: 22, mirror: 0.05, ripple: 1.6 },
     { key: 'mint', name: 'Mint baths', ceil: 3.5, deep: -1.3, sea: -0.1, fog: [0.52, 0.66, 0.60], haze: 0.0052, see: 1.98,
       absorb: [1.0, 0.42, 0.52], scatter: [0.006, 0.062, 0.047], murk: 3.2, swell: 0.020, caustic: 0.25, light: [1.0, 1.0, 0.98], lamp: 9, lift: 1.95, wall: [0.98, 0.84, 0.82], gloss: 4.5, vig: 0.95, sight: 24, mirror: 0.09, ripple: 2.0 },
-    { key: 'violet', name: 'Violet baths', ceil: 4.3, deep: -0.75, sea: -0.1, fog: [0.20, 0.17, 0.46], haze: 0.0055, see: 1.15,
+    { key: 'violet', name: 'Violet baths', ceil: 4.3, deep: -0.75, sea: -0.1, fog: [0.20, 0.17, 0.46], haze: 0.0055, see: 1.15, dusk: 0.60, full: 0.72,
       absorb: [0.44, 0.42, 0.10], scatter: [0.026, 0.042, 0.084], murk: 0.8, swell: 0.012, caustic: 0.2, light: [0.92, 0.93, 1.06], lamp: 9, lift: 2.75, wall: [0.66, 0.66, 0.84], gloss: 2, vig: 1.05, sight: 14, mirror: 0.20, ripple: 1.35 },
     { key: 'night', name: 'Night pool', ceil: 3.6, deep: -1.0, sea: -0.1, fog: [0.022, 0.085, 0.165], haze: 0.0062, see: 1.60,
       absorb: [0.30, 0.10, 0.045], scatter: [0.002, 0.012, 0.044], murk: 0.1, swell: 0.012, caustic: 0.25, light: [0.80, 0.93, 1.10], lamp: 7, lift: 2.7, wall: [0.20, 0.37, 0.50], gloss: 2, vig: 1.0, sight: 22, mirror: 0.17, ripple: 1.3 },
@@ -61,7 +61,7 @@ BR.module(function (BR) {
     switch (r.theme) {
       case Z.YELLOW: {
         const paper = mul([1, 1, 1.10], F.paper), rug = mul([0.80, 0.79, 0.79], F.rug), rough = r.kind !== 'nave' && rng.chance(0.05);
-        r.walls = [[INF, rough ? T.STUCCO : T.PAPER, rough ? mul([0.62, 0.55, 0.30], F.paper) : paper]]; r.floor = [T.CARPET, rug]; r.top = [T.PANEL, mul([1.02, 0.95, 0.54], F.paper)];
+        r.walls = [[INF, rough ? T.STUCCO : T.PAPER, rough ? mul([0.82, 0.775, 0.52], F.paper) : paper]]; r.floor = [T.CARPET, rug]; r.top = [T.PANEL, mul([1.02, 0.95, 0.43], F.paper)];
         r.base = rng.chance(0.62) ? [0.3, mul([0.60, 0.545, 0.085], F.paper), false] : [0.3, mul([0.92, 0.87, 0.44], F.paper), true]; r.sill = [T.PAINT, mul([0.80, 0.745, 0.34], F.paper)]; r.basin = r.floor; break;
       }
       case Z.FLOOD: r.walls = [[INF, T.TILE, [0.95, 0.965, 0.985]]]; r.floor = [T.POOL, [0.84, 0.87, 0.89]]; r.basin = [T.POOL, [0.86, 0.90, 0.92]]; r.top = [T.TILE, [0.90, 0.92, 0.945]]; r.sill = r.walls[0].slice(1); break;

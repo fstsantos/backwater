@@ -68,13 +68,14 @@ BR.module(function (BR) {
       if (!no.includes('t')) this.flat(x0, z0, x1, z1, y1, 1); if (!no.includes('b')) this.flat(x0, z0, x1, z1, y0, -1);
     }
     // Triangles between two rows of n + 1 points each, starting at vertices a and b; turned the way their normals point
-    weave(a, b, n) {
+    // hid(A, B, C): leaves out triangles nobody can see
+    weave(a, b, n, hid) {
       const p = this.p, m = this.n; let s = 0;
       for (let i = 0; i < n && Math.abs(s) < 1e-9; i++) {
         const A = (a + i) * 3, B = (a + i + 1) * 3, C = (b + i + 1) * 3, D = (b + i) * 3, q = (a + i) * 4, r = (b + i + 1) * 4, ux = p[C] - p[A], uy = p[C + 1] - p[A + 1], uz = p[C + 2] - p[A + 2], wx = p[D] - p[B], wy = p[D + 1] - p[B + 1], wz = p[D + 2] - p[B + 2];
         s = (uy * wz - uz * wy) * (m[q] + m[r]) + (uz * wx - ux * wz) * (m[q + 1] + m[r + 1]) + (ux * wy - uy * wx) * (m[q + 2] + m[r + 2]);
       }
-      for (let i = 0; i < n; i++) { const A = a + i, B = A + 1, D = b + i, C = D + 1; if (s >= 0) { this.tri(A, B, C); this.tri(A, C, D); } else { this.tri(A, C, B); this.tri(A, D, C); } }
+      for (let i = 0; i < n; i++) { const A = a + i, B = A + 1, D = b + i, C = D + 1; const one = !hid || !hid(A, B, C), two = !hid || !hid(A, C, D); if (s >= 0) { if (one) this.tri(A, B, C); if (two) this.tri(A, C, D); } else { if (one) this.tri(A, C, B); if (two) this.tri(A, D, C); } }
     }
     // Surface of revolution about a vertical axis: profile = [[radius, y], ...] (bottom to top = outward normals).
     // wrap: length of texture once around; a0, a1: part of the turn; smooth: average the normals of neighbouring bands

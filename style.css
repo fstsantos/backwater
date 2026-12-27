@@ -3,7 +3,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a06; color: #fff; font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
-#menu { position: fixed; inset: 0; overflow-y: auto; display: flex; transition: opacity .5s; background: linear-gradient(90deg, rgba(6, 40, 43, .93) 0, rgba(6, 40, 43, .80) 24rem, rgba(6, 40, 43, 0) 46rem); }
+#menu { position: fixed; inset: 0; overflow-y: auto; display: flex; transition: opacity .5s; background: linear-gradient(90deg, rgba(6, 40, 43, .93) 0, rgba(6, 40, 43, .82) 24rem, rgba(6, 40, 43, .66) 31rem, rgba(6, 40, 43, .36) 38rem, rgba(6, 40, 43, .12) 45rem, rgba(6, 40, 43, 0) 52rem); }
 #menu section { width: min(27rem, 100%); margin: auto 0; padding: 2rem clamp(1.25rem, 5vw, 4rem); padding-left: clamp(1.25rem, 6vw, 5rem); box-sizing: content-box; max-width: 100%; }
 body.playing #menu { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
 h1 { margin: 0 0 .75rem; font-size: clamp(2.75rem, 7vw, 4.25rem); line-height: .95; font-weight: 700; letter-spacing: -.045em; color: var(--paper); }
@@ -69,5 +69,15 @@ body.recording #rec { display: block; }
 body.playing.hands #touch { display: flex; } body.hands #where { bottom: auto; top: 1rem; }
 #touch button { min-width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); background: rgba(6, 40, 43, .4); font-size: .85rem; font-weight: 700; }
 @media (max-width: 46rem) { #scene { display: none; } #menu { background: rgba(6, 40, 43, .86); } #menu section { padding-right: 1.25rem; } }
+/* A wide window that is not very high, as in a browser on an ordinary screen: everything on one page, down to the maze seed */
+@media (min-width: 46.01rem) and (max-height: 66rem) {
+  #menu section { padding-top: 1rem; padding-bottom: 1rem; } h1 { margin-bottom: .6rem; } p { margin-bottom: 1rem; max-width: 40ch; } .note { max-width: 52ch; margin-top: .7rem; margin-bottom: 0; line-height: 1.42; }
+  dl { margin: 1rem 0; gap: .5rem 1rem; line-height: 1.4; } #opts { gap: .5rem 1.5rem; } #opts label { gap: .15rem; } #tally { margin-top: .5rem; }
+  .plain:not([hidden]) { display: inline-block; margin-right: 1.5rem; } #menu section:has(#walked:not([hidden])) #lead { display: none; }   /* paused: the introduction has been read, and there are two more buttons */
+}
+@media (min-width: 46.01rem) and (max-height: 50rem) {
+  #menu section { padding-top: .8rem; padding-bottom: .8rem; } h1 { font-size: 3.1rem; margin-bottom: .45rem; } p { max-width: 52ch; margin-bottom: .75rem; } .note { margin-top: .55rem; margin-bottom: 0; line-height: 1.36; } #enter { min-height: 3rem; }
+  dl { margin: .75rem 0; gap: .3rem 1rem; line-height: 1.32; } #opts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem 1.1rem; } select, input[type=text], #reseed { height: 2.1rem; padding: 0 .4rem; } select { font-size: .84rem; padding-right: 0; }
+}
 @media (max-width: 24rem) { #opts { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { #menu, #hint, #where { transition: none; } }

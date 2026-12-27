@@ -63,6 +63,7 @@ BR.module(function (BR) {
 
   const ink = (L, id, f, u, y, k, o, look) => { const q = BR.INK[id], [x, z] = f.at(u, 0.004 + (o || 0)); L.inks.push(Object.assign({ id, x, z, y, nx: f.nx, nz: f.nz, w: q[4] * (k || 1), h: q[5] * (k || 1) }, look)); };
   const solid = (L, o) => L.solids.push(Object.assign({ y0: -99, y1: 99 }, o));
+  const HEAD = 1.5;                                        // size of the marble head in the sea (1: its skull is 5.5 m long)
   const round = (L, x, z, r, y0, y1) => solid(L, { x0: x - r, z0: z - r, x1: x + r, z1: z + r, round: true, y0, y1 });
 
   // Vaults over a wide room stand side by side: lines between them, in cells, across the room's long axis
@@ -96,7 +97,7 @@ BR.module(function (BR) {
         const s = r.sky; for (let v = s.v0 + 1.8; v < s.v1; v += 3.6) { for (let n = 0; n < s.cs.length; n++) { const u = BR.skyLine(s, n, v), w = BR.skyWidth(s, v), X = s.ax ? u : v, Q = s.ax ? v : u; add({ kind: 'sky', x: X, z: Q, y: r.ceil + 0.9, hw: s.ax ? w * 0.7 : 1.2, hd: s.ax ? 1.2 : w * 0.7, i: 0.5 + w * 0.62, reach: lofty ? 17 : 11, c: [0.94, 1.0, 1.04] }); } }
       }
       ceilings((x, z, h, X, Q) => { if ((!r.last || !r.sky) && (r.area < 3 || (x + z) % 2 === 0)) add({ kind: 'spot', x: X, z: Q, y: h, hw: 0.16, hd: 0.16, i: 0.5, c: [0.80, 0.95, 1.0], buzz: hum(0.5) }); });
-    } else if (r.theme === Z.MINT) ceilings((x, z, h, X, Q) => { if (rng.chance(r.light === 'dim' ? 0.4 : 0.95)) { const gold = rng.chance(0.3); add({ kind: 'spot', x: X, z: Q, y: h, hw: 0.17, hd: 0.17, i: gold ? 0.62 : 0.55, gold, c: gold ? [1.0, 0.76, 0.42] : P.light, buzz: hum(0.5) }); } });
+    } else if (r.theme === Z.MINT) ceilings((x, z, h, X, Q) => { if (rng.chance(r.light === 'dim' ? 0.4 : 0.95)) { const gold = rng.chance(0.3); add({ kind: 'spot', x: X, z: Q, y: h, hw: 0.17, hd: 0.17, i: gold ? 0.62 : 0.55, gold, wide: true, c: gold ? [1.0, 0.76, 0.42] : P.light, buzz: hum(0.5) }); } });
     else if (r.theme === Z.VIOLET) ceilings((x, z, h, X, Q) => { const c = r.ax ? x : z, b = r.bays.findIndex(v => v > c), m = (r.bays[b - 1] + r.bays[b]) / 2 - 0.5; if ((r.ax ? z : x) % 2 === 0 && Math.abs(c - m) < 0.6 && (r.last || (x + z) % 2)) add({ kind: rng.chance(0.10 * BR.saturnPull(L.bx, L.bz, L.s)) ? 'saturn' : 'pendant', x: X, z: Q, y: h, hw: 0.22, hd: 0.22, i: 0.42, reach: lofty ? 13 : 8, c: [1.0, 0.94, 1.0], buzz: hum(0.6) }); });
     else if (r.theme === Z.NIGHT) ceilings((x, z, h, X, Q) => { if ((r.ax ? z : x) % 2 === 0 || r.area < 3) add({ kind: 'dome', x: X, z: Q, y: h, hw: 0.3, hd: 0.3, i: 0.34, reach: lofty ? 12 : 8, c: [0.92, 0.95, 0.86], buzz: hum(0.6) }); });
     else if (r.theme === Z.WHITE) ceilings((x, z, h, X, Q) => add({ kind: 'none', x: X, z: Q, y: h, hw: 0.8, hd: 0.8, i: r.light === 'dim' ? 0.16 : 0.36, c: [0.94, 0.98, 1.0] }));
@@ -232,7 +233,9 @@ BR.module(function (BR) {
       if (r.k === 0 && !r.dry && rng.chance(0.25)) each(L, r, (x, z) => { if (rng.chance(0.02)) afloat(L, rng, r, x, z); });
     },
     [Z.MINT](L, rng, r) {
-      if (r.cols) columns(L, r, 'mosaic'); if (r.k > 0) return;
+      if (r.cols) columns(L, r, 'mosaic');
+      { const own = new Rng(hash(L.bx * 31 + r.id, L.bz, BR.getSeed() + 4520 + L.s)); if (r.last) each(L, r, (x, z) => { if ((x * 2 + z) % 5 === 0 && own.chance(0.6)) { const X = (x + 1) * CELL - 0.55, Q = (z + 0.5) * CELL; if (L.pillars.every(p => Math.hypot(p.x - X, p.z - Q) > 1)) L.trims.push({ kind: 'alarm', x: X, z: Q, y: r.ceil, nx: 0, nz: 1, room: r.id }); } }); }
+      if (r.k > 0) return;
       if (r.light !== 'black') {                           // one side is a wall of luminous glass
         const list = runs(L, r), best = [0, 1, 2, 3].map(d => [d, list.filter(f => f.d === d).reduce((n, f) => n + f.n, 0)]).sort((a, b) => b[1] - a[1])[0];
         if (best[1]) for (const f of singles(L, r)) if (f.d === best[0] && !L.busy.has(wallKey(f.x, f.z, f.d))) { const [x, z] = f.at(0); L.trims.push({ kind: 'glass', x, z, nx: f.nx, nz: f.nz, room: r.id }); claim(L, f); glow(L, r, f, 0, 1.9, { c: [1.0, 0.93, 0.91], i: r.light === 'dim' ? 1.1 : 2.6, reach: 17 }); }
@@ -247,6 +250,11 @@ BR.module(function (BR) {
       }
       hoop(L, rng, r);
       each(L, r, (x, z) => { if (rng.chance(0.02)) afloat(L, rng, r, x, z); });
+      // In some of the walls that are still bare a glass door to a stairwell; never two within four bays
+      const own = new Rng(hash(L.bx * 31 + r.id, L.bz, BR.getSeed() + 4530 + L.s)), put = []; if (r.area > 5 && r.light !== 'black') for (const f of singles(L, r)) {
+        if (!own.chance(0.24) || !free(L, f) || put.some(q => q.d === f.d && Math.abs(q.x - f.x) + Math.abs(q.z - f.z) < 5) || L.trims.some(t => t.kind !== 'alarm' && Math.hypot(t.x - f.at(0)[0], t.z - f.at(0)[1]) < 1.7) || L.pillars.some(p => Math.hypot(p.x - f.at(0, 0.9)[0], p.z - f.at(0, 0.9)[1]) < 1.1)) continue;
+        const [x, z] = f.at(0); put.push(f); L.trims.push({ kind: 'hatch', x, z, nx: f.nx, nz: f.nz, room: r.id }); claim(L, f); solid(L, Object.assign(f.rect(-0.88, 0.88, 0, 0.24), { y1: 0.10 })); glow(L, r, f, 0, 1.5, { c: [1.0, 0.74, 0.62], i: 0.5, reach: 5 });
+      }
     },
     [Z.VIOLET](L, rng, r) {
       if (r.bays.length > 2) {                             // tiled piers under the lines where two vaults meet
@@ -254,16 +262,22 @@ BR.module(function (BR) {
           const x = r.ax ? r.bays[i] : k, z = r.ax ? k : r.bays[i], X = x * CELL, Q = z * CELL, s = 0.36; if (L.cell[x + z * N] !== r.id || L.cell[x - 1 + (z - 1) * N] !== r.id || (fl && X + s + 0.3 > fl.x0 * BR.SUBM && X - s - 0.3 < fl.x1 * BR.SUBM && Q + s + 0.3 > fl.z0 * BR.SUBM && Q - s - 0.3 < fl.z1 * BR.SUBM)) continue; L.pillars.push({ x: X, z: Q, s, round: false, room: r.id, kind: 'pier' });
         }
       }
-      if (r.k > 0 && !r.last) return; const low0 = r.last ? r.ceil - 1.85 : 2.45, hung = {}, hang = t => { hung[t.sign] = (hung[t.sign] || 0) + 1; if (hung[t.sign] <= ({ rules: 3, dive: 3 }[t.sign] || 1)) L.trims.push(t); };   // one poster and one board to a room, and not a notice beside every door
+      // Under every rib a tiled pier on the side walls, from the string course over the doors up to the vault; and down into the water where nothing hangs there
+      const along = f => (r.ax ? f.d < 2 : f.d > 1), pier = (f, y0, y1, w, d, cap) => { const [x, z] = f.at(0); L.trims.push({ kind: 'pier', x, z, nx: f.nx, nz: f.nz, y0, y1, w, d, cap, room: r.id }); };
+      for (const f of singles(L, r, true)) if (along(f)) pier(f, r.k ? 0 : 2.275, r.last ? r.ceil - 1.17 : RISE, 0.32, 0.09, r.last);
+      if (r.k > 0 && !r.last) return; const own = new Rng(hash(L.bx * 31 + r.id, L.bz, BR.getSeed() + 4500 + L.s)); let told = false; const low0 = r.last ? r.ceil - 1.85 : 2.45, hung = {}, hang = t => { hung[t.sign] = (hung[t.sign] || 0) + 1; if (hung[t.sign] <= ({ rules: 3, dive: 3 }[t.sign] || 1)) L.trims.push(t); };   // one poster and one board to a room, and not a notice beside every door
       const vault = c => { const b = r.bays.findIndex(v => v * CELL > c); if (b < 1) return 0; const p = r.bays[b - 1] * CELL, q = r.bays[b] * CELL, t = (c - (p + q) / 2) / ((q - p) / 2); return r.ceil - 1.05 + 1.05 * Math.sqrt(Math.max(0, 1 - t * t)); };   // must match vault in build.js
       for (const f of singles(L, r, true)) {               // tall round-headed windows, cyan on one side and magenta on the other
         const side = r.ax ? f.d < 2 : f.d > 1, cyan = f.d === 0 || f.d === 2, end = !side && Math.min(r.w, r.d) < 7, mid = r.ax ? f.at(0)[0] : f.at(0)[1], tall = !side && r.k === 0 && (!r.last || Math.min(vault(mid - 1.35), vault(mid + 1.35)) > low0 + 0.40 + 0.72 + 0.10), y0 = low0 + (tall ? 0.40 : 0), c = end ? [0.86, 0.90, 1.0] : cyan ? [0.10, 0.62, 1.0] : [1.0, 0.16, 0.86]; const low = !L.cv[f.x + f.z * N];
         for (const u of [-0.8, 0.8]) { const [x, z] = f.at(u), k = smooth(0.25, 0.75, f.d < 2 ? (z / CELL - r.z0) / r.d : (x / CELL - r.x0) / r.w); L.trims.push({ kind: 'lunette', x, z, y: y0, w: 1.0, h: 0.72, nx: f.nx, nz: f.nz, c: end ? [lerp(0.12, 1.0, k), lerp(0.70, 0.26, k), 1.0] : c, room: r.id }); }
         glow(L, r, f, 0, y0 + 0.3, { c: end ? [0.66, 0.66, 1.0] : cyan ? [0.14, 0.70, 1.25] : [0.98, 0.30, 1.02], i: end ? 0.34 : 0.95, reach: 8.5, lofty: r.n > 1 && r.last });
-        if (r.k > 0 || !low || L.busy.has(wallKey(f.x, f.z, f.d))) continue;
+        if (r.k > 0 || !low || L.busy.has(wallKey(f.x, f.z, f.d))) continue; const thing = (kind, u, y) => { const [x, z] = f.at(u); L.trims.push({ kind, x, z, y, nx: f.nx, nz: f.nz, room: r.id }); };
+        if (tall) thing('course', 0, 2.715);
         // a pair of doors, with a poster and a board between them and the windows where there is room
-        const q = rng.f() * (end ? 0.62 : 1.25); if (q < 0.45) { for (const u of [-0.72, 0.72]) { const [x, z] = f.at(u); L.trims.push({ kind: 'door', x, z, y: r.bed, nx: f.nx, nz: f.nz, room: r.id }); } if (tall) [[-0.8, 'poster'], [0.8, 'baths']].forEach(([u, sign]) => { const [x, z] = f.at(u); hang({ kind: 'plate', x, z, y: 2.31, nx: f.nx, nz: f.nz, sign, w: 1.05, h: 0.38 }); }); glow(L, r, f, 0, 1.2, { c: [1.0, 0.93, 0.80], i: 0.32, reach: 6 }); L.busy.add(wallKey(f.x, f.z, f.d)); }
-        const s = f.at(0); if (q < 0.45) hang({ kind: 'plate', x: s[0], z: s[1], y: 1.55, nx: f.nx, nz: f.nz, sign: rng.pick(['rules', 'dive']), w: 0.34, h: 0.42 }); else if (q < 0.7) { const p = f.at(rng.range(-0.7, 0.7)); hang({ kind: 'plate', x: p[0], z: p[1], y: 1.85, nx: f.nx, nz: f.nz, sign: rng.pick(['poster', 'baths', 'rules']), w: 1.05, h: 0.4 }); }
+        const q = rng.f() * (end ? 0.62 : 1.25); if (q < 0.45) { for (const u of [-0.72, 0.72]) { const [x, z] = f.at(u); L.trims.push({ kind: 'door', x, z, y: r.bed, nx: f.nx, nz: f.nz, room: r.id }); } if (tall) [[-0.8, 'poster'], [0.8, 'baths']].forEach(([u, sign]) => { const [x, z] = f.at(u); hang({ kind: 'plate', x, z, y: 2.31, nx: f.nx, nz: f.nz, sign, w: 1.05, h: 0.38 }); }); glow(L, r, f, 0, 1.2, { c: [1.0, 0.93, 0.80], i: 0.32, reach: 6 }); L.busy.add(wallKey(f.x, f.z, f.d)); thing('switch', 0, 1.20); }
+        else if (side) pier(f, r.bed, 2.225, 0.40, 0.13);
+        if (q >= 0.7) { if (!told && own.chance(0.4)) { told = true; thing('clock', side ? 0.86 : 0, 1.72); } else if (own.chance(0.3)) thing('conduit', own.pick([-1.45, 1.45]), 0); }
+        const s = f.at(0); if (q < 0.45) hang({ kind: 'plate', x: s[0], z: s[1], y: 1.55, nx: f.nx, nz: f.nz, sign: rng.pick(['rules', 'dive']), w: 0.34, h: 0.42 }); else if (q < 0.7) { const u = rng.range(-0.7, 0.7), p = f.at(side ? (u < 0 ? -0.86 : 0.86) : u); hang({ kind: 'plate', x: p[0], z: p[1], y: 1.85, nx: f.nx, nz: f.nz, sign: rng.pick(['poster', 'baths', 'rules']), w: 1.05, h: 0.4 }); }
       }
       if (r.k === 0 && !r.dry) hoop(L, rng, r);
     },
@@ -286,13 +300,14 @@ BR.module(function (BR) {
       if (r.k === 0 && Math.max(r.w, r.d) >= 3) for (const f of list) {                        // the far end of a corridor looks out on the clouds
         const end = f.d < 2 ? r.w : r.d; if (end < 3 || f.n > 3 || f.n < 1 || !free(L, f) || !rng.chance(0.9) || L.cv[f.x + f.z * N]) continue;
         const mid = cellsOf(f)[f.n >> 1]; const q = face(f.d, mid[0], mid[1], 1), w = 2.55, [x, z] = q.at(0); L.trims.push({ kind: 'skylight', x, z, y: 1.0, w, h: 2.25, nx: f.nx, nz: f.nz, room: r.id }); claim(L, q); solid(L, Object.assign(q.rect(-w / 2 - 0.2, w / 2 + 0.2, 0, 0.16), { y1: 1.02 }));
-        glow(L, r, q, 0, 2.2, { c: [0.95, 1.0, 1.08], i: 2.7, reach: 16 });
+        glow(L, r, q, 0, 2.2, { c: [0.92, 1.0, 1.12], i: 1.25, reach: 18 });
       }
       each(L, r, (x, z) => { if (L.cv[x + z * N]) return; for (let d = 0; d < 4; d++) { const t = edge(L, x, z, d); if (t === E.DOOR || t === E.ARCH || t === E.PORTAL) { const f = face(d, x, z, 1), [a, b] = f.at(0); L.trims.push({ kind: 'flank', x: a, z: b, nx: f.nx, nz: f.nz, room: r.id, on: runs_(L, r, f) }); } } });
       const narrow = Math.min(r.w, r.d) <= 2, sunny = narrow ? (r.w >= r.d ? 2 : 0) + rng.int(2) : -1;                   // in a corridor the sun comes in on one side, bay after bay   // pilasters and cornice beside the doors, so the rhythm never breaks
       for (const f of singles(L, r)) {
         if (L.busy.has(wallKey(f.x, f.z, f.d))) continue; const [x, z] = f.at(0); L.trims.push({ kind: 'panels', x, z, y: r.bed, nx: f.nx, nz: f.nz, room: r.id, on: runs_(L, r, f), sun: narrow ? f.d === sunny && rng.chance(0.78) : rng.chance(0.36), knob: rng.chance(0.5), ringed: rng.chance(0.10 * BR.saturnPull(L.bx, L.bz, L.s)) });
-        if ((f.x + f.z) % 2 === 0 || r.area < 4) { const [a, b] = f.at(1.8 - HALF * 0.2, 0); L.trims.push({ kind: 'sconce', x: a, z: b, y: 2.05, nx: f.nx, nz: f.nz }); L.lamps.push({ room: r.id, kind: 'none', on: 1, flick: 0, buzz: 0, x: a + f.nx * 0.35, z: b + f.nz * 0.35, y: 2.2, hw: 0.1, hd: 0.1, c: [1.0, 0.83, 0.56], i: 0.72, reach: 4.6, lofty: false }); }
+        // Candles hang between two bays. Where the wall ends at the next corner there is no such place: then on the other side of the bay, or on its pilaster (until 2026-12-27 they hung inside the wall round the corner). In a corridor, as in the film, between all of them
+        if ((f.x + f.z) % 2 === 0 || r.area < 4 || narrow) { const on = runs_(L, r, f), u = on[1] ? 1.8 - HALF * 0.2 : narrow ? 1.36 : on[0] ? HALF * 0.2 - 1.8 : 1.36, [a, b] = f.at(u, u === 1.36 ? 0.075 : 0); L.trims.push({ kind: 'sconce', x: a, z: b, y: 2.05, nx: f.nx, nz: f.nz }); L.lamps.push({ room: r.id, kind: 'none', on: 1, flick: 0, buzz: 0, x: a + f.nx * 0.35, z: b + f.nz * 0.35, y: 2.2, hw: 0.1, hd: 0.1, c: [1.0, 0.83, 0.56], i: narrow ? 0.5 : 0.72, reach: 4.6, lofty: false }); }
       }
     },
     [Z.MEADOW](L, rng, r) { if (!r.town) meadow(L, rng, r); else if (r.k === 0) BR.streets.dress(L, rng, r); },
@@ -376,8 +391,8 @@ BR.module(function (BR) {
       P.wall = { d, w0, w1, half: 25, top: 1.62, ph: rng.f() * 6.28, sg: d === 1 || d === 3 ? 1 : -1 };
     }
     // the head stands off the crossing, on the side with the most open water, and looks at it
-    const s = [arms[1].len > arms[0].len ? 1 : -1, arms[3].len > arms[2].len ? 1 : -1], hx = X + s[0] * 8.4, hz = Q + s[1] * 9.2; P.head = { x: hx, z: hz, r: Math.atan2(X - hx, Q + s[1] * 2.5 - hz) };
-    const far = (a, b) => Math.hypot(a - hx, b - hz) > 7; P.balls = []; for (let i = 0; i < 9; i++) { const a = X + rng.range(-40, 40), b = Q + rng.range(-40, 40); if (far(a, b) && Math.abs(a - X) > 2 && Math.abs(b - Q) > 2) P.balls.push([a, b, rng.pick([1, 1, 1, 0, 2, 3, 5])]); }
+    const s = [arms[1].len > arms[0].len ? 1 : -1, arms[3].len > arms[2].len ? 1 : -1], hx = X + s[0] * 6.8, hz = Q + s[1] * 7.7; P.head = { x: hx, z: hz, r: Math.atan2(X - hx, Q + s[1] * 2.5 - hz) };
+    const far = (a, b) => Math.hypot(a - hx, b - hz) > 7 * HEAD; P.balls = []; for (let i = 0; i < 9; i++) { const a = X + rng.range(-40, 40), b = Q + rng.range(-40, 40); if (far(a, b) && Math.abs(a - X) > 2 && Math.abs(b - Q) > 2) P.balls.push([a, b, rng.pick([1, 1, 1, 0, 2, 3, 5])]); }
     return P;
   }
   // Middle and half width of the gap, k metres into the wall
@@ -402,8 +417,8 @@ BR.module(function (BR) {
       const d = w.d ^ 1, f = { nx: DX[w.d] * -1, nz: DZ[w.d] * -1 }; f.ux = f.nz; f.uz = -f.nx; const px = along ? t0 : cross, pz = along ? cross : t0; f.at = (u, o) => [px - ox + f.ux * u + f.nx * (o || 0), pz - oz + f.uz * u + f.nz * (o || 0)];
       for (const [id, u] of [['wink', -3.4], ['open', 3.5]]) { const [x, z] = f.at(u); if (x >= 0 && z >= 0 && x < SIDE && z < SIDE) ink(L, id, f, u, 0.32, 1); }
     }
-    if (inside(P.head.x, P.head.z)) { L.props.push({ kind: 'head', x: P.head.x - ox, z: P.head.z - oz, y: -0.9, r: P.head.r, k: 1 }); }
-    round(L, P.head.x - ox - 0.8 * Math.sin(P.head.r), P.head.z - oz - 0.8 * Math.cos(P.head.r), 3.12, -99, 3.6);   // about the middle of the skull: the back of the head reaches much further than the nose
+    if (inside(P.head.x, P.head.z)) { L.props.push({ kind: 'head', x: P.head.x - ox, z: P.head.z - oz, y: -0.9, r: P.head.r, k: HEAD }); }
+    round(L, P.head.x - ox - 0.8 * HEAD * Math.sin(P.head.r), P.head.z - oz - 0.8 * HEAD * Math.cos(P.head.r), 3.24 * HEAD, -99, 3.6 * HEAD);   // about the middle of the skull: the back of the head reaches much further than the nose
     for (const [x, z, c] of P.balls) if (inside(x, z)) L.props.push({ kind: 'ball', afloat: true, x: x - ox, z: z - oz, y: r.sea, c, r: 0.2, s: rng.f() * 6 });
   }
 
@@ -414,6 +429,9 @@ BR.module(function (BR) {
     if (!M) return 0; if (M.town) return BR.streets.height(M, x, z); const e = Math.min(x, z, SIDE - x, SIDE - z); if (e < 2.4) return 0;
     let h = 0; for (const b of M.bumps) { const dx = x - b[0], dz = z - b[1], q = (dx * dx + dz * dz) / (b[2] * b[2]); if (q < 1) { const w = 1 - q; h += b[3] * w * w * (1 + 0.5 * q); } }
     h += (Math.sin(x * 0.31 + M.p) + Math.sin(z * 0.37 - M.p) + Math.sin((x + z) * 0.21)) * 0.07 + 0.15; h = Math.max(0, h); if (h > 1.2) h = 1.2 + 1.1 * (1 - Math.exp((1.2 - h) / 1.1));                  // the sky is painted on a ceiling: nobody may put their head through it
+    // The tower and the merry-go-round stand on rises of their own, the lawn round them lies lower and the other hills keep away: one looks up at them, against the sky (video2 055s)
+    const low = M.tower ? 0.04 + 0.52 * (0.5 + 0.5 * Math.sin(x * 0.46 + M.p) * Math.cos(z * 0.51 - M.p * 1.7)) ** 1.5 : 0;   // still in gentle waves
+    if (M.tower) for (const [q, r0, r1, r2, r3, top] of [[M.tower, 5.3, 11, 12, 19, 0.68], [M.wheel, 2.2, 6, 6.5, 12, 0.55]]) { const d = Math.hypot(x - q.x, z - q.z); if (d < r3) h = lerp(Math.min(h, low + (top - low) * (1 - smooth(r0, r1, d))), h, smooth(r2, r3, d)); }
     h *= smooth(1.4, 6.5, wellGap(M, x, z));                 // level with the door of a stairwell, or you would look out from under the grass
     for (const f of M.flat) { const d = Math.hypot(x - f[0], z - f[1]); if (d < f[2] + 2.5) h = lerp(f[3], h, smooth(f[2], f[2] + 2.5, d)); }
     return h * smooth(2.4, 8, e);
@@ -428,10 +446,25 @@ BR.module(function (BR) {
     M.flat.push([tx, tz, 4.2, 0.68], [wx, wz, 2.2, 0.55]);
     M.tower = { x: tx, z: tz, y: 0.68, turn: rng.int(4) }; M.wheel = { x: wx, z: wz, y: 0.55 };
     round(L, wx, wz, 1.75, -9, 1.6); L.props.push({ kind: 'wheel', x: wx, z: wz, y: 0.55, r: 0, ringed: rng.chance(0.4) });
-    tower(L, M, r);
+    tower(L, M, r); M.lone = []; lone(L, M, far);
     for (let z = 0; z < N; z++) for (const [x, d] of [[0, 0], [N - 1, 1]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });      // daylight reaches a little way into the doors
     for (let x = 0; x < N; x++) for (const [z, d] of [[0, 2], [N - 1, 3]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });
-    for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
+    for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1 && M.lone.every(q => Math.hypot(x - q.x, z - q.z) > 3.2)) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
+  }
+  // One to three things to play on that stand by themselves in the rest of the lawn, where nothing disturbs the view of the tower. Drawn by S.lone
+  function lone(L, M, far) {
+    const q = new Rng(BR.hash(L.bx * 7 + L.s, L.bz, BR.getSeed() + 4401)), kinds = ['dome', 'swings', 'seesaw', 'tyres', 'saturn'], left = kinds.map((k, i) => [k, [3, 3, 3, 2, 1.3][i]]);
+    for (let n = q.weighted([[1, 25], [2, 50], [3, 25]]); n > 0; n--) for (let t = 0; t < 40; t++) {
+      const x = q.range(11, SIDE - 11), z = q.range(11, SIDE - 11); if (!far(x, z, 11) || Math.hypot(x - M.tower.x, z - M.tower.z) < 15 || Math.hypot(x - M.wheel.x, z - M.wheel.z) < 10 || wellGap(M, x, z) < 7 || M.lone.some(o => Math.hypot(x - o.x, z - o.z) < 11)) continue;
+      const kind = q.weighted(left), i = left.findIndex(o => o[0] === kind), y = BR.hill(M, x, z), p = { kind, x, y, z, turn: q.f() * 6.283, seed: q.int(1e6), n: 5 + q.int(3), dark: [], feet: [] }, c = Math.cos(p.turn), s = Math.sin(p.turn); left.splice(i, 1);
+      const at = (a, b) => [x + a * c - b * s, z + a * s + b * c], stop = (a, b, r, h) => { const o = at(a, b); round(L, o[0], o[1], r, -9, y + h); }, dark = (a, b, h, r, k) => p.dark.push([...at(a, b), y + h, r, k]), foot = (a, b, w) => p.feet.push([...at(a, b), w]);   // what one runs into; what keeps the sun off: how high, how wide, how much; where it touches the ground
+      if (kind === 'dome') { stop(0, 0, 1.95, 2.2); dark(0, 0, 1.2, 1.75, 0.55); for (let k = 0; k < 10; k++) foot(Math.cos(k / 10 * 6.283) * 1.96, Math.sin(k / 10 * 6.283) * 1.96, 0.34); }
+      else if (kind === 'swings') { for (const a of [-2.04, 2.04]) for (const b of [-0.92, 0.92]) { stop(a, b, 0.07, 2); foot(a, b, 0.36); } for (const a of [-0.85, 0.85]) { stop(a, 0, 0.26, 1.9); dark(a, 0, 0.5, 0.36, 0.85); } for (let a = -2; a < 2.1; a += 0.5) dark(a, 0, 2.25, 0.36, 0.45); }
+      else if (kind === 'seesaw') { for (let a = -1.6; a < 1.7; a += 0.4) { stop(a, 0, 0.2, 1.3); dark(a, 0, 0.55, 0.38, 0.85); } foot(0, 0, 0.9); }
+      else if (kind === 'tyres') for (let k = 0; k < p.n; k++) { const a = (k - (p.n - 1) / 2) * 0.8; stop(a, 0, 0.42, 0.62); dark(a, 0, 0.35, 0.55, 0.85); foot(a, -0.45, 0.5); foot(a, 0.45, 0.5); }
+      else { stop(0, 0, 0.80, 1.5); dark(0, 0, 0.8, 0.62, 0.95); foot(0, 0, 0.8); }
+      M.flat.push([x, z, kind === 'swings' || kind === 'tyres' ? 3.2 : 2.4, y]); M.lone.push(p); break;
+    }
   }
   BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower, runs, claim, free, columns };   // for streets.js and garage.js
   // Two platforms with stone stairs up to them. Local axes: u along the stairs, v across, turned in quarters
@@ -439,8 +472,10 @@ BR.module(function (BR) {
     const T = M.tower, k = T.turn, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k], at = (u, v) => [T.x + u * c - v * s, T.z + u * s + v * c], rect = (u0, u1, v0, v1) => { const a = at(u0, v0), b = at(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };
     T.c = c; T.s = s; T.low = T.y + 1.15; T.high = T.y + 1.75;
     const dir = [0, 2, 1, 3][k], back = dir ^ 1, put = (q, y0, y1, d, o) => L.walks.push(Object.assign(q, { y0, y1, dir: d, kind: 'toy', room: r.id, solid: false, t: 0.14, guard: false, on: 'tile' }, o));
-    put(rect(-3.3, -1.35, -0.6, 0.6), T.y - 0.05, T.low, dir, { kind: 'steps', solid: true, stone: true, bed: T.y - 0.6 });                             // up to the small tower
+    put(rect(-3.3, -1.35, -0.6, 0.6), T.y - 0.05, T.low, dir, { kind: 'steps', solid: true, stone: true, bed: T.y - 0.6, guard: true });                // up to the small tower, between railings
     put(rect(-1.35, 0.15, -0.75, 0.75), T.low, T.low, dir, { guard: true }); put(rect(0.15, 1.15, -0.5, 0.5), T.low, T.high, dir, { kind: 'steps', solid: true, stone: true, bed: T.y - 0.6, guard: true }); put(rect(1.15, 3.05, -0.95, 0.95), T.high, T.high, dir, { guard: true });
+    // the railings beside the steps, as high as they are drawn (S.tower in shapes.js): one can jump over them, not walk through
+    for (const [u0, u1, ya, yb, v] of [[-3.24, -1.40, T.y + 0.08, T.low, 0.565], [0.18, 1.12, T.low + 0.05, T.high, 0.465]]) for (const k of [-1, 1]) for (let i = 0, n = 6; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, y = ya + (yb - ya) * i / n; solid(L, Object.assign(rect(a, b, k * v - 0.055, k * v + 0.055), { y0: y - 0.3, y1: y + 0.78, rail: true })); }
     put(rect(1.65, 2.55, -3.6, -0.95), T.y + 0.15, T.high, [2, 1, 3, 0][k], { on: 'tile' });                                                       // the orange slide, straight down
     for (const [u, v, q] of [[-1.3, -0.7, 0.07], [-1.3, 0.7, 0.07], [0.1, -0.7, 0.07], [0.1, 0.7, 0.07], [1.2, -0.9, 0.08], [1.2, 0.9, 0.08], [3.0, -0.9, 0.08], [3.0, 0.9, 0.08]]) { const p = at(u, v); round(L, p[0], p[1], q, -9, 9); }
     // the winding tubes, the same line as in S.tower: solid all the way down

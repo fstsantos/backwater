@@ -198,7 +198,7 @@ BR.module(function (BR) {
   game.wake = wake; game.fresh = seed => { outside(); OPENING.photo(''); spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
   game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
-  let last = 0, pool = 0, lum = 1.6, see = 1, outage = 90, tear = 50;
+  let last = 0, pool = 0, lum = 1.6, see = 1, dusk = 1, full = 0.33, outage = 90, tear = 50;
   game.power = 1;
 
   function step(dt) {
@@ -232,12 +232,14 @@ BR.module(function (BR) {
     if (w) { l = Math.pow(l / w, 1 / 1.7); lum += (l - lum) * (first ? 1 : 1 - Math.exp(-dt * (l > lum ? 2.2 : 0.9))); } see += (P.see - see) * k; view.vig += (P.vig - view.vig) * k; view.halo += ((outside ? 0.06 : 0.21) - view.halo) * k;
     { const q = game.saturn; if (q) view.U.uFar_.value = Math.max(0, (cam.position.x - q.x) * q.nx + (cam.position.z - q.z) * q.nz); }
     view.U.uKeep.value = 0.72 / Math.max(view.exposure, 0.05);                              // what is outside does not change when the eyes adapt
-    view.exposure = clamp(see * KEY / Math.pow(Math.max(lum, 0.04), 0.80), 0.09, 1.7);
+    // dusk: in the caverns the eyes open less in the shade than elsewhere, or there is none: only what lies under the skylight is bright, as in the film
+    dusk += ((P.dusk || 1) - dusk) * k; full += ((P.full || 0.33) - full) * k; { const e = see * KEY / Math.pow(Math.max(lum, 0.04), 0.80); view.exposure = clamp(e > full ? full * Math.pow(e / full, dusk) : e, 0.09, 1.7); }
+    { const g = view.U.uGlare, to = near.theme === Z.YELLOW ? 0 : view.exposure; g.value += (to - g.value) * (first ? 1 : 1 - Math.exp(-dt * 1.6)); if (g.value < 0.004) g.value = 0; }   // the brightest rooms of Level 0 dazzled in lemon yellow, seen through a door from a dim place (surfFS)
     view.under += ((player.under ? 1 : 0) - view.under) * (1 - Math.exp(-dt * 9)); view.camW = player.under ? cam.position.y + 0.1 : -1e6;
     for (let i = 0; i < 3; i++) { const c = player.under ? P.scatter[i] / HAZE : P.fog[i]; air[i] += (c - air[i]) * (first || player.under !== game.was ? 1 : k); } game.was = player.under;
     const lit = Math.min(lum * HAZE, 5); view.fogCol.setRGB(air[0] * lit, air[1] * lit, air[2] * lit);
     view.farCol.copy(view.fogCol); if (near.theme === Z.SEA) view.seaCol.copy(view.fogCol); else { const q = PLACES[Z.SEA].fog, m = 3.4 * HAZE; view.seaCol.setRGB(q[0] * m, q[1] * m, q[2] * m); }   // what shows where nothing has been built yet: the haze of this place, or the bright end of the sea
-    if ((game.frames & 7) === 0 || first) { const W = world.waters(px, cam.position.y, pz, player.s);  view.levels = W.map(o => o[0]); view.mirrorOn = W.length > 0 && W[0][1] < 42; view.waterClose = near.pool || (W.length > 0 && W[0][1] < 9); if (W.length) view.mirrorY = W[0][0]; }
+    if ((game.frames & 7) === 0 || first) { const W = world.waters(px, cam.position.y, pz, player.s);  view.levels = W.map(o => o[0]); view.mirrorOn = W.length > 0 && W[0][1] < 42; view.waterClose = near.pool || (W.length > 0 && W[0][1] < 9); if (W.length) view.mirrorY = W[0][0]; if (near.theme === Z.GARAGE) { view.mirrorOn = view.waterClose = true; view.mirrorY = player.s * BR.RISE - 0.004; } }   // the puddles on the floor of a garage
     view.grass = [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]].some(o => BR.themeAt(Math.floor((px + o[0]) / SIDE), Math.floor((pz + o[1]) / SIDE), player.s) === Z.MEADOW) ? player.s - (near.town && near.k > 0 ? 1 : 0) : -1;
     world.here = player.s;
     view.open = player.under ? 0 : world.sea; view.wide = world.wide; view.openS = world.seaS; view.wideS = world.wideS; view.home = near.theme === Z.SEA ? 1 : near.town ? 2 : 0;   // what may lie on the horizon; which of them does, every point of the picture finds out for itself

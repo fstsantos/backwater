@@ -34,17 +34,36 @@ BR.module(function (BR) {
       }
       const loose = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; scene.add(m); meshes.push(m); return m; };
       const toys = d.toys.map(t => {
-        const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape('blot'), marks, 1); } this.show(o); return o;
+        const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
       });
       const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++;
     }
     // Geometry shared by all toys of a kind
     shape(k) {
       let g = this.geo.get(k); if (g) return g;
-      if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.25, 0.25, 0.25], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
+      if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.05, 0.045, 0.04], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
+      else if (k === 'sun') {                              // a disc in full shade with a narrow soft rim
+        const q = BR.INK.blob, m = new BR.Geo(200), mid = [(q[0] + q[2] / 2) / 2048, (q[1] + q[3] / 2) / 2048], out = [(q[0] + 2) / 2048, mid[1]], P = (i, r) => [Math.cos(i / 28 * 6.283185307) * r, 0, Math.sin(i / 28 * 6.283185307) * r]; m.mat(0, [0.27, 0.29, 0.34], 0);
+        for (let i = 0; i < 28; i++) { m.quad([0, 0, 0], P(i, 0.44), P(i + 1, 0.44), [0, 0, 0], [0, 1, 0], [mid, mid, mid, mid]); m.quad(P(i, 0.44), P(i, 0.56), P(i + 1, 0.56), P(i + 1, 0.44), [0, 1, 0], [mid, out, out, mid]); } g = geometry(m.done());
+      }
       else { const [c, z] = k.split(','); g = geometry(S.ball(+c, +z)); } this.geo.set(k, g); return g;
     }
-    show(o) { o.m.position.set(o.x, o.y, o.z); if (o.blot) { const w = o.r * 3; const sun = o.zone === BR.Z.MEADOW ? o.r * 0.55 : 0; o.blot.position.set(o.x - sun, o.floor === undefined ? o.y - o.r + 0.008 : o.floor + 0.008, o.z - sun * 1.06); o.blot.scale.set(w, 1, w); } }
+    show(o) {
+      o.m.position.set(o.x, o.y, o.z); if (!o.blot) return;
+      const floor = o.floor === undefined ? o.y - o.r : o.floor, lift = Math.max(0, o.y - o.r - floor), b = o.blot, D = BR.SUN;
+      if (o.zone === BR.Z.MEADOW && D) {                   // the sun: the shadow lies on the side away from it, longer than broad
+        const h = o.r + lift, ax = D[0] / D[1], az = D[2] / D[1], X = o.x - ax * h, Q = o.z - az * h;
+        if (!o.lie || Math.hypot(X - o.lie[3], Q - o.lie[4]) > 0.02) {   // it lies on the slope of the lawn; over a kerb or a doorstep, where the ground jumps, it stays level
+          const e = 0.25, Y = o.s * RISE, at = (u, v) => BR.floorAt(X + u, Q + v, o.s), m = at(0, 0), q = [at(e, 0), at(-e, 0), at(0, e), at(0, -e)], even = Math.abs(q[0] + q[1] - 2 * m) < 0.05 && Math.abs(q[2] + q[3] - 2 * m) < 0.05 && Math.abs(Y + m - floor) < 0.3;
+          o.lie = even ? [(q[0] - q[1]) / (2 * e), (q[2] - q[3]) / (2 * e), Y + m, X, Q] : [0, 0, floor, X, Q];
+        }
+        const [sx, sz, y] = o.lie, n = new THREE.Vector3(-sx, 1, -sz).normalize(); b.position.set(X, y + 0.009, Q); b.scale.set(o.r * 2, 1, o.r * 2 * Math.hypot(1, ax, az));
+        b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(ax, az))); return;
+      }
+      // Lamps: a soft one all round, a little further out on the side that is darker. Where that is, is asked again when the ball has rolled on
+      if (!o.dark || Math.hypot(o.x - o.dark[2], o.z - o.dark[3]) > 0.35) { const e = 0.7, l = [0, 0, 0], at = (u, v) => (this.lightAt(o.x + u, o.z + v, o.s, l) ? l[1] : null), q = [at(e, 0), at(-e, 0), at(0, e), at(0, -e)]; if (q.every(v => v !== null)) { const gx = q[1] - q[0], gz = q[3] - q[2], k = Math.hypot(gx, gz), m = (q[0] + q[1] + q[2] + q[3]) / 4 + 1e-3, w = Math.min(1, k / m * 5) / (k || 1); o.dark = [gx * w, gz * w, o.x, o.z]; } }
+      const d = o.dark || [0, 0], k = Math.hypot(d[0], d[1]), h = 1 + lift * 1.5; b.position.set(o.x + d[0] * o.r * 0.38, floor + 0.009, o.z + d[1] * o.r * 0.38); b.rotation.y = k ? Math.atan2(d[0], d[1]) : 0; b.scale.set(o.r * 6 * h, 1, o.r * (6 + 0.9 * k) * h);
+    }
 
     // Which chunks should exist for somebody at (x, z) on storey s, nearest first: the storey itself all around, and
     // the other storeys only where a tall hall or a stairwell opens onto them. Entries: [cx, cz, s, distance]
@@ -135,6 +154,9 @@ BR.module(function (BR) {
       const looks = (c, theme) => !c.off && (own.theme === theme || ((c.s === s || c.s === s - 1) && !!this.seen && this.seen.has(name(c.cx, c.cz, c.s))));
       this.sea = this.seaS = this.wideS = 0; for (const c of this.chunks.values()) if (c.L.rooms[0].theme === BR.Z.SEA && looks(c, BR.Z.SEA)) { const r = c.L.rooms[0]; this.sea = (r.s0 + r.n - 1) * RISE + (r.n > 1 ? r.lid : r.ceil); this.seaS = r.s0; break; }
       this.wide = -1e6; for (const c of this.chunks.values()) if ((c.s === s || c.s === s - 1) && c.L.meadow && c.L.meadow.town && looks(c, BR.Z.MEADOW)) { this.wide = c.s * RISE; this.wideS = c.s; break; }
+      // The wall with the eyes, if it stands near: the water before it is milky (waterFS)
+      let wall = 1e9; this.view.U.uEye.value.set(1e6, 1e6, 1e6, 1e6); for (const c of this.chunks.values()) { const W = c.L.sea && c.L.sea.wall; if (!W || c.off) continue; const X = c.cx * CHUNK - c.L.ox * CELL, Q = c.cz * CHUNK - c.L.oz * CELL, b = W.along ? [X + W.lo, Q + W.mid - W.half, X + W.hi, Q + W.mid + W.half] : [X + W.mid - W.half, Q + W.lo, X + W.mid + W.half, Q + W.hi], d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])); if (d < wall) { wall = d; this.view.U.uEye.value.set(...b); } }
+      let near = 1e9; for (const c of this.chunks.values()) { const T = c.s === this.view.grass && c.L.meadow && c.L.meadow.tower; if (!T || T.c === undefined) continue; const X = c.cx * CHUNK - c.L.ox * CELL + T.x, Q = c.cz * CHUNK - c.L.oz * CELL + T.z, d = Math.hypot(X - x, Q - z); if (d >= near) continue; near = d; const at = (u, v) => [X + u * T.c - v * T.s, Q + u * T.s + v * T.c], lay = (V, a, b) => V.value.set(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); lay(this.view.U.uStep, at(-3.48, -0.80), at(-1.35, 0.80)); lay(this.view.U.uChute, at(1.42, -4.28), at(2.78, -2.75)); }   // the climbing frame's lowest steps and the foot of its slide (tower() in dress.js): the lawn leaves them free
       for (const c of this.chunks.values()) if (c.water !== null && !c.off) { const dx = Math.max(c.cx * CHUNK - x, 0, x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - z, 0, z - (c.cz + 1) * CHUNK), k = Math.round(c.water * 100), d = (here !== null && Math.abs(c.water - here) < 0.01 ? -100 : 0) + Math.hypot(dx, dz) + Math.abs(c.water - y) * 1.5; if (d < 90 && (!seen.has(k) || d < seen.get(k)[1])) seen.set(k, [c.water, d]); }
       return [...seen.values()].sort((a, b) => a[1] - b[1]).slice(0, 3);
     }
@@ -177,12 +199,15 @@ BR.module(function (BR) {
       out[0] = h(a[k]) + fl; out[1] = h(a[k + 1]) + fl * 0.92; out[2] = h(a[k + 2]) + fl * 0.74; return true;
     }
 
+    // Which way the camera looks, as an angle from +x towards +z
+    way() { const y = this.view.camera.rotation.y; return Math.atan2(-Math.cos(y), -Math.sin(y)); }
+
     // Which chunks can be seen at all from here: rays over the plan of the maze, stopped by walls. A ray also carries on over
     // the plan of the next storey, up or down, from wherever the floor between them is open. A cell to spare all round
     look(cam) {
-      const eye = clamp(Math.floor(cam.y / RISE), 0, FLOORS - 1), s0 = Math.min(eye, this.here), s1 = Math.max(eye, this.here), k = Math.round(cam.x / 0.2) + ',' + Math.round(cam.z / 0.2) + ',' + s0 + ',' + s1 + ',' + this.listFor + this.turn;   // a swimmer's eyes are below the floor of the storey they are on, so both count
+      const eye = clamp(Math.floor(cam.y / RISE), 0, FLOORS - 1), s0 = Math.min(eye, this.here), s1 = Math.max(eye, this.here), k = Math.round(cam.x / 0.2) + ',' + Math.round(cam.z / 0.2) + ',' + s0 + ',' + s1 + ',' + this.listFor + this.turn + ',' + Math.round(this.way() / 0.4);   // a swimmer's eyes are below the floor of the storey they are on, so both count
       if (k !== this.seenFrom) { this.seenFrom = k; this.stay = 0; } else if (++this.stay > 3) return;   // four looks from one spot show all there is to see
-      const phase = (this.looks = (this.looks || 0) + 1) * 0.618034 % 1, R = this.radius, x0 = (Math.floor(cam.x / CHUNK) - R) * N, x1 = x0 + (2 * R + 1) * N, z0 = (Math.floor(cam.z / CHUNK) - R) * N, z1 = z0 + (2 * R + 1) * N, on = new Uint8Array(FLOORS), RAYS = 720;
+      const phase = (this.looks = (this.looks || 0) + 1) * 0.618034 % 1, R = this.radius, x0 = (Math.floor(cam.x / CHUNK) - R) * N, x1 = x0 + (2 * R + 1) * N, z0 = (Math.floor(cam.z / CHUNK) - R) * N, z1 = z0 + (2 * R + 1) * N, on = new Uint8Array(FLOORS), RAYS = 720, AHEAD = 520, WIDE = 2.8, way = this.way();   // most of them go where one looks, 160 degrees wide: behind one's back nothing is drawn, and there the last looks together are enough
       // The rays pass the same cells again and again, and those of the next look mostly the same ones: every answer is asked for once and kept
       // until one comes to another chunk or into another maze. hit: chunks reached, with a row to spare on each side
       const M = (2 * R + 1) * N + 1, K = 2 * R + 3, size = M * M * FLOORS, A = this.notes && this.notes.void.length === size ? this.notes : (this.notes = { void: new Uint8Array(size), west: new Uint8Array(size), north: new Uint8Array(size), done: new Uint8Array(size), hit: new Uint8Array(K * K * FLOORS) }), from = x0 + ',' + z0 + ',' + this.turn + ',' + BR.getSeed(); A.done.fill(0); A.hit.fill(0); if (this.notesFrom !== from) { this.notesFrom = from; A.void.fill(255); A.west.fill(255); A.north.fill(255); }
@@ -190,7 +215,7 @@ BR.module(function (BR) {
       const mark = (x, z, q) => { const id = ((x - x0) * M + z - z0) * FLOORS + q; if (A.done[id]) return; A.done[id] = 1; for (const a of [-1, 1]) for (const b of [-1, 1]) A.hit[((Math.floor((x + a - x0) / N) + 1) * K + Math.floor((z + b - z0) / N) + 1) * FLOORS + q] = 1; };
       for (let i = 0; i < RAYS; i++) {
         const px = (cam.x + (i & 1 ? 0.2 : -0.2)) / CELL, pz = (cam.z + (i & 2 ? 0.2 : -0.2)) / CELL;   // from four spots around the eyes, for the steps until the next look
-        const t = (i + phase) / RAYS * 6.283185307, dx = Math.cos(t), dz = Math.sin(t), ax = Math.abs(1 / dx), az = Math.abs(1 / dz), ux = dx > 0 ? 1 : -1, uz = dz > 0 ? 1 : -1; let x = Math.floor(px), z = Math.floor(pz), tx = (dx > 0 ? x + 1 - px : px - x) * ax, tz = (dz > 0 ? z + 1 - pz : pz - z) * az, lo = s0, hi = s1; on.fill(0); on[s0] = on[s1] = 1;
+        const t = i < AHEAD ? way + ((i + phase) / AHEAD - 0.5) * WIDE : way + WIDE / 2 + (i - AHEAD + phase) / (RAYS - AHEAD) * (6.283185307 - WIDE), dx = Math.cos(t), dz = Math.sin(t), ax = Math.abs(1 / dx), az = Math.abs(1 / dz), ux = dx > 0 ? 1 : -1, uz = dz > 0 ? 1 : -1; let x = Math.floor(px), z = Math.floor(pz), tx = (dx > 0 ? x + 1 - px : px - x) * ax, tz = (dz > 0 ? z + 1 - pz : pz - z) * az, lo = s0, hi = s1; on.fill(0); on[s0] = on[s1] = 1;
         for (;;) {
           while (hi < FLOORS - 1 && on[hi] && voidAt(x, z, hi + 1)) on[++hi] = 1; for (let q = lo + 1; q <= hi; q++) if (on[q - 1] && !on[q] && voidAt(x, z, q)) on[q] = 1;
           while (lo > 0 && on[lo] && voidAt(x, z, lo)) on[--lo] = 1; for (let q = hi - 1; q >= lo; q--) if (on[q + 1] && !on[q] && voidAt(x, z, q + 1)) on[q] = 1;
@@ -200,16 +225,17 @@ BR.module(function (BR) {
         }
       }
       const V = new Set(), cx0 = x0 / N - 1, cz0 = z0 / N - 1; for (let i = 0; i < A.hit.length; i++) if (A.hit[i]) { const c = Math.floor(i / FLOORS); V.add(name(cx0 + Math.floor(c / K), cz0 + c % K, i % FLOORS)); }
-      this.past = [...(this.past || []).slice(-3), V]; this.seen = new Set(); for (const p of this.past) for (const k of p) this.seen.add(k);   // the last few looks together: each sends its rays a little differently, so that no narrow gap is missed for long
+      this.past = [...(this.past || []).slice(-6), V]; this.seen = new Set(); for (const p of this.past) for (const k of p) this.seen.add(k);   // the last few looks together: each sends its rays a little differently, so that no narrow gap is missed for long
     }
 
     // Leave out what is too small or too far away to notice, for the picture itself or for the reflection in the water
     thin(cam, reflection, plane) {
       const far = reflection ? 7 : 26, near = reflection ? 0 : 11, toys = reflection ? 24 : 55;   // near: for chunks with very much that is fine, the flowers of the night pool
       if (reflection || !this.looked) this.look(cam); this.looked = reflection;   // the reflection comes first and is seen from the same spot: one look a frame does for both
+      const deep = reflection ? Math.floor((plane + 2) / RISE) : 0;   // the storey the water lies on (as in waterVS): what is below that cannot be mirrored, though the ceiling down there ends a hand's breadth above the water
       const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE));
       for (const c of this.chunks.values()) {
-        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && ((c.s + 1) * RISE < plane || d > (this.radius > 3 ? 74 : 44)));
+        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
         for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < toys; else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
       }
     }
