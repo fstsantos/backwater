@@ -93,10 +93,10 @@ BR.module(function (BR) {
     rains(w, player, room) {
       if (!w || (w.rain < 0.01 && !this.raining)) return; this.raining = w.rain >= 0.01;
       const k = Math.pow(w.rain, 1.3), town = !!room.town, below = player.below, inside = player.indoors && !below; this.set(this.gRain.gain, 0.135 * k * (town ? (below ? 0.10 : inside ? 0.30 : 1) : 0.12), 0.25); this.set(this.rainLow.frequency, town && !inside && !below ? 12000 : below ? 350 : 850, 0.25); this.set(this.gRoof.gain, 0.15 * k * (inside ? 1 : below ? 0.25 : 0), 0.25);
-      if (w.rain > 0.75 && town) { this.nextThunder = (this.nextThunder === undefined ? 14 + this.rng.f() * 30 : this.nextThunder) - (this.dt || 0.016); if (this.nextThunder < 0) { this.nextThunder = 28 + this.rng.f() * 60; this.thunder(); } }
+      if (w.rumble) { if (town) this.thunder(w.rumble); w.rumble = 0; }   // after the lightning: weather.js
     }
-    thunder() {                                        // far away: a long low roll, never a crack
-      const t = this.ctx.currentTime + 0.05, r = this.rng, out = this.gain(0.26, this.bSfx); let u = t; for (let i = 0; i < 5 + r.int(4); i++) { const v = (0.30 + 0.5 * r.f()) * Math.exp(-i * 0.22); this.burst(out, u, { type: 'lowpass', f: 150 - i * 9, f2: 60, v, tau: 0.5 + r.f() * 0.7, a: 0.10 + r.f() * 0.35, hold: 0.2, glide: 1.6 }); u += 0.25 + r.f() * 0.7; }
+    thunder(near) {                                    // far away: a long low roll, never a crack. near: 0 to 1, the further off the fainter
+      const t = this.ctx.currentTime + 0.05, r = this.rng, out = this.gain(0.13 + 0.13 * near, this.bSfx); let u = t; for (let i = 0; i < 5 + r.int(4); i++) { const v = (0.30 + 0.5 * r.f()) * Math.exp(-i * 0.22); this.burst(out, u, { type: 'lowpass', f: 150 - i * 9, f2: 60, v, tau: 0.5 + r.f() * 0.7, a: 0.10 + r.f() * 0.35, hold: 0.2, glide: 1.6 }); u += 0.25 + r.f() * 0.7; }
     }
 
     // ---- trolleys ------------------------------------------------------------------------------

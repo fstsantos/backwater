@@ -287,7 +287,41 @@ BR.module(function (BR) {
   }
   const SASH = 0.05;                                       // width of the wood round the panes of a window
   const INDOORS = 5;                                       // the shader's mode for rooms lit only by what comes in at the window
-  function house(g, m, H, ox, oz) {
+  // What the street lamps throw into a house without a light of its own: into every room the one that shines in most, through each window
+  // that looks towards it, the shape of the panes on floor, ceiling and walls. Seen by night only (mode 10 in markFS).
+  // s: along the wall with the window, q: from its outer face into the room, y: height. lamps: x, z
+  function lamplight(m, H, lamps, f, { floors, stairs: st, W, D }) {
+    const O = f.p(0, 0, 0), nU = f.v(1, 0, 0), nV = f.v(0, 0, -1), B = BR.INK.patch, HIGH = 4.5, GLASS = 0.1, SOFT = 0.05;
+    const L = lamps.map(([x, z]) => [(x - O[0]) * nU[0] + (z - O[2]) * nU[2], (x - O[0]) * nV[0] + (z - O[2]) * nV[2]]);
+    const clip = (Q, [a0, a1, b0, b1]) => { for (const [i, v, k] of [[0, a0, 1], [0, a1, -1], [1, b0, 1], [1, b1, -1]]) { const o = []; for (let j = 0; j < Q.length; j++) { const p = Q[j], q = Q[(j + 1) % Q.length], d = (p[i] - v) * k, e = (q[i] - v) * k; if (d >= 0) o.push(p); if ((d >= 0) !== (e >= 0)) { const t = d / (d - e); o.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]); } } Q = o; if (Q.length < 3) return Q; } return Q; };
+    const fill = (Q, at, n, uv) => { const X = Q.map(at), v = m.v; let turn = 0; for (let i = 1; i + 1 < X.length; i++) { const a = X[0], b = X[i], c = X[i + 1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2]; turn += (uy * wz - uz * wy) * n[0] + (uz * wx - ux * wz) * n[1] + (ux * wy - uy * wx) * n[2]; } if (Math.abs(turn) < 1e-3) return; X.forEach((p, i) => { const [a, b] = uv(...Q[i]); m.vert(p[0], p[1], p[2], n[0], n[1], n[2], (B[0] + B[2] * clamp(a, 0, 1)) / 2048, (B[1] + B[3] * (1 - clamp(b, 0, 1))) / 2048); }); for (let i = 1; i + 1 < X.length; i++) if (turn > 0) m.tri(v, v + i, v + i + 1); else m.tri(v, v + i + 1, v + i); };
+    const into = (w, o, [u, v]) => { const s = w.along ? u : v, q = w.along ? (w.out > 0 ? D - v : v) : w.out > 0 ? W - u : u + W, r = Math.hypot(s - (o.a + o.b) / 2, q, HIGH - (o.y0 + o.y1) / 2); return q < -1 && r < 24 ? -q / (r * r * r) : 0; }, roomOf = (fl, w, o) => { const c = (o.a + o.b) / 2, e = OUT + 0.1, u = w.along ? c : w.out > 0 ? W - e : e - W, v = w.along ? (w.out > 0 ? D - e : e) : c; return fl.list.find(q => u > q.u0 && u < q.u1 && v > q.v0 && v < q.v1); }, owns = new Map();   // light of one and the same lamp never falls on a spot twice
+    for (const fl of floors) for (const R of fl.list) { let best = 0; for (const l of L) { let e = 0; for (const w of fl.walls) if (w.out) for (const o of w.ops) if (o.win && roomOf(fl, w, o) === R) e += into(w, o, l); if (e > best) { best = e; owns.set(R, l); } } }
+    for (const fl of floors) for (const w of fl.walls) if (w.out) for (const o of w.ops) if (o.win) {
+      const c = (o.a + o.b) / 2, yc = (o.y0 + o.y1) / 2, al = w.along, far = w.out > 0, sq = (u, v) => (al ? [u, far ? D - v : v] : [v, far ? W - u : u + W]), back = (s, q) => (al ? [s, far ? D - q : q] : [far ? W - q : q - W, s]);
+      const R = roomOf(fl, w, o), lamp = R && owns.get(R); if (!lamp || !into(w, o, lamp)) continue; const [ls, lq] = sq(...lamp), U0 = R.u0 + (R.u0 === -W ? OUT : IN / 2), U1 = R.u1 - (R.u1 === W ? OUT : IN / 2), V0 = R.v0 + (R.v0 === 0 ? OUT : IN / 2), V1 = R.v1 - (R.v1 === D ? OUT : IN / 2), [sa, qa] = sq(U0, V0), [sb, qb] = sq(U1, V1), s0 = Math.min(sa, sb), s1 = Math.max(sa, sb), q1 = Math.max(qa, qb);
+      const P = (s, y, q) => { const [u, v] = back(s, q); return f.p(u, y, -v); }, sd = al ? nU : nV, qd = (al ? nV : nU).map(v => (far ? -v : v)), neg = n => n.map(v => -v);
+      // the openings of a wall that light would only fall through: across: it faces the window; at: where it stands, in the plan of the house
+      const holes = (across, s, q) => { const [u, v] = back(s, q), line = across === !!al ? v : u; return fl.walls.filter(e => !!e.along === (across === !!al) && Math.abs(e.c - line) < 0.2).flatMap(e => e.ops).map(e => { if (across) return [e.a - 0.07, e.b + 0.07, e.y0, e.y1 + 0.07]; const x = al ? sq(0, e.a)[1] : sq(e.a, 0)[1], z = al ? sq(0, e.b)[1] : sq(e.b, 0)[1]; return [Math.min(x, z) - 0.07, Math.max(x, z) + 0.07, e.y0, e.y1 + 0.07]; }); };
+      const cut = (r, list) => list.reduce((a, h) => a.flatMap(e => minus(e, h)), [r]), pit = fl.y === UP && st ? [(([a, b, d, e]) => { const [x, y] = sq(a, d), [z, t] = sq(b, e); return [Math.min(x, z), Math.max(x, z), Math.min(y, t), Math.max(y, t)]; })(st.hole)] : [];
+      const F = fl.y, C = fl.ceil, K = (F - HIGH), IN_ = 0.009, room = (e => [
+        { rects: cut([s0 + e, s1 - e, OUT, q1 - e], pit), at: p => P(p[0], F + 0.008, p[1]), n: [0, 1, 0], keep: [-99, 99, -99, HIGH - 0.05], hit: (s, y) => { const k = (HIGH - F) / (HIGH - y); return [ls + (s - ls) * k, lq + (OUT - lq) * k]; }, from: (s, q) => { const k = (OUT - lq) / (q - lq); return [ls + (s - ls) * k, HIGH + (F - HIGH) * k]; }, near: p => [Math.hypot(p[0] - ls, p[1] - lq, K), -K] },
+        { rects: [[s0 + e, s1 - e, OUT, q1 - e]], at: p => P(p[0], C - 0.008, p[1]), n: [0, -1, 0], keep: [-99, 99, HIGH + 0.05, 99], hit: (s, y) => { const k = (C - HIGH) / (y - HIGH); return [ls + (s - ls) * k, lq + (OUT - lq) * k]; }, from: (s, q) => { const k = (OUT - lq) / (q - lq); return [ls + (s - ls) * k, HIGH + (C - HIGH) * k]; }, near: p => [Math.hypot(p[0] - ls, p[1] - lq, C - HIGH), C - HIGH] },
+        { rects: cut([s0 + e, s1 - e, F + 0.11, C - e], holes(true, c, q1)), at: p => P(p[0], p[1], q1 - 0.006), n: neg(qd), keep: [-99, 99, -99, 99], hit: (s, y) => { const k = (q1 - lq) / (OUT - lq); return [ls + (s - ls) * k, HIGH + (y - HIGH) * k]; }, from: (s, y) => { const k = (OUT - lq) / (q1 - lq); return [ls + (s - ls) * k, HIGH + (y - HIGH) * k]; }, near: p => [Math.hypot(p[0] - ls, q1 - lq, p[1] - HIGH), q1 - lq] },
+        ...[[s0, 1], [s1, -1]].filter(([e, k]) => (ls - e) * k > 0.3).map(([e, k]) => ({ rects: cut([OUT, q1 - IN_, F + 0.11, C - IN_], holes(false, e, OUT + 0.1)), at: p => P(e + k * 0.006, p[1], p[0]), n: k > 0 ? sd : neg(sd), keep: k > 0 ? [-99, ls - 0.05, -99, 99] : [ls + 0.05, 99, -99, 99], hit: (s, y) => { const t = (e - ls) / (s - ls); return [lq + (OUT - lq) * t, HIGH + (y - HIGH) * t]; }, from: (q, y) => { const t = (OUT - lq) / (q - lq); return [ls + (e - ls) * t, HIGH + (y - HIGH) * t]; }, near: p => [Math.hypot(e - ls, p[0] - lq, p[1] - HIGH), Math.abs(e - ls)] })),
+      ])(IN_);   // IN_: a little short of every corner, or two of them would lie one before the other there
+      const k = (OUT - lq) / (GLASS - lq), my = yc, through = ([a, b, y0, y1], e) => [Math.max(ls + (a - ls) * k, o.a - e), Math.min(ls + (b - ls) * k, o.b + e), Math.max(HIGH + (y0 - HIGH) * k, o.y0 - e), Math.min(HIGH + (y1 - HIGH) * k, o.y1 + e)];
+      for (const [a, b] of [[o.a + SASH, c - 0.03], [c + 0.03, o.b - SASH]]) for (const [y0, y1] of [[o.y0 + SASH, my - 0.03], [my + 0.03, o.y1 - SASH]]) {
+        const pane = through([a, b, y0, y1], 0); if (pane[1] - pane[0] < 0.03 || pane[3] - pane[2] < 0.03) continue; const r = [pane[0] - SOFT, pane[1] + SOFT, pane[2] - SOFT, pane[3] + SOFT];   // the texture is half as bright SOFT inside its edge
+        for (const t of room) {
+          const x0 = Math.max(r[0], t.keep[0]), x1 = Math.min(r[1], t.keep[1]), z0 = Math.max(r[2], t.keep[2]), z1 = Math.min(r[3], t.keep[3]); if (x1 - x0 < 0.02 || z1 - z0 < 0.02) continue; const Q = [t.hit(x0, z0), t.hit(x1, z0), t.hit(x1, z1), t.hit(x0, z1)];
+          for (const rect of t.rects) { const S_ = clip(Q, rect); if (S_.length < 3) continue; const mid = [0, 1].map(i => S_.reduce((q, p) => q + p[i], 0) / S_.length), [d, n] = t.near(mid), g = Math.min(7.9, 1300 * n / (d * d * d)); if (g < 0.25) continue; const q = [1, 0.62, 0.24].map(v => 1 + g * v); m.mat(0, [1, q[1] / q[0], q[2] / q[0]], g, 10); fill(S_, t.at, t.n, (a, b) => { const [s, y] = t.from(a, b); return [(s - r[0]) / (r[1] - r[0]), (y - r[2]) / (r[3] - r[2])]; }); }
+        }
+      }
+    }
+  }
+  function house(g, m, H, ox, oz, lamps) {
+    if (!lamplit(H)) lamplight(m, H, lamps, frontOf(H, ox, oz), plan(H));
     const f = frontOf(H, ox, oz), { floors, stairs: st, W, D, hearth: he } = plan(H), TOP = H.top, RIDGE = TOP + PEAK, P = (u, y, v) => f.p(u, y, -v), nU = f.v(1, 0, 0), nV = f.v(0, 0, -1), neg = n => n.map(q => -q), paper = H.rnd < 0.18, wallIn = paper ? [T.PAPER, W1] : [T.PAINT, [[1.0, 0.98, 0.92], [0.93, 0.98, 1.0], [1.0, 0.94, 0.90], [0.95, 1.0, 0.93]][Math.floor(H.rnd * 40) % 4]];
     g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.fine = false; g.shade = 1;
     // Where the sun lies on the floor, that patch lights the room as well, from below: w.pu, w.pv its middle, w.sun how much comes in
@@ -654,7 +688,7 @@ BR.module(function (BR) {
   // Everything that belongs to one chunk, by where its middle is
   function build(g, m, M, ox, oz, toys) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
-    for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
+    for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz, M.posts.map(p => [p.x + p.nx * 1.38 - ox, p.z + p.nz * 1.38 - oz])); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
     for (const [x, z, v] of M.lines) if (own(x, z)) { const a = v ? [x - ox - 0.95, -KERB + 0.006, z - oz - 0.065] : [x - ox - 0.065, -KERB + 0.006, z - oz - 0.95]; mark(m, 'patch', a, v ? [1.9, 0, 0] : [0.13, 0, 0], v ? [0, 0, 0.13] : [0, 0, 1.9], [0, 1, 0], [1.0, 0.96, 0.80], 4.2); }
     g.zone = Z.MEADOW;
     // What years of road works leave: iron covers, a grating in the gutter, a mended piece, tar poured into cracks. Beside some of the dashes down the middle

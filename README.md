@@ -37,7 +37,7 @@ If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, 
 
 In every maze exactly one window looks out on Saturn, in a dark room of Level 0, a few blocks from where you wake up and on any floor. There are traces of it all over the building, from a ringed sign hidden in the wallpaper to scribbles, mosaics, lamps, floating balls and a pale Saturn in the painted sky. They get more frequent as you come nearer, and on its own floor the number by the stairs wears a ring.
 
-Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `rain`, `night`, `storm`, `day`, `weather`, `fault 10`, `film`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`, `chuva`). In the browser's own console, `saturn()` does the same.
+Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `rain`, `night`, `storm`, `lightning`, `day`, `weather`, `fault 10`, `film`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`, `chuva`). In the browser's own console, `saturn()` does the same.
 
 ## Something looks wrong?
 

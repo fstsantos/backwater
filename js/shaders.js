@@ -10,9 +10,9 @@ BR.module(function (BR) {
     uniform vec3 uCam, uFog, uFar, uSun; uniform float uTime, uPower, uEdge, uMirY, uCamW, uFault, uKeep; uniform mat3 uSat; uniform float uFar_, uTurf, uOpen, uOpenS, uWideS, uHome; uniform vec3 uSeaFar;
     // The weather, see weather.js. FAIR: a program that knows none, which is quicker to make and to run (View.stormy)
     #ifdef FAIR
-    const vec3 uBeam = vec3(1.), uDome = vec3(1.), uTone = vec3(1.), uSheen = vec3(1.); const vec4 uWx = vec4(0.);
+    const vec3 uBeam = vec3(1.), uDome = vec3(1.), uTone = vec3(1.), uSheen = vec3(1.); const vec4 uWx = vec4(0.), uBolt = vec4(0.);
     #else
-    uniform vec3 uBeam, uDome, uTone, uSheen; uniform vec4 uWx;
+    uniform vec3 uBeam, uDome, uTone, uSheen; uniform vec4 uWx, uBolt;
     #endif
     const float RISE = ${f(RISE)};
     float lum(vec3 c) { return dot(c, vec3(.3, .6, .1)); }
@@ -273,7 +273,18 @@ BR.module(function (BR) {
       gleam = SODIUM * 2.6 * g; float far_ = smoothstep(16., 28., dist); if (far_ > 0.) e = mix(e * 21., town(bedAt(P.xz + N.xz * .5, s)).y * (.35 + .65 * max(N.y, 0.)) * smoothstep(5.3, 1.6, P.y - s * RISE), far_); else e *= 21.; return SODIUM * min(e, 1.15);
     }
   `;
-  const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + LAMPS + /* glsl */`
+  // Lightning: the clouds light up from within, most of all round the spot where it is, and now and then one sees the bolt itself, low over the hills. uBolt: which way, x z; what sort of path; how much of the bolt shows.
+  // Only in the programs that paint the sky itself: every program that knows it takes longer to make, and Firefox makes them all before it opens
+  const BOLT = /* glsl */`
+    vec3 flash(vec3 d) {
+      vec3 c = vec3(0.); if (uWx.w < .001) return c;
+      vec2 h = normalize(d.xz + 1e-4); float off = acos(clamp(dot(h, uBolt.xy), -1., 1.)), side = off * sign(h.x * uBolt.y - h.y * uBolt.x), y = d.y; vec2 p = d.xz / (max(y, 0.) + .16) * .11 + uTime * vec2(.0016, .0009); vec4 q = textureLod(tNoise, p * 1.6, 0.); float n = q.r * .62 + q.b * .38;
+      c += vec3(.46, .56, .86) * uWx.w * (.10 + 1.1 * smoothstep(.30, .72, n)) * (.16 + 1.35 * exp(-off * off * 2.2 - y * y * 3.5)) * smoothstep(-.03, .02, y);
+      if (uBolt.w > 0. && y < .50) { float w = (textureLod(tNoise, vec2(y * .55, uBolt.z), 0.).r - .5) * .42 + (textureLod(tNoise, vec2(y * 2.6, uBolt.z + .37), 0.).r - .5) * .09, e = abs(side - w), b = abs(side - w - (.34 - y) * (.35 + .5 * fract(uBolt.z * 7.)) - (textureLod(tNoise, vec2(y * 3.1, uBolt.z + .71), 0.).r - .5) * .10); c += vec3(.80, .88, 1.) * uWx.w * uBolt.w * smoothstep(.50, .34, y) * (9. * smoothstep(.0034, .0008, e) + .55 * exp(-e * 42.) + step(y, .34) * smoothstep(.10, .20, y) * 3.5 * smoothstep(.0026, .0006, b)); }
+      return c;
+    }
+  `;
+  const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + LAMPS + BOLT + /* glsl */`
     uniform float uGlare; uniform vec4 uGlim; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
     centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
     layout(location = 0) out vec4 outC;
@@ -292,7 +303,7 @@ BR.module(function (BR) {
       if (uPass == 1 && (zone == ${Z.SEA} || zone == ${Z.FLOOD}) && N.y < -.9) { outC = vec4(0.); return; }
       if (layer == ${T.SKY}) {
         bool high = zone == ${Z.WHITE};                     // the windows of the white corridors look out from above the clouds, as in the film
-        if (glow > 0. || V.y > -.004 || high) { float up = V.y * .8 + .15; vec3 c = sky(high ? normalize(vec3(V.x, max(up, .095), V.z)) : V); if (uWx.y > 0. && !high) c += stars(V) * uWx.y * (1. - min(uWx.x * 1.2, 1.)); if (high) {
+        if (glow > 0. || V.y > -.004 || high) { float up = V.y * .8 + .15; vec3 c = sky(high ? normalize(vec3(V.x, max(up, .095), V.z)) : V); if (uWx.y > 0. && !high) c += stars(V) * uWx.y * (1. - min(uWx.x * 1.2, 1.)); if (!high) c += flash(V); if (high) {
             vec2 q = V.xz / (max(V.y * .95 + .21, 0.) + .06); float n = texture(tNoise, q * vec2(.060, .074) + uTime * .0005).r * .56 + texture(tNoise, q * vec2(.19, .23) + .3).b * .44, low_ = .034 * smoothstep(.34, .0, V.y), edge_ = smoothstep(.465 + low_, .575 + low_, n);   // broken sheets of cloud, bright where they are thin and grey in the middle. From the far end of a corridor one sees blue between them as well (video3 025s)
             c = mix(c * vec3(.50, .74, .88), mix(vec3(2.9, 2.95, 2.9), vec3(.86, 1.10, 1.38), smoothstep(.53, .64, n)), edge_ * .94); c = mix(c, vec3(2.5, 2.9, 3.3), smoothstep(.10, -.08, up) * .60) * .84; } if (glow > 0.) c = c * 1.15 * glow + .05; outC = vec4(c, 1.); return; }
         outC = vec4(lawnBehind(V, uWide > -1e4 ? uWide : base), 1.); return;
@@ -507,10 +518,10 @@ BR.module(function (BR) {
       outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.9 && P.y > uOpen - .1 ? onward(col, vFog, dist, el, V) : airTo(col, vFog, dist, el, farOf(vAux.w)), 1.);
     }`;
 
-  // Drawings, shadows and patches of sun: multiplied into the picture
+  // Drawings, shadows and patches of sun: multiplied into the picture. Mode 9: sun, gone in rain and at night; 10: what the street lamps throw through a window, as much as the room has grown dark, and lost in a flash of lightning
   const markFS = COMMON + /* glsl */`
     uniform sampler2D tInk; uniform int uPass; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS; layout(location = 0) out vec4 outC;
-    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * (int(vAux.z + .5) == 9 ? 1. - max(min(uWx.x * 1.4, .92), uWx.y) : 1.) * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
+    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * (int(vAux.z + .5) == 9 ? 1. - max(min(uWx.x * 1.4, .92), uWx.y) : int(vAux.z + .5) == 10 ? uPower * uWx.y * .045 / mix(1., .045, uWx.y) / (1. + 25. * uWx.w) : 1.) * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
 
   // Behind the glass doors of the garage lie the shops: a corridor with its lights on, shutters down on both sides, one lamp dead, and dark at the far end.
   // Nothing of it is built: the line of sight is followed through the pane. o: where on the doors, metres from their middle and from the floor
@@ -627,6 +638,24 @@ BR.module(function (BR) {
     }`;
   const glassFS = COMMON + SPACE + MALL + BATHS + PADDLE + /* glsl */`
     uniform int uPass; flat in vec4 vAux; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV; centroid in vec4 vTint; layout(location = 0) out vec4 outC;
+    uniform vec4 uLamps[12];
+    #ifndef FAIR
+    // Rain on a window. g: metres along the pane and up. Two sizes of drops that sit there for a while, and runs that slip down in fits and starts and leave a string of beads. What comes back: which way the surface of the water leans, x and y from -1 to 1, and how much there is of it
+    vec3 drops(vec2 g, float wet, float px) {
+      vec3 o = vec3(0.); float fall = min(uWx.x * 1.6, 1.), thick = smoothstep(.30, .72, texture(tNoise, g * vec2(.42, .26) + .3).r) * .75 + .25;   // here many, there few
+      for (int i = 0; i < 2; i++) {
+        float f = i == 0 ? 47. : 21.; vec2 u = g * f + float(i) * 17.3; u.x += h3(vec2(floor(u.y), 5. + float(i))).x * 7.; vec2 c = floor(u); vec3 h = h3(c + float(i) * 57.); float k = uTime * (.030 + .05 * h.x) + h.z, age = fract(k); h = h3(c + floor(k) * 13. + float(i) * 91.);
+        float R = (i == 0 ? .055 + .14 * h.z * h.z : .05 + .19 * h.z * h.z) * smoothstep(0., .04, age) * mix(1., .6, age) * step(h.x * .45 + h.y * .55, wet * thick * (i == 0 ? .92 : .74)), e = px * f; vec2 q = u - c - .5 - (fract(h.yx * 7.) - .5) * .56; q.y *= .84; q.x += q.y * (h.y - .5) * .5; float l = length(q), m = R > .02 ? smoothstep(R + e, R - e, l) * min(1., R / e) : 0.; if (m > o.z) o = vec3(q / max(R, .02), m);
+      }
+      for (int i = 0; i < 2; i++) {
+        float X = g.x * (i == 0 ? 6.3 : 4.1) + float(i) * 3.7, W = i == 0 ? 6.3 : 4.1, c = floor(X); vec3 h = h3(vec2(c, 7. + float(i))); float v = uTime * (.05 + .09 * h.x) + h.y, n = floor(v), a = fract(v); h = h3(vec2(c, n * 3. + 1. + float(i) * 40.)); if (h.z > .9 * wet * max(fall, .2)) continue;
+        float slip = a + .055 * sin(a * 31. + h.x * 9.) + .03 * sin(a * 67.), y = .30 + 2.7 * (1. - slip) + (g.y > 3. ? 2.8 : 0.), way = (h.x - .5) * .45 + .10 * sin(g.y * 6. + h.y * 20.) + .045 * sin(g.y * 17. + h.x * 31.) + .02 * sin(g.y * 41.), x = (X - c - .5 - way) / W, up = g.y - y, tail = step(0., up) * smoothstep(1.2, .15, up);
+        o.z *= 1. - tail * smoothstep(.0110, .0070, abs(x)); vec2 q = vec2(x, up * (up > 0. ? .42 : .9)); float l = length(q), R = .0078, m = smoothstep(R + px, R - px, l); if (m > o.z) o = vec3(q / R, m);   // it takes what lies in its way along
+        float wd = .0031 + .0022 * sin(g.y * 160. + h.y * 40.) * sin(g.y * 71. + h.x * 9.), t = tail * smoothstep(wd + px, wd - px, abs(x)) * min(1., wd / px) * .72; if (t > o.z) o = vec3(clamp(x / wd, -1., 1.), -.35 + .5 * sin(g.y * 160. + h.y * 40.), t);
+      }
+      return o;
+    }
+    #endif
     void main() {
       if (uPass == 1 && vP.y < uMirY) discard; vec3 V = vP - uCam, N = normalize(vN), up = vec3(0., 1., 0.), T = cross(up, N); float d = length(V); V /= d; bool outside = dot(V, N) < 0.;
       if (int(vAux.x + .5) == ${T.SPACE}) { outC = vec4(space(V) * uKeep, 1.); return; }   // the one window on Saturn
@@ -636,6 +665,14 @@ BR.module(function (BR) {
       float dust = smoothstep(.42, 1.1, texture(tNoise, vUV * .43 + vTint.gr * 5.).r * .55 + pow(max(q.x, 1. - fract(vUV.y * 2.)), 9.) * .6) * .14; vec3 lit = vec3(1.25, 1.3, 1.35) * uTone * mix(.04, 1., uPower), see = vec3(.20, .195, .18) * uTone * mix(.1, 1., uPower);
       if (outside) { vec3 R = reflect(V, N); see = mix(sky(normalize(vec3(R.x, max(R.y, .001), R.z))), vec3(.24, .37, .07) * uTone * mix(.07, 1., uPower), smoothstep(.0, -.05, R.y)) + vec3(60., 54., 42.) * uBeam * smoothstep(.9990, .9998, dot(R, uSun)) * uPower; }
       float gone = 1. - smoothstep(uEdge * .55, uEdge * .9, d); outC = vec4(see * F + lit * dust, min(F + dust + (outside ? .44 : .03), 1.)) * gone;
+      #ifndef FAIR
+      if (uWx.z > .02 && d < 11.) {                        // each drop is a lens that shows the world outside upside down: the sky in its lower half, the ground in the upper one
+        vec3 M = normalize(vN), q = drops(vec2(dot(vP, cross(up, M)), mod(vP.y, RISE)), uWx.z, d * .00085 / max(abs(dot(V, M)), .25)); q.z *= smoothstep(11., 6., d); if (q.z > .004) {
+          float lamp = town(bedAt(vP.xz + M.xz * .8, floor(vP.y / ${f(RISE)}))).y * uWx.y * uPower, l = min(dot(q.xy, q.xy), 1.), hi = smoothstep(.55, -.35, q.y); vec3 S = uSheen * 1.05, G = vec3(.24, .33, .12) * uTone * mix(.07, 1., uPower) + SODIUM * lamp * .10;
+          vec3 c = mix(G, S * 1.12 + SODIUM * lamp * .10, hi) * (1. - .55 * l * l) + SODIUM * lamp * 1.1 * smoothstep(.34, .10, length(q.xy - vec2(.30, -.42))) + vec3(1.1, 1.15, 1.2) * uDome * .8 * smoothstep(.30, .05, length(q.xy - vec2(-.32, .38))); if (uWx.y > 0.) for (int i = 0; i < 3; i++) { vec3 L = uLamps[i].xyz - vP; float far_ = length(L); L /= far_; float to = dot(L, M); if (to > .05) c += SODIUM * uLamps[i].w * uWx.y * uPower * (outside ? 1.8 : 3.8) / (1. + far_ * .10) * smoothstep(.30, .06, length(q.xy + vec2(dot(L, cross(up, M)), L.y + .12) * .78)); }   // every street lamp, small and upside down
+          float m = q.z * .88 * gone; outC = vec4(c * m + outC.rgb * (1. - m), m + outC.a * (1. - m)); }
+      }
+      #endif
     }`;
 
   // ---- water -----------------------------------------------------------------------------------
@@ -739,13 +776,13 @@ BR.module(function (BR) {
 
   // Shafts of daylight under the cavern's skylight, gathered along each ray at a quarter of the size
   const farVS = COMMON + /* glsl */`out vec3 vV; void main() { vec4 e = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vV = transpose(mat3(viewMatrix)) * (e.xyz / e.w); gl_Position = vec4(position.xy, 1., 1.); }`;
-  const farFS = COMMON + ENDLESS + LAWN + /* glsl */`uniform float uWide; in vec3 vV; layout(location = 0) out vec4 o;
+  const farFS = COMMON + ENDLESS + LAWN + BOLT + /* glsl */`uniform float uWide; in vec3 vV; layout(location = 0) out vec4 o;
     // Where nothing has been built any more: whatever place lies out there in this direction goes on. uWide: the ground of the neighbourhood, uOpen: the ceiling of the sea, each with its storey; uHome: 1 or 2 if one stands in the sea or in the neighbourhood
     void main() {
       // Halfway out is far enough to be through any door, and nearer than where the upper parts of great halls are left out, which must not be taken for a view
       vec3 V = normalize(vV); vec2 at = uCam.xz + V.xz / max(length(V.xz), 1e-3) * uEdge * .54; float a = uWide > -1e4 ? bedAt(at, uWideS).a : -1., b = uOpen > 0. ? bedAt(at, uOpenS).a : -1.;
       bool home = uHome > .5, lawn = home ? uHome > 1.5 : abs(a - ${f(Z.MEADOW, 1)}) < .5 || abs(a - ${f(Z.WELL, 1)}) < .5, sea = home ? !lawn : abs(b - ${f(Z.SEA, 1)}) < .5;
-      o = vec4(lawn && uWide > -1e4 ? (V.y > -.004 ? sky(V) : lawnBehind(V, uWide)) : sea && uOpen > 0. ? endless(V) : uFar, 1.);
+      o = vec4(lawn && uWide > -1e4 ? (V.y > -.004 ? sky(V) + flash(V) : lawnBehind(V, uWide)) : sea && uOpen > 0. ? endless(V) : uFar, 1.);
     }`;
   // Dust in the air around the camera. It shows where there is light to catch, most of all right under a lamp or in the
   // sun of the cavern; what drifts close to the lens is out of focus. Under water the same specks are what floats in it
