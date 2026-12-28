@@ -18,7 +18,7 @@ BR.module(function (BR) {
     let src = null;
     if (home || rng.chance(0.34)) for (let i = 0; i < (home ? 900 : 120) && !src; i++) {
       const cx = dx * 3 - 1 + rng.int(3), cz = dz * 3 - 1 + rng.int(3), x = rng.int(N), z = rng.int(N), gx = cx * N + x, gz = cz * N + z;
-      const L = BR.layout(cx, cz, s), r = L.rooms[L.cell[x + z * N]], K = L.block, bx = L.ox + x, bz = L.oz + z, i0 = bx + bz * B; if (r.well || r.saturn || r.kind === 'tunnel' || L.cv[x + z * N] || K.bins[i0]) continue;
+      const L = BR.layout(cx, cz, s), r = L.rooms[L.cell[x + z * N]], K = L.block, bx = L.ox + x, bz = L.oz + z, i0 = bx + bz * B; if (r.well || r.saturn || r.kind === 'tunnel' || L.cv[x + z * N] || (K.bins[i0] && K.bins[i0].some(w => !w.perch))) continue;
       if (home) { const d = Math.hypot(gx - 3, gz - 3); if (d < 4 || d > 10) continue; }
       const pick = list => { const o = rng.weighted(list.map(e => [e, e[2]])); return { prop: o[0], song: o[1] }; };
       if (r.pool || r.decks) {                                      // a loudspeaker high on a bare stretch of wall

@@ -74,7 +74,7 @@ BR.module(function (BR) {
   }
   // Of some spots in the room and the directions one can look there, the finest view: far, nothing right before one's eyes, and in the cavern along the opening in its roof
   function prospect(best, spots, P, r) {
-    const L = P.block, ox = P.bx * SIDE, oz = P.bz * SIDE, things = L.pillars.concat(L.props).filter(p => p.x !== undefined && p.z !== undefined), stairs = L.walks.filter(w => Math.min(w.y0, w.y1) < 1.8 && Math.max(w.y0, w.y1) > 1.2), shut = e => e !== BR.E.OPEN && !(r.sky && e === BR.E.ARCH); let top = -1e9;   // the arcades of the cavern belong to it
+    const L = P.block, ox = P.bx * SIDE, oz = P.bz * SIDE, things = L.pillars.concat(L.props).filter(p => p.x !== undefined && p.z !== undefined), stairs = L.walks.filter(w => !w.perch && Math.min(w.y0, w.y1) < 1.8 && Math.max(w.y0, w.y1) > 1.2), shut = e => e !== BR.E.OPEN && !(r.sky && e === BR.E.ARCH); let top = -1e9;   // the arcades of the cavern belong to it
     spots.sort((a, b) => a[0] - b[0]); const n = Math.min(spots.length, 28), step = r.sky ? Math.max(1, Math.floor(spots.length / n)) : 1;
     for (let k = 0; k < n; k++) {
       const x = (spots[k * step][1] + 0.5) * CELL, z = (spots[k * step][2] + 0.5) * CELL;

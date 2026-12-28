@@ -48,7 +48,10 @@ BR.module(function (BR) {
         const u = 2 * CELL + b * BAY, ok = b < 18 && clear(u, Math.min(e, e + sg * DEEP), u + BAY, Math.max(e, e + sg * DEEP)); if (ok || before) G.lines.push([u, e, sg]); before = ok; if (!ok) continue;
         const q = { u: u + BAY / 2, v: e, sg, red: rng.chance(0.012), n: G.bays.length }; G.bays.push(q); kit.solid(L, Object.assign(box(q.u - 0.84, e + sg * 0.62 - 0.075, q.u + 0.84, e + sg * 0.62 + 0.075), { y1: 0.11 }));   // the wheel stop: one steps over it, wheels do not
 
-        if (rng.chance(0.0045) && clear(u, Math.min(e, e + sg * DEEP), u + BAY, Math.max(e, e + sg * DEEP))) { q.red = true; q.car = true; const o = { u: q.u + rng.range(-0.08, 0.08), v: e + sg * rng.range(2.75, 2.95), turn: rng.range(-0.03, 0.03) + (rng.chance(0.5) ? Math.PI : 0) }; G.cars.push(o); kit.solid(L, Object.assign(box(o.u - 0.9, o.v - 2.2, o.u + 0.9, o.v + 2.2), { y1: 1.35 })); }
+        if (rng.chance(0.0045) && clear(u, Math.min(e, e + sg * DEEP), u + BAY, Math.max(e, e + sg * DEEP))) { q.red = true; q.car = true; const o = { u: q.u + rng.range(-0.08, 0.08), v: e + sg * rng.range(2.75, 2.95), turn: rng.range(-0.03, 0.03) + (rng.chance(0.5) ? Math.PI : 0) }; G.cars.push(o); kit.solid(L, Object.assign(box(o.u - 0.9, o.v - 2.2, o.u + 0.9, o.v + 2.2), { y1: 0.65, perch: box(o.u - 0.78, o.v - 2.06, o.u + 0.78, o.v + 2.06) }));
+          // One can climb onto it: bonnet, windscreen, roof and boot, a step at a time. roof: how high the eyes may be up there, under the beams and pipes
+          const K = [0.03, 0.12, 0.27, 0.33, 0.39, 0.44, 0.66, 0.73, 0.79, 0.84, 0.97], back = Math.abs(o.turn) > 1 ? -1 : 1; for (let k = 0; k + 1 < K.length; k++) { const a = o.v + back * (K[k] - 0.5) * LONG, b = o.v + back * (K[k + 1] - 0.5) * LONG, h0 = high(K[k]), h1 = high(K[k + 1]), up = (h1 > h0) === (b > a); L.walks.push(Object.assign(box(o.u - 0.80, Math.min(a, b), o.u + 0.80, Math.max(a, b)), { y0: Math.min(h0, h1), y1: Math.max(h0, h1), dir: (ax ? 0 : 2) + (up ? 0 : 1), kind: 'perch', perch: true, room: r.id, solid: true, t: 0.14, guard: false, on: 'sheet', roof: r.lid - BEAM - 0.48 })); }
+        }
         if (rng.chance(0.42)) G.stains.push([q.u + rng.range(-0.3, 0.3), e + sg * rng.range(3.2, 4.0), rng.range(0.16, 0.42), rng.range(0.30, 0.62), rng.f() * 6.28]);
       }
     }
@@ -72,10 +75,11 @@ BR.module(function (BR) {
 
   // ---- shapes made once -------------------------------------------------------------------------
   // A car under a dust sheet: the sheet falls from roof, bonnet and boot to the floor all round
+  const ROOF = [[0, 0.60], [0.05, 0.80], [0.27, 0.95], [0.44, 1.42], [0.66, 1.44], [0.84, 1.10], [0.95, 1.02], [1, 0.72]], LONG = 4.36;   // the height of the sheet along the middle of the car, from its front to its back
+  const high = t => { let k = 0; while (k + 2 < ROOF.length && t > ROOF[k + 1][0]) k++; const [a, h] = ROOF[k], [b, q] = ROOF[k + 1]; return lerp(h, q, smooth(a, b, t)); };
   let sheet = null;
   function covered() {
-    if (sheet) return sheet; const len = 4.36, A = 40, B = 30, p = [], n = [], uv = [], i = [];
-    const roof = [[0, 0.60], [0.05, 0.80], [0.27, 0.95], [0.44, 1.42], [0.66, 1.44], [0.84, 1.10], [0.95, 1.02], [1, 0.72]], high = t => { let k = 0; while (k + 2 < roof.length && t > roof[k + 1][0]) k++; const [a, h] = roof[k], [b, q] = roof[k + 1]; return lerp(h, q, smooth(a, b, t)); };
+    if (sheet) return sheet; const len = LONG, A = 40, B = 30, p = [], n = [], uv = [], i = [];
     const at = (a, b) => {                                 // a: 0 to A along the car, with one row more at each end on the floor; b: over it from side to side
       const end = a <= 0 || a >= A, t = clamp((a - 1) / (A - 2), 0, 1), z = (t - 0.5) * len + (a <= 0 ? -0.09 : a >= A ? 0.09 : 0), h = high(t), w = 0.87 * (1 - 0.16 * Math.pow(Math.abs(2 * t - 1), 5)), q = b / B * 2 - 1, k = Math.abs(q), side = clamp((k - 0.52) / 0.48, 0, 1), top = clamp(k / 0.52, 0, 1), up = end ? 0 : h * (1 - 0.045 * top * top) - side * side * 0.05 - (h * 0.955 - 0.05) * Math.pow(side, 1.15), hang = 1 - clamp(up / h, 0, 1);
       const fold = hang * hang * (0.030 * Math.sin(z * 9.1 + 1) + 0.022 * Math.sin(z * 17.3 + q) + 0.02 * Math.sin(q * 23)), x = Math.sign(q) * (w * (k < 0.52 ? 0.80 * top : 0.80 + 0.20 * Math.sqrt(side)) + (side > 0 ? 0.05 * hang + fold : 0));

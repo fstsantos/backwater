@@ -125,6 +125,16 @@ BR.module(function (BR) {
         this.stroke = many(4, 1.7, 0.045, (d, sr) => { const at = 0.42 + r.f() * 0.08; flow(d, sr, 130, 520, 1, swell(at, 0.20, 0.38)); flow(d, sr, 420, 1500, 0.20, swell(at + 0.05, 0.16, 0.30)); bubbles(d, sr, 20, () => at - 0.1 + r.f() * 0.8, 0.0022, 0.0085, 0.034); });
         // both feet into a paddling pool: a slap, the water thrown up against the sides, and what comes down again as drops
         this.paddle = many(4, 1.5, 0.075, (d, sr) => { const back = 0.17 + r.f() * 0.05; flow(d, sr, 330, 2700, 1, swell(0.016, 0.007, 0.060)); flow(d, sr, 120, 520, 0.85, swell(0.045, 0.020, 0.095)); flow(d, sr, 420, 2100, 0.42, swell(back, 0.050, 0.12)); flow(d, sr, 380, 1500, 0.16, swell(back + 0.33, 0.09, 0.16)); bubbles(d, sr, 44, () => 0.03 - Math.log(1 - 0.96 * r.f()) * 0.10, 0.0012, 0.0070, 0.075); bubbles(d, sr, 38, () => 0.16 - Math.log(1 - 0.95 * r.f()) * 0.24, 0.0009, 0.0028, 0.060); });
+        // The joints of a swing: rust that sticks and slips, faster in the middle of the turn, heard through the tubes of the frame
+        const creak = back => (d, sr) => {
+          const F = [560, 990, 1630, 2380, 3300].map(f => f * (back ? 0.90 : 1.07) * (0.97 + r.f() * 0.06)), Qs = [8, 11, 13, 12, 9], G = [0.50, 0.90, 1.15, 0.95, 0.50], y1 = [0, 0, 0, 0, 0], y2 = [0, 0, 0, 0, 0], T = 0.46 + r.f() * 0.12; let next = 0.02, hit = 0, C = null;
+          for (let i = 0; i < d.length; i++) {
+            const t = i / sr, x = clamp((t - 0.02) / T, 0, 1); if (t >= next && x < 1) { hit = (0.35 + 0.65 * r.f()) * Math.pow(Math.sin(Math.PI * x), 0.7); next = t + (0.86 + r.f() * 0.28) / ((back ? 58 : 74) * (0.55 + 0.75 * Math.sin(Math.PI * x))); }
+            if (i % 64 === 0) C = F.map((f, k) => { const w = 6.283 * f * (0.97 + 0.07 * Math.sin(Math.PI * x)) / sr, R0 = Math.exp(-w / (2 * Qs[k])); return [2 * R0 * Math.cos(w), -R0 * R0, 1 - R0]; });
+            const e = (r.f() * 2 - 1) * hit; hit *= 0.978; let s = 0; for (let k = 0; k < 5; k++) { const y = e * C[k][2] + C[k][0] * y1[k] + C[k][1] * y2[k]; y2[k] = y1[k]; y1[k] = y; s += y * G[k]; } d[i] = s + e * 0.02;
+          }
+        };
+        this.creaky = [0, 1].map(back => many(5, 0.75, 0.05, creak(back)));
         // out again: it runs off your clothes, then drips
         this.drain = many(3, 2.4, 0.045, (d, sr) => { flow(d, sr, 350, 1800, 1, swell(0.10, 0.05, 0.26)); flow(d, sr, 700, 2600, 0.12, swell(0.35, 0.2, 0.6)); bubbles(d, sr, 70, () => 0.05 - Math.log(1 - 0.97 * r.f()) * 0.60, 0.0009, 0.0036, 0.060); });
       }
@@ -146,7 +156,7 @@ BR.module(function (BR) {
 
     // ---- the player's own noises ---------------------------------------------------------------
     body(kind, p, deep) {                                  // deep: how far up your legs the water comes, in metres
-      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, own = { carpet: STEPS * 0.63, tile: STEPS, stone: STEPS, grass: STEPS, rubber: STEPS, wade: WET, swim: WET, splash: WET, paddle: WET, emerge: WET }[kind] || 1, out = this.gain(0.75 * own, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : own === WET ? 0.22 : 0.42, this.wet));
+      const t = this.ctx.currentTime + 0.005, r = this.rng, j = () => 0.85 + r.f() * 0.3, own = { carpet: STEPS * 0.63, tile: STEPS, stone: STEPS, grass: STEPS, rubber: STEPS, sheet: STEPS, bin: STEPS, wade: WET, swim: WET, splash: WET, paddle: WET, emerge: WET }[kind] || 1, out = this.gain(0.75 * own, this.bSfx, this.gain(kind === 'carpet' || kind === 'grass' ? 0.10 : own === WET ? 0.22 : 0.42, this.wet));
       if (kind === 'carpet') { this.burst(out, t, { type: 'lowpass', f: 420 * j(), v: 0.17 * p, tau: 0.035, a: 0.008 }); this.tone(out, t, { f: 82 * j(), f2: 48, v: 0.16 * p, tau: 0.035 }); this.burst(out, t + 0.03, { type: 'highpass', f: 2600, v: 0.012 * p, tau: 0.04, a: 0.02 }); }
       else if (kind === 'tile') { this.burst(out, t, { f: 1900 * j(), q: 1.4, v: 0.3 * p, tau: 0.012 }); this.burst(out, t, { type: 'lowpass', f: 600, v: 0.24 * p, tau: 0.025 }); this.tone(out, t, { f: 125 * j(), f2: 70, v: 0.18 * p, tau: 0.03 }); this.burst(out, t + 0.07, { f: 2600 * j(), q: 2, v: 0.035 * p, tau: 0.014 }); }
       else if (kind === 'stone') { this.burst(out, t, { type: 'lowpass', f: 900 * j(), v: 0.26 * p, tau: 0.022 }); this.tone(out, t, { f: 96 * j(), f2: 58, v: 0.24 * p, tau: 0.034 }); this.burst(out, t + 0.02, { f: 3100 * j(), q: 0.8, v: 0.055 * p, tau: 0.035, a: 0.012 }); this.burst(out, t + 0.08, { f: 1500 * j(), q: 1.5, v: 0.03 * p, tau: 0.02 }); }
@@ -154,12 +164,19 @@ BR.module(function (BR) {
         const n = this.turf.length, s = this.ctx.createBufferSource(); this.tread = ((this.tread || 0) + 1 + r.int(n - 1)) % n; s.buffer = this.turf[this.tread]; s.playbackRate.value = (0.9 + r.f() * 0.18) * (p > 0.8 ? 1.07 : 1);
         s.connect(this.filt('lowpass', p > 0.8 ? 6200 : 4300, 0.5, this.gain(Math.min(p, 1.8) * 0.40 * j(), out))); s.start(t);
       }
+      else if (kind === 'sheet') { this.burst(out, t, { type: 'lowpass', f: 420 * j(), v: 0.377 * p, tau: 0.030 }); this.burst(out, t, { f: 235 * j(), q: 3.5, v: 0.609 * p, tau: 0.050 }); this.burst(out, t + 0.012, { f: 1500 * j(), q: 0.7, v: 0.072 * p, tau: 0.035, a: 0.014 }); this.burst(out, t + 0.085, { f: 410 * j(), q: 4, v: 0.131 * p, tau: 0.030 }); }   // a sheet of steel that gives, under cloth
+      else if (kind === 'bin') { this.burst(out, t, { f: 290 * j(), q: 4, v: 0.797 * p, tau: 0.050 }); this.burst(out, t, { f: 640 * j(), q: 4, v: 0.319 * p, tau: 0.032 }); this.burst(out, t, { f: 1800 * j(), q: 0.9, v: 0.131 * p, tau: 0.010 }); this.burst(out, t + 0.055 + r.f() * 0.02, { f: 1150 * j(), q: 1.6, v: 0.102 * p, tau: 0.013 }); }   // a hollow box of plastic, and its lid
       else if (kind === 'ball' || kind === 'rubber') { this.tone(out, t, { f: 210 * j(), f2: 120, v: 0.22 * p, tau: 0.05 }); this.burst(out, t, { f: 900 * j(), q: 1.2, v: 0.12 * p, tau: 0.02 }); }
       else if (kind === 'wade') { const k = clamp(((deep || 0.3) - 0.2) / 0.6, 0, 1), v = 0.62 * Math.pow(p, 0.7); if (k < 1) this.play(this.shallow, out, t, v * Math.sqrt(1 - k), 1 - 0.12 * k); if (k > 0) this.play(this.waist, out, t, v * Math.sqrt(k) * 1.2, p > 0.8 ? 1.12 : 1); }
       else if (kind === 'swim') this.play(this.stroke, out, t, 0.75 * Math.pow(p, 0.7), p > 0.8 ? 1.12 : 1);
       else if (kind === 'splash') this.play(this.plunge, out, t, 0.95 * Math.pow(p, 0.8), 1.16 - 0.16 * Math.min(p, 1.6));      // the higher the fall, the deeper
       else if (kind === 'paddle') this.play(this.paddle, out, t, 0.90 * Math.pow(p, 0.8), 1.10 - 0.10 * Math.min(p, 1.4));
       else if (kind === 'emerge') this.play(this.drain, out, t, 0.75 * Math.pow(p, 0.7));
+    }
+
+    // Swings: at every turn the joints creak, lower on the way back; the higher it swung, the louder. The chains of the playground sound higher than the ropes of a garden
+    swings(q) {
+      const L = this.ear3, t = this.ctx.currentTime + 0.005; for (const [x, z, a, back, belt] of q.creaks.slice(0, 4)) { const d = Math.hypot(x - L[0], z - L[1]); this.play(this.creaky[back], this.at(x, z, d, 1), t, 0.34 * Math.pow(clamp(a / 0.7, 0, 1), 0.7), belt ? 1.12 : 0.92); } q.creaks.length = 0;
     }
 
     // ---- trolleys ------------------------------------------------------------------------------
@@ -284,7 +301,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
-      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

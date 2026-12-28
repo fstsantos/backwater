@@ -213,7 +213,7 @@ BR.module(function (BR) {
       box(st.open, st.to, st.v0 - 0.04, st.v0 + 0.04, UP - 0.05, UP + 0.9, { rail: true }); box(st.open - 0.04, st.open + 0.04, st.v0, st.v1, UP - 0.05, UP + 0.9, { rail: true });
     }
     if (H.porch) for (const k of [-1, 1]) { const p = f.p(H.door + k * 1.0, 0, 1.25); kit.round(L, p[0], p[2], 0.07, -0.2, 2.4); }
-    { const q = frontage(L.meadow, H); for (const [a, b] of q.beds) box(a, b, -BED, 0, -0.1, 0.45); for (const [u, v] of q.bins) box(u - 0.29, u + 0.29, v - 0.27, v + 0.27, -0.1, 1.0); }
+    { const q = frontage(L.meadow, H); for (const [a, b] of q.beds) box(a, b, -BED, 0, -0.1, 0.45); const top = q.bins.length ? { u0: Math.min(...q.bins.map(b => b[0])) - 0.27, u1: Math.max(...q.bins.map(b => b[0])) + 0.27, v0: q.bins[0][1] - 0.28, v1: q.bins[q.bins.length - 1][1] + 0.28 } : null; if (top) walk(top.u0, top.u1, top.v0, top.v1, { y0: 0.972, y1: 0.972, dir: 0, kind: 'perch', perch: true, solid: true, on: 'bin' }); for (const [u, v] of q.bins) box(u - 0.29, u + 0.29, v - 0.27, v + 0.27, -0.1, 0.65, { perch: area(f, top.u0, top.u1, top.v0, top.v1) }); }   // one can climb onto the bins: two that stand together are one place to stand on
     if (H.cellar) {
       const c = H.cellar.u, y0 = -DEPTH - 0.3, y1 = -0.2, B = 0.25; box(-W, W, 0, B, y0, y1); box(-W, -W + B, 0, D, y0, y1); box(W - B, W, 0, D, y0, y1); box(-W, c - HATCH, D - B, D, y0, y1); box(c + HATCH, W, D - B, D, y0, y1);
       for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(c + s * HATCH, c + s * (HATCH + 0.17), D + i * RUN / 4, D + (i + 1) * RUN / 4, y0, slope((i + 0.5) * RUN / 4) + 0.6);
@@ -553,7 +553,7 @@ BR.module(function (BR) {
 
   // The two chairs of a garden table: where, which way they face, and whether this one has fallen over
   const seats = p => { const t = p.seed * 97 % 6.2832, u = t + 2.2 + p.seed * 31 % 1.2; return [[Math.sin(t) * 0.72, Math.cos(t) * 0.72, t, false], [Math.sin(u) * 1.12, Math.cos(u) * 1.12, u + 0.5, p.seed * 53 % 1 < 0.6]]; };
-  function yardThing(g, m, M, p, ox, oz) {
+  function yardThing(g, m, M, p, ox, oz, toys) {
     const r = new Rng(Math.floor(p.seed * 1e9)), P = (a, y, b) => [p.x - ox + (p.v ? b : a), p.y + y, p.z - oz + (p.v ? a : b)], N = (a, y, b) => (p.v ? [b, y, a] : [a, y, b]), rust = [0.40, 0.26, 0.19], post = [0.60, 0.61, 0.60]; g.fine = false;
     if (p.kind === 'line') {
       const w = 2.3, top = 1.92, sag = a => top + 0.03 - 0.09 * (1 - a * a / (w * w)); g.mat(T.PAINT, post); for (const k of [-1, 1]) { g.tube([P(k * w, -0.4, 0), P(k * w, top, 0)], 0.032, 8); g.tube([P(k * w, top, -0.55), P(k * w, top, 0.55)], 0.024, 7); }
@@ -594,9 +594,7 @@ BR.module(function (BR) {
       g.mat(T.METAL, [0.30, 0.40, 0.42]); const y = c[1] + 0.752, v = g.vert(c[0], y, c[2], 0, 1, 0, 0, 0); for (let i = 0; i <= 26; i++) { const a = i / 26 * 6.283185307; g.vert(c[0] + Math.cos(a) * 0.262, y, c[2] + Math.sin(a) * 0.262, 0, 1, 0, Math.cos(a), Math.sin(a)); } for (let i = 1; i <= 26; i++) g.tri(v, v + i + 1, v + i);
     } else {
       const w = 1.5, top = 2.05, col = p.c.map(v => v * 0.75 + 0.05); g.mat(T.PLUSH, col, 0, 4); g.tube([P(-w - 0.06, top, 0), P(w + 0.06, top, 0)], 0.036, 9); for (const k of [-1, 1]) for (const e of [-1, 1]) g.tube([P(k * w, top, 0), P(k * w * 1.04, -0.35, e * 0.75)], 0.030, 8);
-      for (const [a, swing] of [[-0.62, r.range(-0.03, 0.03)], [0.62, r.range(0.10, 0.22)]]) {   // one of the seats is not hanging quite straight
-        const len = 1.56, S0 = Math.sin(swing), C0 = Math.cos(swing), y = top - len * C0, b = len * S0; g.fine = true; g.mat(T.PAINT, rust); for (const k of [-1, 1]) g.tube([P(a + k * 0.21, top - 0.03, 0), P(a + k * 0.21, y, b)], 0.007, 5); g.fine = false; g.mat(T.WOOD, OAK); const c = P(a, y - 0.025, b); g.box(c[0], c[1], c[2], p.v ? 0.17 : 0.48, 0.028, p.v ? 0.48 : 0.17);
-      }
+      for (const [a, swing] of [[-0.62, r.range(-0.03, 0.03)], [0.62, r.range(0.10, 0.22)]]) { const c = P(a, top, 0); toys.push({ kind: 'swing', look: 'plank', x: c[0], y: c[1], z: c[2], turn: p.v ? -Math.PI / 2 : 0, len: 1.56, tilt: p.v ? -swing : swing, nudge: 0 }); }   // one of the seats is not hanging quite straight: let go when somebody comes near (swings.js)
     }
   }
 
@@ -654,7 +652,7 @@ BR.module(function (BR) {
   }
 
   // Everything that belongs to one chunk, by where its middle is
-  function build(g, m, M, ox, oz) {
+  function build(g, m, M, ox, oz, toys) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
     for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
     for (const [x, z, v] of M.lines) if (own(x, z)) { const a = v ? [x - ox - 0.95, -KERB + 0.006, z - oz - 0.065] : [x - ox - 0.065, -KERB + 0.006, z - oz - 0.95]; mark(m, 'patch', a, v ? [1.9, 0, 0] : [0.13, 0, 0], v ? [0, 0, 0.13] : [0, 0, 1.9], [0, 1, 0], [1.0, 0.96, 0.80], 4.2); }
@@ -708,7 +706,7 @@ BR.module(function (BR) {
     // Joints across the concrete of the drives, two tracks where tyres have been, and where a car used to stand, what dripped from it
     for (const d of M.drives) { const [x0, z0, x1, z1] = d.r, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; if (!own(cx, cz)) continue; const l = (d.v ? x1 - x0 : z1 - z0) / 2, h = (d.v ? z1 - z0 : x1 - x0) / 2, r = new Rng(BR.hash(Math.round(cx * 10), Math.round(cz * 10), 5)), lay = (id, a, b, ha, hb, t) => { const x = cx - ox + (d.v ? a : b), z = cz - oz + (d.v ? b : a), q = d.v ? [ha, hb] : [hb, ha]; mark(m, id, [x - q[0], 0.010, z - q[1]], [2 * q[0], 0, 0], [0, 0, 2 * q[1]], [0, 1, 0], [t, t, t * 0.985], 0); };
       for (const a of [-l / 3, l / 3]) lay('patch', a, 0, 0.011, h, 0.42); for (const b of [-0.76, 0.76]) lay('patch', 0, b + r.range(-0.05, 0.05), l, 0.13, 0.90); if (r.chance(0.7)) { const a = d.sg * l * r.range(0.25, 0.5); for (let i = 0; i < 5; i++) { const q = i ? r.range(0.05, 0.16) : r.range(0.24, 0.38); lay('blob', a + (i ? r.range(-0.4, 0.4) : 0), (i ? r.range(-0.35, 0.35) : 0), q, q * r.range(0.7, 1), i ? 0.50 : 0.62); } } }
-    for (const p of M.yards) if (own(p.x, p.z)) yardThing(g, m, M, p, ox, oz);
+    for (const p of M.yards) if (own(p.x, p.z)) yardThing(g, m, M, p, ox, oz, toys);
     for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) frontThings(g, m, M, h, ox, oz, blot, cast);
     for (const p of M.hoops) if (own(p.x, p.z)) {          // a basketball hoop at the end of a drive
       const x = p.x - ox, z = p.z - oz, X = d => x + p.nx * d, Q = d => z + p.nz * d, v = p.nx !== 0, box = (d, y, w, h, t) => g.box(X(d), y, Q(d), v ? t : w, h, v ? w : t); blot(x, z, 0.22); cast(p.x, p.z, [[0, 0.045], [3.05, 0.045], [3.30, 0.04, p.nx * 0.3, p.nz * 0.3]]); { const e = (k, h) => [h, 0.41 * BR.SUN[v ? 0 : 2] / BR.SUN[1] * 0.72, p.nx * 0.52 + (v ? 0 : k), p.nz * 0.52 + (v ? k : 0)]; cast(p.x, p.z, [e(-0.6, 3.35), e(0.6, 3.35)]); } g.mat(T.PAINT, [0.34, 0.37, 0.40]); g.tube([[x, -0.05, z], [x, 3.05, z], [X(0.16), 3.28, Q(0.16)], [X(0.5), 3.34, Q(0.5)]], 0.045, 9);

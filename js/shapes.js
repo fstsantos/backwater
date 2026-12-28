@@ -351,6 +351,15 @@ BR.module(function (BR) {
   // ---- what stands alone in the grass of the playground, far from the tower -----------------------
   // p: kind, x, y, z, turn, seed. a: along the thing, b: across it, y: above the grass
   const GLOSS = [[1.0, 0.09, 0.06], [0.97, 0.80, 0.04], [0.05, 0.40, 0.95], [0.10, 0.70, 0.20], [1.0, 0.42, 0.04], [0.60, 0.12, 0.85]];
+  // The seat of a swing, or what it hangs from, from its bar at 0 downwards, the bar along x. plank: wood on ropes, 1.56 m long, in the gardens; belt: rubber on chains, 1.75 m, on the playground
+  S.hung = function (look, part) {
+    const g = new BR.Geo(900), wood = look === 'plank', len = wood ? 1.56 : 1.75, w = wood ? 0.21 : 0.24; g.zone = Z.MEADOW; g.span = [-9, 30];
+    if (part === 'ropes') { if (wood) g.mat(T.PAINT, [0.40, 0.26, 0.19]); else g.mat(T.METAL, [0.52, 0.53, 0.54]); for (const k of [-1, 1]) g.tube([[k * w, -0.035, 0], [k * w, -len, 0]], wood ? 0.007 : 0.0075, 5); return g.done(); }
+    if (wood) { g.mat(T.WOOD, [0.74, 0.47, 0.27]); g.box(0, -len - 0.025, 0, 0.48, 0.028, 0.17); return g.done(); }
+    g.mat(T.PAINT, [0.055, 0.055, 0.06]); const n = 8, hw = 0.085, t = 0.022, P = (i, y, z) => { const u = i / n * 2 - 1; return [u * w, -len - 0.045 * (1 - u * u) - y, z]; };
+    for (let i = 0; i < n; i++) { const f = (a, b, c, d, m) => g.quad(a, b, c, d, m, [[0, 0], [0.06, 0], [0.06, 0.17], [0, 0.17]]); f(P(i, 0, -hw), P(i + 1, 0, -hw), P(i + 1, 0, hw), P(i, 0, hw), [0, 1, 0]); f(P(i, t, -hw), P(i + 1, t, -hw), P(i + 1, t, hw), P(i, t, hw), [0, -1, 0]); for (const k of [-1, 1]) f(P(i, 0, k * hw), P(i + 1, 0, k * hw), P(i + 1, t, k * hw), P(i, t, k * hw), [0, 0, k]); }
+    for (const [i, k] of [[0, -1], [n, 1]]) g.quad(P(i, 0, -hw), P(i, 0, hw), P(i, t, hw), P(i, t, -hw), [k, 0, 0], [[0, 0], [0.17, 0], [0.17, 0.02], [0, 0.02]]); return g.done();
+  };
   S.lone = function (g, p) {
     const c = Math.cos(p.turn), s = Math.sin(p.turn), P = (a, y, b) => [p.x + a * c - b * s, p.y + y, p.z + a * s + b * c], V = (a, y, b) => [a * c - b * s, y, a * s + b * c], luck = n => BR.hash01(n, p.seed, 4400), gloss = q => g.mat(T.PLUSH, q, 0, 4), pick = n => GLOSS[Math.floor(luck(n) * 6)], CHAIN = [0.52, 0.53, 0.54], RUBBER = [0.055, 0.055, 0.06];
     const slab = (a0, y0, a1, y1, w, t) => {               // a board from one end to the other: w to either side, t thick, its upper face on that line
@@ -363,8 +372,8 @@ BR.module(function (BR) {
       gloss(col(2)); for (let i = 0; i < 5; i++) for (const j of [-1, 0, 1, 2]) bar(C[i], B[(i * 2 + j + 10) % 10]); gloss(col(3)); for (const q of C) bar(q, top); g.fine = true; gloss([0.93, 0.93, 0.90]); for (const q of [...B, ...C, top]) g.sphere(q[0], q[1], q[2], 0.040, 8); g.fine = false;
     } else if (p.kind === 'swings') {
       const w = 1.95, h = 2.25; gloss(pick(1)); for (const k of [-1, 1]) { for (const e of [-1, 1]) g.tube([P(k * w, h, 0), P(k * w * 1.05, -0.3, e * 1.0)], 0.036, 9); g.tube([P(k * w * 1.028, 0.85, -0.57), P(k * w * 1.028, 0.85, 0.57)], 0.022, 7); } gloss(pick(2)); g.tube([P(-w - 0.08, h, 0), P(w + 0.08, h, 0)], 0.042, 10);
-      for (const [a, i] of [[-0.85, 0], [0.85, 1]]) {      // one of them has been thrown over the bar, more than once
-        const over = i === (luck(3) < 0.5 ? 0 : 1) && luck(4) < 0.6, y = over ? 1.58 : 0.50, hang = over ? 0.05 : (luck(5 + i) - 0.5) * 0.10; g.fine = true; g.mat(T.METAL, CHAIN); for (const k of [-1, 1]) { g.tube([P(a + k * 0.24, h - 0.04, 0), P(a + k * 0.24, y + (over ? k * 0.09 : 0), hang)], 0.0075, 5); if (over) for (const o of [0, 0.026, 0.052]) { const r = []; for (let j = 0; j <= 14; j++) { const q = j / 14 * TAU; r.push(P(a + k * 0.24 + o, h + Math.sin(q) * 0.052, Math.cos(q) * 0.052)); } g.tube(r, 0.0075, 5); } }
+      for (const [a, i] of [[-0.85, 0], [0.85, 1]]) if (i === p.over) {      // one of them has been thrown over the bar, more than once. The others move (swings.js)
+        const over = true, y = 1.58, hang = 0.05; g.fine = true; g.mat(T.METAL, CHAIN); for (const k of [-1, 1]) { g.tube([P(a + k * 0.24, h - 0.04, 0), P(a + k * 0.24, y + (over ? k * 0.09 : 0), hang)], 0.0075, 5); if (over) for (const o of [0, 0.026, 0.052]) { const r = []; for (let j = 0; j <= 14; j++) { const q = j / 14 * TAU; r.push(P(a + k * 0.24 + o, h + Math.sin(q) * 0.052, Math.cos(q) * 0.052)); } g.tube(r, 0.0075, 5); } }
         g.fine = false; g.mat(T.PAINT, RUBBER); const n = 6, sag = u => y - 0.045 * (1 - u * u) + (over ? u * 0.09 : 0); for (let j = 0; j < n; j++) { const u = j / n * 2 - 1, v = (j + 1) / n * 2 - 1, q = P(0, 0, hang), z0 = p.x, z1 = p.z; p.x += q[0] - P(0, 0, 0)[0]; p.z += q[2] - z1; slab(a + u * 0.24, sag(u), a + v * 0.24, sag(v), 0.085, 0.022); p.x = z0; p.z = z1; }
       }
     } else if (p.kind === 'seesaw') {                      // it lies level as often as not, as if somebody sat at either end
