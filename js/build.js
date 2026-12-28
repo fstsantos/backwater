@@ -56,7 +56,11 @@ BR.module(function (BR) {
     if (!type || type === E.RAIL) return; if (fa === VOID) fa = 0; if (fb === VOID) fb = 0;
     const va = fa === 0 && A.k > 0, vb = fb === 0 && Bq.k > 0, solid = type === E.WALL || type === E.HALF_A || type === E.HALF_B, ends = [s0 + HALF, s0 + CELL - HALF], ceil = Math.min(A.ceil, Bq.ceil), gap = GAP[type], base = Math.max(fa, fb), P = solid ? null : outline(type, ceil, base);
     for (const [r, sg, fl, upper, top, low] of [[A, -1, fa, va, ca, la], [Bq, 1, fb, vb, cb, lb]]) {
-      if (r.kind === 'tunnel') continue; const at = line + sg * HALF, yb = upper ? 0 : Math.min(fl, low, r.sea) - 0.03, yt = r.ceil; extent(g, r, fl, top);
+      if (r.kind === 'tunnel') {                             // the channel (S.TRIM.tunnel) is a little wider than the door of a stairwell: what is left on both sides of the door
+        if (P && gap[0] > 1.05) for (const [a, b, u, v] of [[1.05, gap[0], 0, 0.022], [gap[1], 2.55, 0.022, 0]]) { extent(g, r, 0, r.ceil); finish(g, r, axis, line + sg * HALF, sg, -0.02, r.ceil + 0.02, s0 + a, s0 + b); skirting(g, r, axis, line + sg * HALF, sg, 0, s0 + a - u, s0 + b + v); }
+        continue;
+      }
+      const at = line + sg * HALF, yb = upper ? 0 : Math.min(fl, low, r.sea) - 0.03, yt = r.ceil; extent(g, r, fl, top);
       if (!P) { const a = type === E.HALF_B ? s0 + gap[1] : ends[0], b = type === E.HALF_A ? s0 + gap[0] : ends[1]; finish(g, r, axis, at, sg, yb, yt, a, b); skirting(g, r, axis, at, sg, fl, a - (type === E.HALF_B ? 0.022 : 0), b + (type === E.HALF_A ? 0.022 : 0)); continue; }
       finish(g, r, axis, at, sg, yb, P[0][0], ends[0], ends[1]);
       for (let i = 0; i + 1 < P.length; i++) { const p = P[i], q = P[i + 1]; if (p[1] > HALF + 0.01) { finish(g, r, axis, at, sg, p[0], q[0], ends[0], s0 + p[1], ends[0], s0 + q[1]); finish(g, r, axis, at, sg, p[0], q[0], s0 + p[2], ends[1], s0 + q[2], ends[1]); } }

@@ -195,6 +195,7 @@ BR.module(function (BR) {
     const rng = new Rng(hash(bx, bz, seed)), home = !bx && !bz, st = [], sea = themeAt(bx, bz, 0) === Z.SEA;
     // You wake up in a long room of aligned openings
     const dawn = home ? (rng.int(2) ? { x0: 2, x1: 5, z0: 1, z1: 11 } : { x0: 1, x1: 11, z0: 2, z1: 5 }) : null, lot = lotAt(bx, bz); let well = placeWell(bx, bz, rng, dawn, sea), ramp = null;
+    if (well && aloft(bx, bz, well.s0)) { well.s0--; well.n++; }   // one that would begin in the sky of a neighbourhood, and hang there, comes down to the street
     if (lot && !((bx - lot.x0 + bz - lot.z0) & 1)) { const near = well && well.s0 < lot.s0 + lot.n && well.s0 + well.n > lot.s0 ? well : null, first = hash(bx, bz, seed + 4101) & 1 ? 8 : 4, v = [first, 12 - first].find(q => rampFits(q, lot.ax, near)); if (v === undefined) well = null; ramp = { v: v || first, ax: lot.ax }; }   // a stairwell in the way of both places is left out
     P = { bx, bz, st, well };
     const tallRooms = [], fixed = s => { const o = tallRooms.filter(t => t.s0 < s && t.s0 + t.n > s); if (well && s >= well.s0 && s < well.s0 + well.n) o.push(well); if (dawn && s === START) o.push(dawn); return o; };
