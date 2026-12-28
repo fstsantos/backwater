@@ -267,7 +267,7 @@ BR.module(function (BR) {
   async function light() {
     const me = run; game.lighting = true; OPENING.set('first', 0); OPENING.last(); await breath(); view.warm();
     for (let i = 0; i < 3 && me === run && !game.manual; i++) { first = true; step(0.016); await view.drawn(); OPENING.set('first', i ? 0.9 : 0.8); }
-    game.lighting = false; if (me !== run || game.manual) return; OPENING.set('first', 1); game.loaded = OPENING.done(); first = true; ready(true);
+    game.lighting = false; if (me !== run || game.manual) return; OPENING.set('first', 1); game.loaded = OPENING.done(); first = true; ready(true); BR.sounds.ahead();
   }
 
   let drawn = -1;

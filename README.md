@@ -65,6 +65,7 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/shaders.js`, `js/render.js` | tiles, surfaces, water, reflections, sky, grass, bloom, the camera's lens |
 | `js/sources.js` | where music plays, and how it travels through corridors |
 | `js/songs.js` | the scores and instruments |
+| `js/brew.js` | the sounds that are worked out beforehand, made by a helper while the menu is open |
 | `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `STEPS` that of your own steps, `REACH` how far it carries |
 | `js/console.js` | the console and the arrow that points to Saturn. Its window is chosen in `js/layout.js` (`BR.saturn`), its traces are scattered in `js/dress.js` (`traces`) |
 | `js/film.js` | the videos made with V, picture and sound |
