@@ -8,6 +8,12 @@ BR.module(function (BR) {
     precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
     uniform sampler2D tLM0, tLM1, tNoise, tWater, tFlick, tCell, tBed, tZone, tSky, tFault;
     uniform vec3 uCam, uFog, uFar, uSun; uniform float uTime, uPower, uEdge, uMirY, uCamW, uFault, uKeep; uniform mat3 uSat; uniform float uFar_, uTurf, uOpen, uOpenS, uWideS, uHome; uniform vec3 uSeaFar;
+    // The weather, see weather.js. FAIR: a program that knows none, which is quicker to make and to run (View.stormy)
+    #ifdef FAIR
+    const vec3 uBeam = vec3(1.), uDome = vec3(1.), uTone = vec3(1.), uSheen = vec3(1.); const vec4 uWx = vec4(0.);
+    #else
+    uniform vec3 uBeam, uDome, uTone, uSheen; uniform vec4 uWx;
+    #endif
     const float RISE = ${f(RISE)};
     float lum(vec3 c) { return dot(c, vec3(.3, .6, .1)); }
     float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -25,6 +31,9 @@ BR.module(function (BR) {
     float flicker(vec2 w, float s) { return texelFetch(tFlick, ivec2(mod(floor(w / ${f(CELL * N)}), ${f(ATLAS, 1)}) + tile(s) * ${f(ATLAS, 1)}), 0).r; }
     vec4 cellAt(vec2 w, float s) { return texelFetch(tCell, ivec2(mod(floor(w / ${f(CELL)}), ${f(CELLS, 1)}) + tile(s) * ${f(CELLS, 1)}), 0) * 255.; }
     vec4 bedAt(vec2 w, float s) { return texelFetch(tBed, ivec2(mod(floor(w / ${f(SUBM)}), ${f(BEDS, 1)}) + tile(s) * ${f(BEDS, 1)}), 0); }
+    // In a neighbourhood: x 1 under the open sky, y how much light of the street lamps gets there at night (in a house 1 where its own are on). See the map of the ground in build.js
+    vec2 town(vec4 b) { float v = -b.g - 130.; if (v < -1.) return vec2(0.); float o = step(31., v); return vec2(o, clamp((v - 32. * o) / 24., 0., 1.)); }
+    const vec3 SODIUM = vec3(3.1, 1.90, .86);
     vec4 place(float z, int row) { return texelFetch(tZone, ivec2(int(z + .5), row), 0); }
     // Distance to the rim of the skylight, negative under the open sky
     float gapAt(vec2 w, float s) {
@@ -83,7 +92,13 @@ BR.module(function (BR) {
     // The far end of the sea is white, wherever it is seen from; that of any other place is the haze one stands in
     vec3 farOf(float zone) { return uOpen > 0. && abs(zone - ${f(Z.SEA, 1)}) < .5 ? uSeaFar : uFar; }
     // The painted sky alone, as sharp or as blurred as asked; w: how much of it is cloud
-    vec4 dome(vec3 d, float lod) { vec4 t = textureLod(tSky, vec2(atan(d.z, d.x) / 6.2831853 + uTime * .00010, sqrt(clamp(d.y, 0., 1.))), lod); return vec4(t.rgb * t.rgb * 3.4, t.a); }
+    // In the rain one low grey ceiling of cloud, by night hardly lighter than the dark
+    vec4 dome(vec3 d, float lod) {
+      vec4 t = textureLod(tSky, vec2(atan(d.z, d.x) / 6.2831853 + uTime * .00010, sqrt(clamp(d.y, 0., 1.))), lod); vec3 c = t.rgb * t.rgb * 3.4;
+      if (uWx.x > 0.) { vec2 p = d.xz / (max(d.y, 0.) + .16) * .11 + uTime * vec2(.0016, .0009); vec4 q = textureLod(tNoise, p * 1.6, lod); float n = q.r * .62 + q.b * .38; c = mix(c, vec3(.86, .92, 1.00) * (.62 + .95 * smoothstep(.25, .75, n)) * mix(1.22, .80, smoothstep(0., .6, d.y)), smoothstep(0., .75, uWx.x)); t.a = max(t.a, uWx.x); }
+      if (uWx.y > 0.) c = mix(c, c * mix(vec3(.0075, .0100, .0210), vec3(.0200, .0165, .0150), uWx.x) + vec3(.0040, .0068, .0160) * (1. - .5 * uWx.x), uWx.y);
+      return vec4(c, t.a);
+    }
     // The dunes at the end of the lawn, as in video2 055s: how high they stand in that direction, and how steeply they rise to one side
     vec2 dune(vec3 d) { float a = atan(d.z, d.x), q = .5 + .23 * sin(4. * a + .6) + .15 * sin(7. * a + 2.9) + .09 * sin(13. * a + 1.1) + .02 * sin(29. * a); return vec2(.017 + .064 * q * q, .128 * q * (.92 * cos(4. * a + .6) + 1.05 * cos(7. * a + 2.9) + 1.17 * cos(13. * a + 1.1) + .58 * cos(29. * a))); }
     // The grass on them
@@ -91,26 +106,28 @@ BR.module(function (BR) {
       float az = atan(d.z, d.x) / 6.2831853;
       vec3 n = normalize(vec3(-d.x, 0., -d.z) * .30 + vec3(0., 1., 0.) - vec3(-d.z, 0., d.x) * rise * 3.2);   // leaning towards us, and to the side it falls to
       vec3 e = mix(vec3(.30, .45, .10), vec3(.33, .49, .15), smoothstep(0., .06, d.y)) * mix(1.20, .34 + .90 * max(dot(n, uSun), 0.), smoothstep(-.004, .034, d.y)) * (.66 + .68 * textureLod(tNoise, vec2(az * 46., d.y * 34.), 0.).b) * (.84 + .32 * textureLod(tNoise, vec2(az * 130., d.y * 210.), 0.).r);
-      return e * mix(mix(.018, .07, smoothstep(.0, .034, d.y)), 1., uPower);
+      return e * uTone * mix(mix(.018, .07, smoothstep(.0, .034, d.y)), 1., uPower);
     }
     // Open sky by direction, with the hills a long way off; when the power fails, what is behind it shows
     vec3 fair(vec3 d) {
       vec4 t = dome(d, 0.); vec3 c = t.rgb; float az = atan(d.z, d.x) / 6.2831853;
       if (dot(d, vec3(-.5212, .4711, -.7116)) > .994) {     // and, if you look long enough, Saturn by day, as pale as a morning moon
         vec2 p = mat2(.94, .34, -.34, .94) * vec2(dot(d, vec3(-.8067, 0., .5909)), dot(d, vec3(.2784, .8821, .3800))) / .030; float globe = smoothstep(1.06, .94, length(p * vec2(1., 1.1))), q = length(p * vec2(1., 2.9)), ring = smoothstep(1.22, 1.32, q) * smoothstep(2.32, 2.20, q) * (1. - .8 * smoothstep(1.90, 1.95, q) * smoothstep(2.06, 2.01, q)); if (p.y > 0.) ring *= 1. - globe;
-        c = mix(c, vec3(2.18, 2.31, 2.52), max(globe * (.46 + .10 * sin(p.y * 14.)), ring * .40) * (1. - .94 * t.a));
+        c = mix(c, vec3(2.18, 2.31, 2.52), max(globe * (.46 + .10 * sin(p.y * 14.)), ring * .40) * (1. - .94 * t.a) * mix(1., .16, uWx.y));   // by night it is the brightest thing up there all the same
       }
       float hill = .016 + .038 * textureLod(tNoise, vec2(az * 2., .31), 0.).r + .010 * textureLod(tNoise, vec2(az * 11., .77), 0.).b;
-      c = mix(mix(vec3(.31, .47, .10), vec3(.52, .70, .42), smoothstep(-.02, hill, d.y)) * (.84 + .34 * textureLod(tNoise, vec2(az * 40., d.y * 60.), 0.).b) * mix(.07, 1., uPower), c, smoothstep(hill - .0012, hill + .0012, d.y));
+      c = mix(mix(vec3(.31, .47, .10), vec3(.52, .70, .42), smoothstep(-.02, hill, d.y)) * (.84 + .34 * textureLod(tNoise, vec2(az * 40., d.y * 60.), 0.).b) * uTone * mix(.07, 1., uPower), c, smoothstep(hill - .0012, hill + .0012, d.y));
       vec2 u = dune(d); u.x += .0022 * (textureLod(tNoise, vec2(az * 90., .13), 0.).b - .5); if (d.y > u.x + .0012) return c;
       return mix(slope(d, u.y), c, smoothstep(u.x - .0012, u.x + .0012, d.y));
     }
+    // Stars, small and still, where no cloud is
+    vec3 stars(vec3 d) { vec2 q = d.xz / (1. + d.y) * 74., i = floor(q); vec3 h = h3(i + 11.); float m = max(h.z - .74, 0.) * 3.8; m *= m; return mix(vec3(.75, .85, 1.1), vec3(1.1, .95, .75), h.x) * m * m * (.42 + .08 * sin(uTime * 3. + h.y * 40.)) * smoothstep(.17, .03, length(q - i - .25 - .5 * h.xy)) * smoothstep(.07, .24, d.y) * (1. - textureLod(tSky, vec2(atan(d.z, d.x) / 6.2831853 + uTime * .00010, sqrt(clamp(d.y, 0., 1.))), 0.).a); }
     // The sky as one sees it. What only needs its colour, as haze does, asks for the fair one: every place that asks is one more copy for the graphics card to compile
     vec3 sky(vec3 d) {
       vec3 c = fair(d);
       if (uFault > .01 && d.y > max(.045, dune(d).x)) {                      // the sky has failed: its message, column beside column, and here and there a piece of a line in a wrong colour, never long in one place
         float e = asin(d.y); vec2 u = vec2(atan(d.z, d.x) * .95492966, 1. - (e - .06) / .78), w = vec2(u.x * 9., u.y * 20.5); vec3 q = h3(floor(w) + floor(uTime * 1.5 + floor(w.y) * .37) * vec2(17., 31.) + .5); float on = uFault * step(e, 1.21);
-        c = mix(c, q.y < .4 ? vec3(.10, .62, .42) : q.y < .75 ? vec3(.95, .10, .55) : vec3(1.3, 1.4, .15), step(.993, q.x) * step(fract(w.x), .3 + q.z) * .85 * on); c = mix(c, vec3(3.4), min(1., textureLod(tFault, u, 0.).r * 1.35) * on);
+        c = mix(c, q.y < .4 ? vec3(.10, .62, .42) : q.y < .75 ? vec3(.95, .10, .55) : vec3(1.3, 1.4, .15), step(.993, q.x) * step(fract(w.x), .3 + q.z) * .85 * on); c = mix(c, vec3(3.4) * mix(1., .30, uWx.y), min(1., textureLod(tFault, u, 0.).r * 1.35) * on);
       }
       return c;
     }
@@ -211,7 +228,7 @@ BR.module(function (BR) {
     uniform sampler2D tBlade; uniform sampler2DArray tAlb;
     vec3 lawnBehind(vec3 V, float base) {
       float eye = uCam.y - base, t = eye / -V.y, dist = t; vec3 G = uCam + V * t; bool ax = abs(V.x) - abs(V.z) + (textureLod(tNoise, G.xz * .16, 0.).b - .5) * 1.5 * max(abs(V.x), abs(V.z)) * smoothstep(60., 20., t) > 0.;   /* rows across the one way or the other: along the diagonal in patches, or they turned a corner there */ float c = ax ? uCam.x : uCam.z, g = ax ? G.x : G.z, l = ax ? uCam.z : uCam.x, m = ax ? G.z : G.x, D = max(abs(g - c), .01), s = sign(g - c), H = .25, sp = .27 * exp2(floor(log2(max(D / 5., 1.)))), first = floor((c * s + D * (1. - H / max(eye, .3))) / sp) + 1.;
-      vec3 sun = vec3(2.54, 2.29, 1.77) + vec3(1.03, 1.28, 1.66), col = vec3(0.); float open = 1., lod = log2(max(t * .85, .5)) - 1.; float patchy = texture(tNoise, G.xz * .035).r, dry = smoothstep(.60, .82, texture(tNoise, G.xz * .11 + .4).b) * .30; vec3 leaf = vec3(.634, .713, .616) * mix(.93, 1.09, smoothstep(5., 10., t)) * mix(mix(vec3(.158, .240, .038), vec3(.236, .322, .062), patchy), vec3(.32, .28, .12), dry) * sun;
+      vec3 sun = vec3(2.54, 2.29, 1.77) * uBeam + vec3(1.03, 1.28, 1.66) * uDome, col = vec3(0.); float open = 1., lod = log2(max(t * .85, .5)) - 1.; float patchy = texture(tNoise, G.xz * .035).r, dry = smoothstep(.60, .82, texture(tNoise, G.xz * .11 + .4).b) * .30; vec3 leaf = vec3(.634, .713, .616) * mix(.93, 1.09, smoothstep(5., 10., t)) * mix(mix(vec3(.158, .240, .038), vec3(.236, .322, .062), patchy), vec3(.32, .28, .12), dry) * sun;
       for (int i = -1; i < 8; i++) {
         float r = (first + float(i)) * sp, k = (r - c * s) / D; r += (texture(tNoise, vec2((l + (m - l) * k) * .061, r * .37)).b - .5) * sp * 2.6; k = (r - c * s) / D; if (open < .04) break; if (k > 1. || k < .02) continue; float v = eye * (1. - k) / H, u = l + (m - l) * k; vec3 q = h3(vec2(first + float(i), ax ? 3. : 11.)); v /= .80 + .35 * texture(tNoise, vec2(u * .13, q.x)).b; if (v > 1.) continue;
         vec4 b = textureLod(tBlade, vec2(u * .52 + q.y, 1. - v), max(lod, 0.)); float a = clamp(b.a * 1.25, 0., 1.) * (1. - .92 * smoothstep(.10, .34, -V.y)); col += open * a * leaf * (.86 + .28 * q.z) * mix(vec3(1.), vec3(1.45, 1.10, 1.5), b.g) * mix(b.r * 2., .98, .40) * mix(.50, 1.24, v); open *= 1. - a;
@@ -247,7 +264,16 @@ BR.module(function (BR) {
       return mix(col, vec3(.72, .78, .85), smoothstep(16., 50., far) * .7);
     }
   `;
-  const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + /* glsl */`
+  // The twelve nearest street lamps: what they throw on something at P that faces N, and how they gleam in it if it is wet, long streaks along the line of sight. Those further off come from the map of the ground
+  const LAMPS = /* glsl */`
+    uniform vec4 uLamps[12];
+    vec3 lamps(vec3 P, vec3 N, vec3 R, float dist, float s, out vec3 gleam) {
+      float e = 0., g = 0., r = length(R.xz) + 1e-3;
+      for (int i = 0; i < 12; i++) { vec3 L = uLamps[i].xyz - P; float d = dot(L, L) + .3, l = sqrt(d), h = length(L.xz) + .01, ax = (R.x * L.z - R.z * L.x) / (h * r), ay = abs(R.y) / r - L.y / h; e += uLamps[i].w * max(L.y, 0.) / (l * d) * (.22 + .78 * max(dot(N, L) / l, 0.)); g += uLamps[i].w * step(0., dot(R.xz, L.xz)) * exp(-ax * ax * 420. - ay * ay * 3.5) / (1. + .004 * d); }
+      gleam = SODIUM * 2.6 * g; float far_ = smoothstep(16., 28., dist); if (far_ > 0.) e = mix(e * 21., town(bedAt(P.xz + N.xz * .5, s)).y * (.35 + .65 * max(N.y, 0.)) * smoothstep(5.3, 1.6, P.y - s * RISE), far_); else e *= 21.; return SODIUM * min(e, 1.15);
+    }
+  `;
+  const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + LAMPS + /* glsl */`
     uniform float uGlare; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
     centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
     layout(location = 0) out vec4 outC;
@@ -264,7 +290,7 @@ BR.module(function (BR) {
       if (uPass == 1 && (zone == ${Z.SEA} || zone == ${Z.FLOOD}) && N.y < -.9) { outC = vec4(0.); return; }
       if (layer == ${T.SKY}) {
         bool high = zone == ${Z.WHITE};                     // the windows of the white corridors look out from above the clouds, as in the film
-        if (glow > 0. || V.y > -.004 || high) { float up = V.y * .8 + .15; vec3 c = sky(high ? normalize(vec3(V.x, max(up, .095), V.z)) : V); if (high) {
+        if (glow > 0. || V.y > -.004 || high) { float up = V.y * .8 + .15; vec3 c = sky(high ? normalize(vec3(V.x, max(up, .095), V.z)) : V); if (uWx.y > 0. && !high) c += stars(V) * uWx.y * (1. - min(uWx.x * 1.2, 1.)); if (high) {
             vec2 q = V.xz / (max(V.y * .95 + .21, 0.) + .06); float n = texture(tNoise, q * vec2(.060, .074) + uTime * .0005).r * .56 + texture(tNoise, q * vec2(.19, .23) + .3).b * .44, low_ = .034 * smoothstep(.34, .0, V.y), edge_ = smoothstep(.465 + low_, .575 + low_, n);   // broken sheets of cloud, bright where they are thin and grey in the middle. From the far end of a corridor one sees blue between them as well (video3 025s)
             c = mix(c * vec3(.50, .74, .88), mix(vec3(2.9, 2.95, 2.9), vec3(.86, 1.10, 1.38), smoothstep(.53, .64, n)), edge_ * .94); c = mix(c, vec3(2.5, 2.9, 3.3), smoothstep(.10, -.08, up) * .60) * .84; } if (glow > 0.) c = c * 1.15 * glow + .05; outC = vec4(c, 1.); return; }
         outC = vec4(lawnBehind(V, uWide > -1e4 ? uWide : base), 1.); return;
@@ -374,11 +400,13 @@ BR.module(function (BR) {
       }
 
       // ---- how the light falls
-      vec3 light, Ld = vec3(l1.x, 0., l1.y); float hl = min(length(Ld), 1.); Ld.y = sqrt(max(.08, 1. - hl * hl)); Ld = normalize(Ld);
+      vec3 light, gleam = vec3(0.), Ld = vec3(l1.x, 0., l1.y); float hl = min(length(Ld), 1.); Ld.y = sqrt(max(.08, 1. - hl * hl)); Ld = normalize(Ld);
       float nl = dot(Nb, Ld), ht = max(vSpan.y - P.y, 0.), hb = max(P.y - vSpan.x, 0.), k, ao = 1.;
       if (zone == ${Z.MEADOW}) {
-        float nd = max(dot(Nb, uSun), 0.); if (layer == ${T.TURF}) nd = nd * .75 + .18; light = vec3(4.1, 3.7, 2.85) * nd * shade + vec3(1.15, 1.42, 1.85) * (.62 + .38 * Nb.y) * (.4 + .6 * shade) + vec3(.47, .52, .29) * max(.4 - Nb.y, 0.);
-        if (mode == 4) light = vec3(5.3, 4.9, 4.1) * clamp((dot(Nb, uSun) + .06) / 1.06, 0., 1.) + vec3(.78, .92, 1.16) * (.58 + .42 * Nb.y) + vec3(.36, .52, .15) * (.5 - .5 * Nb.y); else if (mode == 5) light = mix(vec3(3.95, 3.62, 3.05), vec3(3.40, 3.55, 3.65), smoothstep(.15, .7, shade)) * shade * (.80 + .20 * Nb.y); light *= mix(.035, 1., uPower); E = light; el = lum(E);   // 5: a room lit only by its windows
+        float nd = max(dot(Nb, uSun), 0.); if (layer == ${T.TURF}) nd = nd * .75 + .18; light = vec3(4.1, 3.7, 2.85) * uBeam * nd * shade + vec3(1.15, 1.42, 1.85) * uDome * (.62 + .38 * Nb.y) * (.4 + .6 * mix(shade, 1., uWx.x * .6)) + vec3(.47, .52, .29) * uTone * max(.4 - Nb.y, 0.);
+        if (mode == 4) light = vec3(5.3, 4.9, 4.1) * uBeam * clamp((dot(Nb, uSun) + .06) / 1.06, 0., 1.) + vec3(.78, .92, 1.16) * uDome * (.58 + .42 * Nb.y) + vec3(.36, .52, .15) * uTone * (.5 - .5 * Nb.y); else if (mode == 5) light = mix(vec3(3.95, 3.62, 3.05), vec3(3.40, 3.55, 3.65), smoothstep(.15, .7, shade)) * shade * (.80 + .20 * Nb.y) * mix(uTone, uDome * .8, uWx.x);
+        if (uWx.y > 0.) { float rim_ = mode == 5 ? max(town(bedAt(P.xz + .17, s)).x, town(bedAt(P.xz - .17, s)).x) : 0.; light += uWx.y * (mode == 5 ? vec3(2.5, 1.80, 1.00) * town(bedAt(P.xz + N.xz * .5, s)).y * (.45 + .55 * shade) * (.78 + .22 * Nb.y) * mix(1., .16, rim_) : lamps(P, Nb, reflect(V, normalize(mix(Nb, N, .8))), dist, s, gleam)); }   // rim_: the frames of windows and doors, seen from outside, only catch a little of it
+        light *= mix(.035, 1., uPower); E = light; el = lum(E);   // 5: a room lit only by its windows
       } else {
         float side = 1. - smoothstep(.5, .92, abs(N.y)), kw = (.66 + .86 * nl) * mix(.50, 1., 1. - exp(-ht * 1.9)), kh = N.y > 0. ? .26 + .62 * max(nl, 0.) : (.10 + .62 * l1.a) * (1. + .5 * (dot(Nb, N) - 1.) * 4.) * vEtc.y;
         k = mix(kh, kw, side); ao = mix(1., (1. - .34 * exp(-hb * 5.)) * (1. - .16 * exp(-ht * 5.)), side);
@@ -416,7 +444,7 @@ BR.module(function (BR) {
       if (uPass == 0 && !sunk && shine > .15) {
         float H = vSpan.y - base > 20. ? roofAt(P.xz, s) : vSpan.y;
         vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer == ${T.BATH} && zone == ${Z.SEA} ? .30 : layer > 15 && layer != ${T.WOOD} ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
-        vec3 rc = zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09), dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
+        vec3 rc = zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09) * uTone, dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
         if (N.y > .9 && uReflOn > .5 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
           vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. - pool * .35 + rough * 7.).rgb, mix(.85, 1., pool));
         }
@@ -443,7 +471,19 @@ BR.module(function (BR) {
         float band = smoothstep(.52, .72, n2) * (pale ? 1.3 : .85) + pow(face_, 30.) * hl * 3.4; vec3 rc = E * (room_ + (pale ? vec3(2.1, 1.75, 1.05) : vec3(1.35, 1.38, 1.40)) * band * smoothstep(-.45, -.05, R.y));
         col = mix(col, rc, clamp(pale ? .30 + .62 * pow(1. - nv, 2.4) : .66 + .28 * pow(1. - nv, 2.4), 0., .94) * (1. - joint)); if (!pale) col *= 1. - .40 * joint;
       }
-      if (mode == 4 && zone == ${Z.MEADOW}) { float g = max(dot(reflect(V, Nb), uSun), 0.); col += (alb * .12 + (vec3(9., 8.5, 7.4) * pow(g, 300.) + vec3(1., .96, .86) * .34 * pow(g, 20.)) * step(0., dot(N, uSun))) * mix(.02, 1., uPower); }   // wet-looking paint: the sun itself, and its sheen
+      if (mode == 4 && zone == ${Z.MEADOW}) { float g = max(dot(reflect(V, Nb), uSun), 0.); col += (alb * .12 * uTone + (vec3(9., 8.5, 7.4) * pow(g, 300.) + vec3(1., .96, .86) * .34 * pow(g, 20.)) * uBeam * step(0., dot(N, uSun))) * mix(.02, 1., uPower); }   // wet-looking paint: the sun itself, and its sheen
+      if (mode == 7) col += vec3(10., 6.4, 2.9) * uWx.y * uPower;     // the pane of a street lamp
+      // ---- rain: what lies in the open is wet, darker and like a mirror where one looks along it, with puddles, and a ring wherever a drop falls. By night the lamps stand in it on their heads
+      if (uWx.z > .01 && zone == ${Z.MEADOW} && mode != 5 && uPass == 0) { float open_ = town(bedAt(P.xz, s)).x, flat_ = smoothstep(.45, .85, N.y) * open_, w = uWx.z;
+        if (layer == ${T.TURF}) col *= 1. - .16 * w * open_;
+        else if (flat_ > 0. && mode != 4) {
+          float low = texture(tNoise, P.xz * .052).r * .80 + texture(tNoise, P.xz * .19 + .3).b * .20, road = step(P.y - base, -.05), pud = smoothstep(.0, .11, low - .61 + .075 * w * mix(.45, 1., road)) * flat_; vec2 rg = vec2(0.);
+          if (uWx.x > .04 && dist < 13.) { vec2 q = P.xz * 4.1, c = floor(q); vec3 h = h3(c); float k = uTime * (1.1 + .9 * h.x) + h.z, age = fract(k); h = h3(c + floor(k) * 17.); vec2 d = q - c - .28 - .44 * h.xy; float l = length(d) + 1e-3, r = age * .40; rg = d / l * sin((l - r) * 55.) * exp(-abs(l - r) * 20.) * (1. - age) * step(h.z, uWx.x); }
+          vec3 M = normalize(mix(mix(Ng, N, .45), N, .15 + .85 * pud) + vec3(rg.x, 0., rg.y) * (.05 + .26 * pud) * smoothstep(13., 4., dist)), R = reflect(V, M); R.y = max(abs(R.y), .015); R = normalize(R); float nv = clamp(-dot(V, M), .02, 1.), F = .03 + .97 * pow(1. - nv, 5.); vec3 rc = uSheen * (.74 + .60 * textureLod(tNoise, R.xz / (R.y + .16) * .11 + uTime * vec2(.0016, .0009), 3.).r) * mix(.05, 1., uPower);
+          rc += gleam * mix(.75, 1.3, pud) * uWx.y * uPower;
+          col *= mix(1., layer == ${T.PAINT} ? .70 : .56, flat_ * w); col = mix(col, rc, clamp(F * mix(.62, 1., pud) + .05 * pud, 0., 1.) * flat_ * w);
+        } else col *= 1. - .10 * w * open_;
+      }
       if (deep && sunk) {                                  // the water glows with the light all along the way, less and less further down, and no haze of the air reaches in here
         float gloom = zone == ${Z.SEA} ? 2.6 * exp(-max(W - mix(uCam.y, P.y, .5), 0.) * .22) : 1.; col = through(col, dist, mix(E, lightAt(uCam.xz, s, natural), .55), vAbs, vec4(vSca.rgb * gloom, vSca.a)); outC = vec4(mix(col, uFar * min(gloom, 1.), smoothstep(uEdge * .4, uEdge * .9, dist)), 1.); return;
       }
@@ -467,7 +507,7 @@ BR.module(function (BR) {
   // Drawings, shadows and patches of sun: multiplied into the picture
   const markFS = COMMON + /* glsl */`
     uniform sampler2D tInk; uniform int uPass; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS; layout(location = 0) out vec4 outC;
-    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
+    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * (int(vAux.z + .5) == 9 ? 1. - max(min(uWx.x * 1.4, .92), uWx.y) : 1.) * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
 
   // Behind the glass doors of the garage lie the shops: a corridor with its lights on, shutters down on both sides, one lamp dead, and dark at the far end.
   // Nothing of it is built: the line of sight is followed through the pane. o: where on the doors, metres from their middle and from the floor
@@ -572,14 +612,15 @@ BR.module(function (BR) {
         float l = length(d) + 1e-3, e = l - age * .95; g += d / l * sin(e * 24.) * exp(-e * e * 16.) * exp(-age * 1.5) * r.w * .46; stir += r.w * smoothstep(.0, .5, age) * exp(-age * .85);
       }
       g += vec2(sin(q.x * 17. + q.y * 6. + uTime * 8.) + sin(q.x * 11. - q.y * 13. - uTime * 7.1), sin(q.y * 18. - q.x * 5. + uTime * 7.6) + sin(q.y * 12. + q.x * 9. - uTime * 8.7)) * .085 * min(stir, 1.7);
+      if (uWx.x > .04) for (int i = 0; i < 2; i++) { vec2 u = q * (i == 0 ? 5.1 : 6.7) + float(i) * 7.7, c = floor(u); vec3 h = h3(c + float(i) * 31.); float k = uTime * (.9 + .7 * h.x) + h.z, age = fract(k); h = h3(c + floor(k) * 17.); if (h.z > uWx.x) continue; vec2 d = u - c - .28 - .44 * h.xy; float l = length(d) + 1e-3, r = age * .42; g += d / l * sin((l - r) * 50.) * exp(-abs(l - r) * 16.) * (1. - age) * .55; }
       vec3 N = normalize(vec3(-g.x, 1., -g.y)), T = refract(V, N, .75); float nv = max(dot(-V, N), .02);
       float down = max(-T.y, .2), len = .27 / down, a = dot(T.xz, T.xz), b = dot(q, T.xz), c = dot(q, q) - .656; float far = a < 1e-5 ? 9. : (-b + sqrt(max(b * b - a * c, 0.))) / a; bool side = far < len; len = min(len, far); vec2 at = q + T.xz * len; float deep = len * down, w = .002 + dist * .0024;
-      vec3 other = dye.g > .5 ? vec3(.05, .62, .86) : vec3(1., 1., .98), sky_ = vec3(1.15, 1.42, 1.85) * (.35 + .65 * sun), beam = vec3(4.1, 3.7, 2.85) * sun;
+      vec3 other = dye.g > .5 ? vec3(.05, .62, .86) : vec3(1., 1., .98), sky_ = vec3(1.15, 1.42, 1.85) * uDome * (.35 + .65 * sun), beam = vec3(4.1, 3.7, 2.85) * uBeam * sun; if (uWx.y > 0.) sky_ += SODIUM * town(bedAt(P.xz, floor(P.y / RISE + .05))).y * uWx.y;
       vec3 pale = vec3(.34, .70, .86); vec2 k = at / .235, n = floor(k), f_ = k - n - .5; vec3 r3 = h3(n + 7.); float dots = length(f_ - (r3.xy - .5) * .42) - .10 - .13 * r3.z;   // the floor is printed with bubbles
       vec3 base = mix(pale, vec3(.88, .95, .97), smoothstep(w * 5., -w * 5., abs(dots) - .026) * step(.32, r3.y) * .85); float wave = dance(threads(at * 2.6 + g * .5), 1.25, .75);
       vec3 low = side ? mix(dye, other, smoothstep(.06 - w, .06 + w, deep) * smoothstep(.215 + w, .215 - w, deep)) * (sky_ * .55 + beam * .30 * wave) : base * (sky_ * .85 + beam * uSun.y * wave) * mix(.62, 1., smoothstep(.0, .16, .80 - length(at)));
       low *= exp(-len * vec3(1.5, .34, .20)) * (1. + clamp(dot(g, vec2(.80, .45)) * 1.1, -.32, .55)); vec3 R = reflect(V, N); R = normalize(vec3(R.x, max(R.y, .03), R.z)); float F = .02 + .98 * pow(1. - nv, 5.);
-      vec3 up_ = sky(R) + vec3(60., 54., 42.) * smoothstep(.9975, .9995, dot(R, uSun)) * sun; return mix(low, up_, F) * mix(.035, 1., uPower);
+      vec3 up_ = sky(R) + vec3(60., 54., 42.) * smoothstep(.9975, .9995, dot(R, uSun)) * sun * uBeam; return mix(low, up_, F) * mix(.035, 1., uPower);
     }`;
   const glassFS = COMMON + SPACE + MALL + BATHS + PADDLE + /* glsl */`
     uniform int uPass; flat in vec4 vAux; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV; centroid in vec4 vTint; layout(location = 0) out vec4 outC;
@@ -589,8 +630,8 @@ BR.module(function (BR) {
       int kind = int(vAux.z + .5) & 15; if (kind > 5) { outC = vec4(kind == 12 ? paddle(vUV, vP, V, d, vTint.rgb, vTint.a) : kind == 6 ? mall(vUV, V, N, d, floor(vP.y / ${f(RISE)})) : kind == 7 ? backroom(vUV, V, N, d, vTint.rg) : kind == 8 ? foliage(vUV, V, N, vTint.rgb) : kind == 9 ? niche(vUV, V, N, d, vTint.r, vTint.g * 4.) : kind == 10 ? dazzle(vUV, V, N, d, vTint.rg) : landing(vUV, V, N, d, vTint.rg), 1.); return; }   // the doors to the shops, those of the violet baths and the arched windows over them; the water of a paddling pool
       vec2 pane = step(.5, vUV), k = fract(vTint.rg * 7.31 + pane * vec2(.37, .61) + pane.yx * vec2(.23, .47)) - .5, w = texture(tNoise, vUV * .11 + vTint.rg * 3.).rb - .5, q = abs(fract(vUV * 2.) - .5) * 2.;
       N = normalize(N + T * (k.x * .05 + w.x * .05) + up * (k.y * .03 + w.y * .05)); float F = .07 + .93 * pow(1. - abs(dot(V, N)), 5.); F = 2. * F / (1. + F);
-      float dust = smoothstep(.42, 1.1, texture(tNoise, vUV * .43 + vTint.gr * 5.).r * .55 + pow(max(q.x, 1. - fract(vUV.y * 2.)), 9.) * .6) * .14; vec3 lit = vec3(1.25, 1.3, 1.35) * mix(.04, 1., uPower), see = vec3(.20, .195, .18) * mix(.1, 1., uPower);
-      if (outside) { vec3 R = reflect(V, N); see = mix(sky(normalize(vec3(R.x, max(R.y, .001), R.z))), vec3(.24, .37, .07) * mix(.07, 1., uPower), smoothstep(.0, -.05, R.y)) + vec3(60., 54., 42.) * smoothstep(.9990, .9998, dot(R, uSun)) * uPower; }
+      float dust = smoothstep(.42, 1.1, texture(tNoise, vUV * .43 + vTint.gr * 5.).r * .55 + pow(max(q.x, 1. - fract(vUV.y * 2.)), 9.) * .6) * .14; vec3 lit = vec3(1.25, 1.3, 1.35) * uTone * mix(.04, 1., uPower), see = vec3(.20, .195, .18) * uTone * mix(.1, 1., uPower);
+      if (outside) { vec3 R = reflect(V, N); see = mix(sky(normalize(vec3(R.x, max(R.y, .001), R.z))), vec3(.24, .37, .07) * uTone * mix(.07, 1., uPower), smoothstep(.0, -.05, R.y)) + vec3(60., 54., 42.) * uBeam * smoothstep(.9990, .9998, dot(R, uSun)) * uPower; }
       float gone = 1. - smoothstep(uEdge * .55, uEdge * .9, d); outC = vec4(see * F + lit * dust, min(F + dust + (outside ? .44 : .03), 1.)) * gone;
     }`;
 
@@ -716,6 +757,21 @@ BR.module(function (BR) {
       vC = E * vec3(1., .97, .90) * (mm * mm / (d * d)) / (k * k) * smoothstep(3.2, 2.2, d) * smoothstep(.16, .40, d) * (deep ? 1.6 : 4.2); vQ = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.xy += position.xy * k * vec2(projectionMatrix[0][0], projectionMatrix[1][1]) * gl_Position.w;
     }`;
   const dustFS = /* glsl */`precision highp float; in vec2 vQ; in vec3 vC; layout(location = 0) out vec4 o; void main() { float a = smoothstep(1., .45, length(vQ)); if (a <= 0.) discard; o = vec4(vC * a, 0.); }`;
+  // Rain round the camera: thin streaks, and where they end a small burst on the ground. None under a roof. By night one sees them only under the lamps
+  const rainVS = COMMON + /* glsl */`
+    uniform vec2 uPx; uniform float uLawn; out vec3 vQ; out vec4 vC;
+    void main() {
+      float id = float(gl_InstanceID), s = uLawn; vec3 r = h3(vec2(id, id * .37 + 3.)), q = h3(vec2(id * 1.7 + 9., id)); gl_Position = vec4(2., 2., 2., 1.); vQ = vec3(position.xy, 0.); vC = vec4(0.); if (q.z > uWx.x) return; vec3 w; float px = projectionMatrix[1][1] * .5 / uPx.y;
+      if (gl_InstanceID % 5 > 0) {
+        vec3 fall = vec3(1.1 + .5 * sin(uTime * .13), -9.2 - 1.6 * q.x, .7 + .4 * sin(uTime * .09 + 2.)), box = vec3(19., 9., 19.); w = mod(r * box + fall * uTime - uCam + box * .5, box) - box * .5; w.y += 1.2; float d = length(w); w += uCam; vec4 b = bedAt(w.xz, s); vec2 o = town(b); if (o.x < .5 || d < .5 || w.y < s * RISE + b.r) return;
+        vec3 v = normalize(fall), side = normalize(cross(v, w - uCam)); float R = max(.0019, .60 / px * d), lamp = uWx.y * o.y * smoothstep(5.4, 3.6, w.y - s * RISE) * uPower;
+        vec3 E = (vec3(1.02, 1.08, 1.16) * uDome * 1.15 + SODIUM * lamp * .85) * mix(.05, 1., uPower); float a = mix(.62, .34, uWx.y) * (.0019 / R) * smoothstep(9.4, 6., d) * smoothstep(.5, 1.4, d) * (.6 + .4 * q.y); vC = vec4(E * a * 1.6, a); w += side * position.x * R + v * position.y * (.17 + .07 * q.y); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+      } else {
+        float k = uTime * (2.2 + q.x) + r.x * 7., age = fract(k); vec3 h = h3(vec2(id * 3.1, floor(k))); w = vec3(uCam.x + (h.x - .5) * 15., 0., uCam.z + (h.y - .5) * 15.); vec4 b = bedAt(w.xz, s); vec2 o = town(b); float d = distance(w.xz, uCam.xz); if (o.x < .5 || b.a == ${f(Z.MEADOW, 1)} || d > 7.5) return; w.y = s * RISE + b.r + .012;
+        vec3 E = (vec3(1.02, 1.08, 1.16) * uDome * 1.2 + SODIUM * uWx.y * o.y * uPower) * mix(.05, 1., uPower); float a = .42 * (1. - age) * smoothstep(7.5, 4., d); vC = vec4(E * a, a * .6); vQ.z = 1. + age; vec3 side = normalize(vec3(-(w.z - uCam.z), 0., w.x - uCam.x)); w += side * position.x * (.014 + .042 * age) + vec3(0., (position.y * .5 + .5) * (.012 + .05 * sqrt(age)), 0.); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+      }
+    }`;
+  const rainFS = /* glsl */`precision highp float; in vec3 vQ; in vec4 vC; layout(location = 0) out vec4 o; void main() { float a; if (vQ.z < .5) a = (1. - vQ.x * vQ.x) * smoothstep(1., .55, abs(vQ.y)); else { vec2 p = vec2(vQ.x, vQ.y * .5 + .5); float r = length(p); a = smoothstep(.22, .0, abs(r - .74)) * (.35 + .65 * step(.35, fract(atan(p.y, p.x) * 3.3))); } if (a <= .01) discard; o = vC * a; }`;
   const raysFS = COMMON + /* glsl */`
     uniform sampler2D tDepth; uniform mat4 uInv; uniform float uRoof, uRayS; in vec2 vUV; layout(location = 0) out vec4 o;
     void main() {
@@ -839,7 +895,7 @@ BR.module(function (BR) {
       { vec2 to = step(.5, fract(p / ${f(SUBM)})) * 2. - 1., mid_ = (floor(p / ${f(SUBM)}) + .5) * ${f(SUBM)}, edge_ = mid_ + to * ${f(SUBM / 2)}; vec4 X = bedAt(mid_ + vec2(to.x * ${f(SUBM)}, 0.), s), Q = bedAt(mid_ + vec2(0., to.y * ${f(SUBM)}), s); vec2 kerb = vec2(mix(-.17, -.05, t), mix(-.02, .06, t));
         if (X.a != ${f(Z.MEADOW, 1)}) w.x = edge_.x + to.x * min((w.x - edge_.x) * to.x, X.a != ${f(Z.WELL, 1)} ? .12 : X.r < -.06 ? kerb.x : kerb.y); if (Q.a != ${f(Z.MEADOW, 1)}) w.z = edge_.y + to.y * min((w.z - edge_.y) * to.y, Q.a != ${f(Z.WELL, 1)} ? .12 : Q.r < -.06 ? kerb.x : kerb.y); }
       vT = vec3(q.z + position.x * .5 * W * (near ? 1. : .5), t, smoothstep(4., 12., d)); vE = rim < 1. ? position.x : 0.;
-      vC = 1.42 * vec3(.74, .84, .74) * mix(mix(vec3(.158, .240, .038), vec3(.236, .322, .062), patchy), vec3(.32, .28, .12), dry) * mix(vec3(1.), mix(vec3(.87, 1.03, 1.22), vec3(1.12, .99, .80), fract(q.x * 5.7)), 1. - .6 * smoothstep(4., 12., d)) * mix(vec3(1.), vec3(1.28, .92, 1.50), bare * .75) * (.80 + .40 * q.y) * (1. - .12 * smoothstep(2.2, 4.5, d) + .15 * smoothstep(4.5, 7., d) - .20 * smoothstep(6.5, 14., d)) * (vec3(2.54, 2.29, 1.77) * ground.y + vec3(1.03, 1.28, 1.66) * (.45 + .55 * ground.y)) * mix(.035, 1., uPower); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+      vC = 1.42 * vec3(.74, .84, .74) * mix(mix(vec3(.158, .240, .038), vec3(.236, .322, .062), patchy), vec3(.32, .28, .12), dry) * mix(vec3(1.), mix(vec3(.87, 1.03, 1.22), vec3(1.12, .99, .80), fract(q.x * 5.7)), 1. - .6 * smoothstep(4., 12., d)) * mix(vec3(1.), vec3(1.28, .92, 1.50), bare * .75) * (.80 + .40 * q.y) * (1. - .12 * smoothstep(2.2, 4.5, d) + .15 * smoothstep(4.5, 7., d) - .20 * smoothstep(6.5, 14., d)) * (vec3(2.54, 2.29, 1.77) * uBeam * ground.y + vec3(1.03, 1.28, 1.66) * uDome * (.45 + .55 * mix(ground.y, 1., uWx.x * .6)) + (uWx.y > 0. ? SODIUM * .62 * uWx.y * mix(mix(town(A).y, town(B).y, f.x), mix(town(C).y, town(D).y, f.x), f.y) : vec3(0.))) * (1. - .16 * uWx.z) * mix(.035, 1., uPower); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
     }`;
   const grassFS = COMMON + /* glsl */`uniform sampler2D tBlade; uniform float uCut; in vec3 vC, vT; in float vE; layout(location = 0) out vec4 outC;
     // vE: tufts beside a kerb are round, their blades shorter and shorter towards both ends, or the end of one would lie on the pavement like a cut
@@ -847,5 +903,5 @@ BR.module(function (BR) {
       { float up = smoothstep(.10, .75, vT.y), far_ = 1. - .75 * vT.z; outC.rgb *= mix(vec3(1.04, 1.20, .50), vec3(1.), mix(1., up, far_)) * (1. - .12 * far_); outC.rgb += dot(vC, vec3(.34)) * vec3(.62, .70, .80) * up * smoothstep(.48, .95, t.r) * far_; }   // green at the root; the light blades mirror a little of the sky
       if (uPower < .9) { float g = step(.66, fract(sin(floor(vT.x * 150.) * 12.99) * 437.5)) * smoothstep(.30, .95, vT.y) * (1. - uPower); outC.rgb = mix(outC.rgb, vec3(dot(outC.rgb, vec3(.4, .5, .1))) * vec3(.84, 1.10, .46) * 15., g * .8); } }`;   // with the sun switched off some blades still catch the sky
 
-  BR.glsl = { farVS, farFS, dustVS, dustFS, raysFS, grassVS, grassFS, surfVS, surfFS, markFS, glassFS, waterVS, waterFS, quadVS, copyFS, downFS, upFS, skyFS, lensFS };
+  BR.glsl = { farVS, farFS, dustVS, dustFS, rainVS, rainFS, raysFS, grassVS, grassFS, surfVS, surfFS, markFS, glassFS, waterVS, waterFS, quadVS, copyFS, downFS, upFS, skyFS, lensFS };
 });

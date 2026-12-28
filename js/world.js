@@ -45,7 +45,7 @@ BR.module(function (BR) {
       else if (k.startsWith('hung')) { const [, look, part] = k.split(','); g = geometry(S.hung(look, part)); }
       else if (k[0] === 'w') g = geometry(S.wheel(k === 'wheel1')); else if (k === 'blot') { const q = BR.INK.blob, m = new BR.Geo(8); m.mat(0, [0.05, 0.045, 0.04], 0); m.card([-0.5, 0, -0.5], [1, 0, 0], [0, 0, 1], [0, 1, 0], [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); g = geometry(m.done()); }
       else if (k === 'sun') {                              // a disc in full shade with a narrow soft rim
-        const q = BR.INK.blob, m = new BR.Geo(200), mid = [(q[0] + q[2] / 2) / 2048, (q[1] + q[3] / 2) / 2048], out = [(q[0] + 2) / 2048, mid[1]], P = (i, r) => [Math.cos(i / 28 * 6.283185307) * r, 0, Math.sin(i / 28 * 6.283185307) * r]; m.mat(0, [0.27, 0.29, 0.34], 0);
+        const q = BR.INK.blob, m = new BR.Geo(200), mid = [(q[0] + q[2] / 2) / 2048, (q[1] + q[3] / 2) / 2048], out = [(q[0] + 2) / 2048, mid[1]], P = (i, r) => [Math.cos(i / 28 * 6.283185307) * r, 0, Math.sin(i / 28 * 6.283185307) * r]; m.mat(0, [0.27, 0.29, 0.34], 0, 9);
         for (let i = 0; i < 28; i++) { m.quad([0, 0, 0], P(i, 0.44), P(i + 1, 0.44), [0, 0, 0], [0, 1, 0], [mid, mid, mid, mid]); m.quad(P(i, 0.44), P(i, 0.56), P(i + 1, 0.56), P(i + 1, 0.44), [0, 1, 0], [mid, out, out, mid]); } g = geometry(m.done());
       }
       else { const [c, z] = k.split(','); g = geometry(S.ball(+c, +z)); } this.geo.set(k, g); return g;

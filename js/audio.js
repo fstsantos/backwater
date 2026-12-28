@@ -179,6 +179,32 @@ BR.module(function (BR) {
       const L = this.ear3, t = this.ctx.currentTime + 0.005; for (const [x, z, a, back, belt] of q.creaks.slice(0, 4)) { const d = Math.hypot(x - L[0], z - L[1]); this.play(this.creaky[back], this.at(x, z, d, 1), t, 0.34 * Math.pow(clamp(a / 0.7, 0, 1), 0.7), belt ? 1.12 : 0.92); } q.creaks.length = 0;
     }
 
+    // ---- rain ----------------------------------------------------------------------------------
+    // Made when it first rains. Outside: the hiss of countless drops far off, and the near ones each by itself, on asphalt, leaves and tin. In a house: the roof, dull, and what comes in through the windows
+    showers() {
+      const r = new Rng(61), lp = (f, sr) => 1 - Math.exp(-6.283 * f / sr);
+      const open = this.loop(9, (d, sr) => {
+        const k1 = lp(5200, sr), k2 = lp(900, sr), k3 = lp(420, sr), k4 = lp(150, sr); let a = 0, b = 0, c = 0, e = 0, m = 0.5, w = 0.5; for (let i = 0; i < d.length; i++) { const x = r.f() * 2 - 1; a += (x - a) * k1; b += (a - b) * k2; c += (x - c) * k3; e += (c - e) * k4; if (i % 9000 === 0) w = r.f(); m += (w - m) * 0.00012; d[i] = (a - b) * 0.050 * (0.85 + 0.3 * m) + (c - e) * 0.10; }
+        for (let j = 0; j < 9 * 420; j++) { const s = Math.floor(r.f() * (d.length - sr * 0.05)), near = Math.pow(r.f(), 5), f = 700 * Math.pow(7, r.f()), n = Math.floor((0.0015 + 0.006 * r.f()) * sr), v = 0.012 + 0.10 * near, q = 6.283 * f / sr, R0 = Math.exp(-q / (2 * (1.2 + r.f() * 2))), a1 = 2 * R0 * Math.cos(q), a2 = -R0 * R0; let y1 = 0, y2 = 0; for (let i = 0; i < n * 4; i++) { const y = (i < n * 0.5 ? (r.f() * 2 - 1) * (1 - R0) * 2.4 : 0) + a1 * y1 + a2 * y2; y2 = y1; y1 = y; d[s + i] += y * v * Math.exp(-i / n); } }
+      });
+      this.rainLow = this.filt('lowpass', 12000, 0.4, this.bAmb); this.gRain = this.playLoop(open, this.rainLow); this.gRain.gain.value = 0;
+    }
+    onRoof() {                                             // a frame later, so that neither holds up the picture
+      const r = new Rng(62), lp = (f, sr) => 1 - Math.exp(-6.283 * f / sr), roof = this.loop(8, (d, sr) => {
+        const k1 = lp(620, sr), k2 = lp(130, sr); let a = 0, b = 0, c = 0; for (let i = 0; i < d.length; i++) { const x = r.f() * 2 - 1; a += (x - a) * k1; b += (a - b) * k1; c += (b - c) * k2; d[i] = (b - c) * 0.17; }
+        for (let j = 0; j < 8 * 170; j++) { const s = Math.floor(r.f() * (d.length - sr * 0.12)), f = 150 * Math.pow(4, r.f()), n = Math.floor((0.008 + 0.016 * r.f()) * sr), v = 0.010 + 0.055 * Math.pow(r.f(), 4), q = 6.283 * f / sr, R0 = Math.exp(-q / 4), a1 = 2 * R0 * Math.cos(q), a2 = -R0 * R0; let y1 = 0, y2 = 0; for (let i = 0; i < n * 4; i++) { const y = (i < sr * 0.002 ? (r.f() * 2 - 1) * (1 - R0) * 3 : 0) + a1 * y1 + a2 * y2; y2 = y1; y1 = y; d[s + i] += y * v * Math.exp(-i / n); } }
+      });
+      this.gRoof = this.playLoop(roof, this.bAmb); this.gRoof.gain.value = 0;
+    }
+    rains(w, player, room) {
+      if (!this.gRain) { if (!w || w.rain < 0.01) return; this.showers(); return; } if (!this.gRoof) { this.onRoof(); return; }
+      const k = Math.pow(w.rain, 1.3), town = !!room.town, below = player.below, inside = player.indoors && !below; this.set(this.gRain.gain, 0.135 * k * (town ? (below ? 0.10 : inside ? 0.30 : 1) : 0.12), 0.25); this.set(this.rainLow.frequency, town && !inside && !below ? 12000 : below ? 350 : 850, 0.25); this.set(this.gRoof.gain, 0.15 * k * (inside ? 1 : below ? 0.25 : 0), 0.25);
+      if (w.rain > 0.75 && town) { this.nextThunder = (this.nextThunder === undefined ? 14 + this.rng.f() * 30 : this.nextThunder) - (this.dt || 0.016); if (this.nextThunder < 0) { this.nextThunder = 28 + this.rng.f() * 60; this.thunder(); } }
+    }
+    thunder() {                                        // far away: a long low roll, never a crack
+      const t = this.ctx.currentTime + 0.05, r = this.rng, out = this.gain(0.26, this.bSfx); let u = t; for (let i = 0; i < 5 + r.int(4); i++) { const v = (0.30 + 0.5 * r.f()) * Math.exp(-i * 0.22); this.burst(out, u, { type: 'lowpass', f: 150 - i * 9, f2: 60, v, tau: 0.5 + r.f() * 0.7, a: 0.10 + r.f() * 0.35, hold: 0.2, glide: 1.6 }); u += 0.25 + r.f() * 0.7; }
+    }
+
     // ---- trolleys ------------------------------------------------------------------------------
     trolleys(q) {
       const n = q.noise, c = this.ctx; for (const [x, z, p] of q.bumps.slice(0, 3)) this.clash(x, z, p); q.bumps.length = 0;
@@ -301,7 +327,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
-      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings); this.dt = dt; this.rains(env.weather, player, env.room);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

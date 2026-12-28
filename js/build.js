@@ -381,11 +381,12 @@ BR.module(function (BR) {
     yield;
 
     // What the water, the skylight and the sun patches need to know about every 0.9 m of floor:
-    // height of the ground (a pit is down as bottomless, however deep it can really be), level of the water (-99: none), distance to the skylight's edge, kind of place
-    const bed = new Uint16Array(NS * NS * 4); let water = false;
+    // height of the ground (a pit is down as bottomless, however deep it can really be), level of the water (-99: none; in a neighbourhood -130, less 32 in the open, less up to 24 for the light of the street lamps), distance to the skylight's edge, kind of place
+    const bed = new Uint16Array(NS * NS * 4), posts = []; let water = false;
+    if (L.meadow && L.meadow.town) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { if ((i < 0 && ox > 0) || (i > 0 && ox === 0) || (j < 0 && oz > 0) || (j > 0 && oz === 0) || !BR.town(K.bx + i, K.bz + j, s)) continue; const M = i || j ? BR.blockAt(K.bx + i, K.bz + j, s).meadow : L.meadow; if (M && M.posts) for (const p of M.posts) posts.push([i * BR.SIDE + p.x + p.nx * 1.38, j * BR.SIDE + p.z + p.nz * 1.38]); }
     for (let v = 0; v < NS; v++) for (let u = 0; u < NS; u++) {
       const r = room(u >> 2, v >> 2), h = L.h[u + v * NS], i = (u + v * NS) * 4, wet = r.k === 0 && h !== VOID && h < r.sea - 0.01; if (wet) water = true;
-      bed[i] = BR.half(h === VOID ? -20 : L.pit[u + v * NS] && r.theme === Z.FLOOD ? -11 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); bed[i + 1] = BR.half(wet ? r.sea : -99); { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? !L.meadow ? 1 : 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme === Z.MEADOW && (!L.meadow || L.meadow.town && BR.streets.paved(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM)) ? Z.WELL : r.theme);
+      bed[i] = BR.half(h === VOID ? -20 : L.pit[u + v * NS] && r.theme === Z.FLOOD ? -11 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); { const o = r.theme === Z.MEADOW && L.meadow && L.meadow.town && h !== VOID ? BR.streets.sheltered(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM, posts) : null; bed[i + 1] = BR.half(wet ? r.sea : o ? -130 - 32 * o[0] - 24 * o[1] : -99); } { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? !L.meadow ? 1 : 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme === Z.MEADOW && (!L.meadow || L.meadow.town && BR.streets.paved(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM)) ? Z.WELL : r.theme);
     }
     // And by cell, for what shiny things reflect: the lamp overhead (strength, half its size, round or flickering) and how high it hangs
     const cells = new Uint8Array(N * N * 4), SHOWS = { panel: 0, tube: 0, spot: 100, disc: 100, dome: 100, pendant: 100, saturn: 100 };

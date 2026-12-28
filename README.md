@@ -29,6 +29,7 @@ Beside the menu you see one of thirty-two pictures taken inside the game, a diff
 | / | console |
 
 Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked, the trolleys of the parking garage pushed, swings set swinging, and one can jump into the paddling pools behind the houses. Walk against a covered car or a wheeled bin and press Space to climb onto it.
+In the neighbourhood the weather changes every few minutes: a clear day, rain, a starry night, or a night of rain. When it is dark the street lamps come on, and in some houses the light is on.
 Some lamps flicker, and now and then the power or the picture fails. With reduced motion switched on in the system settings, all of that stops.
 If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, the grain and the tape faults.
 
@@ -36,7 +37,7 @@ If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, 
 
 In every maze exactly one window looks out on Saturn, in a dark room of Level 0, a few blocks from where you wake up and on any floor. There are traces of it all over the building, from a ringed sign hidden in the wallpaper to scribbles, mosaics, lamps, floating balls and a pale Saturn in the painted sky. They get more frequent as you come nearer, and on its own floor the number by the stairs wears a ring.
 
-Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `fault 10`, `film`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`). In the browser's own console, `saturn()` does the same.
+Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `rain`, `night`, `storm`, `day`, `weather`, `fault 10`, `film`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`, `chuva`). In the browser's own console, `saturn()` does the same.
 
 ## Something looks wrong?
 
@@ -69,6 +70,7 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/film.js` | the videos made with V, picture and sound |
 | `js/report.js` | pictures, recordings and notes about problems, and the way back to where they were made |
 | `js/swings.js` | the seats of the swings, which move and creak |
+| `js/weather.js` | rain and night over the neighbourhood: when they come, and what the shaders and the sound are told of it |
 | `js/trolleys.js` | the shopping trolleys: how they roll, bump and stay where they were left |
 | `js/world.js`, `js/player.js`, `js/main.js` | chunk streaming and loose things, movement, menu and frame loop |
 | `js/start.js`, `start/` | the first thing to run: the picture beside the menu, and the loading bar |

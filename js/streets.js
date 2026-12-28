@@ -282,7 +282,7 @@ BR.module(function (BR) {
     for (const far of [p => on(p, U) - u0, p => u1 - on(p, U), p => on(p, V) - v0, p => v1 - on(p, V)]) {
       const next = []; poly.forEach((p, i) => { const r = poly[(i + 1) % poly.length], d = far(at(...p)), e = far(at(...r)); if (d >= 0) next.push(p); if ((d < 0) !== (e < 0)) next.push([0, 1].map(k => p[k] + (r[k] - p[k]) * d / (d - e))); }); poly = next; if (poly.length < 3) return;
     }
-    m.mat(0, [1.0, 0.93, 0.76], 3.4); const v = m.v, X = poly.map(p => at(...p)); X.forEach((p, i) => m.vert(p[0], p[1], p[2], 0, 1, 0, (q[0] + q[2] * poly[i][0]) / 2048, (q[1] + q[3] * (1 - poly[i][1])) / 2048));
+    m.mat(0, [1.0, 0.93, 0.76], 3.4, 9); const v = m.v, X = poly.map(p => at(...p)); X.forEach((p, i) => m.vert(p[0], p[1], p[2], 0, 1, 0, (q[0] + q[2] * poly[i][0]) / 2048, (q[1] + q[3] * (1 - poly[i][1])) / 2048));
     let turn = 0; X.forEach((p, i) => { const r = X[(i + 1) % X.length]; turn += p[2] * r[0] - p[0] * r[2]; }); for (let i = 1; i + 1 < X.length; i++) if (turn > 0) m.tri(v, v + i, v + i + 1); else m.tri(v, v + i + 1, v + i);
   }
   const SASH = 0.05;                                       // width of the wood round the panes of a window
@@ -679,7 +679,7 @@ BR.module(function (BR) {
     // there, lawn, pavement or road, and is left out where the shade of a house or a tree lies already
     const rim = (x, z) => tile(M, x, z) !== ROAD && [[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([u, v]) => tile(M, x + u, z + v) === ROAD);   // the kerb stone stands 2 cm above the pavement
     const cast = (x0, z0, pts) => {
-      const q = BR.INK.patch, D = BR.SUN, v = (q[1] + q[3] / 2) / 2048, G = pts.map(([h, w, dx = 0, dz = 0]) => [x0 + dx - D[0] / D[1] * h, z0 + dz - D[2] / D[1] * h, w * 1.15 + 0.012 * h]); m.mat(0, [0.27, 0.29, 0.34], 0);
+      const q = BR.INK.patch, D = BR.SUN, v = (q[1] + q[3] / 2) / 2048, G = pts.map(([h, w, dx = 0, dz = 0]) => [x0 + dx - D[0] / D[1] * h, z0 + dz - D[2] / D[1] * h, w * 1.15 + 0.012 * h]); m.mat(0, [0.27, 0.29, 0.34], 0, 9);   // 9: a shadow the sun throws, gone without it
       // where it bends, both pieces end on the same line, across the middle of the bend
       const dir = i => { const a = G[i], b = G[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-3; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, side = G.map((_, i) => { const p = dir(Math.max(0, i - 1)), q = dir(Math.min(G.length - 2, i)), k = Math.max(0.6, 1 + p[0] * q[0] + p[1] * q[1]); return [(p[0] + q[0]) / k, (p[1] + q[1]) / k]; });
       for (let i = 0; i + 1 < G.length; i++) {
@@ -690,8 +690,8 @@ BR.module(function (BR) {
         }
       }
     };
-    for (const p of M.posts) if (own(p.x, p.z)) {          // a street lamp, off like all the others
-      cast(p.x, p.z, [[0, 0.10], [0.55, 0.10], [0.62, 0.055], [4.2, 0.045], [4.55, 0.04, p.nx * 0.5, p.nz * 0.5], [4.58, 0.04, p.nx * 1.06, p.nz * 1.06], [4.58, 0.11, p.nx * 1.062, p.nz * 1.062], [4.57, 0.11, p.nx * 1.66, p.nz * 1.66]]); const x = p.x - ox, z = p.z - oz; g.mat(T.PAINT, [0.30, 0.36, 0.36]); g.lathe(x, z, [[0.10, -0.02], [0.10, 0.5], [0.055, 0.62], [0.045, 4.2]], 10); g.tube([[x, 4.15, z], [x + p.nx * 0.12, 4.42, z + p.nz * 0.12], [x + p.nx * 0.5, 4.58, z + p.nz * 0.5], [x + p.nx * 1.25, 4.60, z + p.nz * 1.25]], 0.035, 8); g.box(x + p.nx * 1.35, 4.52, z + p.nz * 1.35, p.nx ? 0.62 : 0.24, 0.11, p.nx ? 0.24 : 0.62); g.mat(T.PAINT, [1.0, 0.98, 0.90]); g.box(x + p.nx * 1.38, 4.50, z + p.nz * 1.38, p.nx ? 0.46 : 0.17, 0.025, p.nx ? 0.17 : 0.46);
+    for (const p of M.posts) if (own(p.x, p.z)) {          // a street lamp, off by day (mode 7: lit at night)
+      cast(p.x, p.z, [[0, 0.10], [0.55, 0.10], [0.62, 0.055], [4.2, 0.045], [4.55, 0.04, p.nx * 0.5, p.nz * 0.5], [4.58, 0.04, p.nx * 1.06, p.nz * 1.06], [4.58, 0.11, p.nx * 1.062, p.nz * 1.062], [4.57, 0.11, p.nx * 1.66, p.nz * 1.66]]); const x = p.x - ox, z = p.z - oz; g.mat(T.PAINT, [0.30, 0.36, 0.36]); g.lathe(x, z, [[0.10, -0.02], [0.10, 0.5], [0.055, 0.62], [0.045, 4.2]], 10); g.tube([[x, 4.15, z], [x + p.nx * 0.12, 4.42, z + p.nz * 0.12], [x + p.nx * 0.5, 4.58, z + p.nz * 0.5], [x + p.nx * 1.25, 4.60, z + p.nz * 1.25]], 0.035, 8); g.box(x + p.nx * 1.35, 4.52, z + p.nz * 1.35, p.nx ? 0.62 : 0.24, 0.11, p.nx ? 0.24 : 0.62); g.mat(T.PAINT, [1.0, 0.98, 0.90], 0, 7); g.box(x + p.nx * 1.38, 4.50, z + p.nz * 1.38, p.nx ? 0.46 : 0.17, 0.025, p.nx ? 0.17 : 0.46);
     }
     const blot = (x, z, r, y = 0.014) => mark(m, 'blob', [x - r, y, z - r], [2 * r, 0, 0], [0, 0, 2 * r], [0, 1, 0], [0.25, 0.25, 0.25], 0);
     for (const [x, z, a, b] of M.bars) if (own(x, z)) mark(m, 'patch', [x - ox - a / 2, -KERB + 0.006, z - oz - b / 2], [a, 0, 0], [0, 0, b], [0, 1, 0], [1.0, 0.98, 0.90], 4.0);
@@ -770,5 +770,11 @@ BR.module(function (BR) {
     }
   }
 
-  BR.streets = { tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE };
+  // Out in the open or under a roof, and how much light of the street lamps gets there at night; in a house: whether its lamps are on. For the map of the ground (build.js, town() in shaders.js). posts: those of the blocks round about too
+  const lamplit = H => hash01(Math.floor(H.rnd * 1e6), 5, 990) < 0.36;
+  function sheltered(M, x, z, posts) {
+    const t = tile(M, x, z); if (t === HOUSE) { const H = M.houses.find(h => within(h, x, z)); return [0, H && lamplit(H) ? 1 : 0]; } if (t === WELL) return [0, 0];
+    let l = 0; for (const p of posts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < 200) l += 92 / Math.pow(d + 20.4, 1.5) * smooth(200, 90, d); } return [1, Math.min(1, l)];
+  }
+  BR.streets = { sheltered, lamplit: (M, x, z) => { const H = M.houses.find(h => within(h, x, z)); return !!H && lamplit(H); }, tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE };
 }, true);

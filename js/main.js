@@ -108,7 +108,7 @@ BR.module(function (BR) {
     }
     if (at && at.yaw !== undefined && !exact) player.yaw = at.yaw;
     const sat = game.saturn = BR.saturn(); if (sat) { const o = [-sat.nx, -sat.nz]; view.U.uSat.value.set(-o[1], 0, o[0], 0, 1, 0, o[0], 0, o[1]); }   // columns: right, up, out of the window
-    first = true; ready(false); where(true);
+    if (game.weather && !game.weather.fixed) game.weather.reset(); first = true; ready(false); where(true);
   }
   let isReady = false, first = true, run = 0;
   function ready(ok) {
@@ -195,7 +195,7 @@ BR.module(function (BR) {
 
   // ---- frame -----------------------------------------------------------------------------------
   const KEY = 0.47, HAZE = 0.85, air = [0.4, 0.4, 0.3], lamp = [1, 1, 1], ring = BR.game.view.U.uRip.value;
-  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game);
+  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game), sky = game.weather = new BR.Weather(game);
   game.wake = wake; game.fresh = seed => { outside(); OPENING.photo(''); spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
   game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
@@ -210,7 +210,7 @@ BR.module(function (BR) {
     const px = player.x, pz = player.z, near = player.room(), P = PLACES[near.theme], outside = near.theme === Z.MEADOW; where();
     world.radius = near.theme === Z.FLOOD || near.theme === Z.SEA || near.town ? 4 : 3; const L0 = near.town && BR.blockAt(Math.floor(px / SIDE), Math.floor(pz / SIDE), player.s).meadow; player.below = !!L0 && player.y < player.s * RISE - 1; player.indoors = !!L0 && BR.streets.indoors(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); view.edge = world.radius * BR.CHUNK - 3;
     world.animate(t, dt, player); if (world.kicked) { player.events.push(['ball', clamp(world.kicked / 3, 0.3, 1.2)]); world.kicked = 0; }
-    const k = first ? 1 : 1 - Math.exp(-dt * 1.6); pool += ((near.pool ? 1 : 0) - pool) * k;
+    sky.step(dt, player, near, view); const k = first ? 1 : 1 - Math.exp(-dt * 1.6); pool += ((near.pool ? 1 : 0) - pool) * k;
 
     // now and then the building loses power for a moment; out on the grass it is the sky that fails
     if (game.failAt && t > game.failAt) { game.failAt = 0; outage = -1; }                 // asked for in the console
@@ -221,7 +221,7 @@ BR.module(function (BR) {
 
     // eyes adapt, slowly and only partly
     let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0, 0][near.theme];
-    if (outside) { l = player.below ? 0.42 : player.indoors ? 1.0 : 3.3; w = 1; } else {                                                  // looks ahead and to both sides, as far as the next wall, and minds what is bright more than what is dark
+    if (outside) { const N = sky.night, lit = N > 0 && player.indoors && BR.streets.lamplit(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); l = player.below ? 0.42 : player.indoors ? BR.lerp(1.0 - 0.3 * sky.rain, lit ? 0.95 : 0.34, N) : near.town ? sky.bright : 3.3; w = 1; } else {                                                  // looks ahead and to both sides, as far as the next wall, and minds what is bright more than what is dark
       const see1 = (x, z) => { if (world.lightAt(x, z, player.s, lamp)) { l += Math.pow((lamp[0] * 0.3 + lamp[1] * 0.6 + lamp[2] * 0.1) * BR.lerp(game.power, 1, natural), 1.7); w++; } }; see1(px, pz);
       for (const side of [0, 0.6, -0.6]) {
         const ux = -Math.sin(player.yaw + side) * Math.cos(player.pitch), uz = -Math.cos(player.yaw + side) * Math.cos(player.pitch); let gx = Math.floor(px / CELL), gz = Math.floor(pz / CELL), d = 0;
@@ -249,7 +249,7 @@ BR.module(function (BR) {
     player.ripples.forEach((r, i) => r && ring[i].set(r[0], r[1], r[2], r[3]));
 
     if (game.playing && !reduced) { tear -= dt; if (tear < 0) tear = 45 + Math.random() * 90; } view.glitch = game.playing && tear < 0.32 && opt.tape > 0.05 ? opt.tape : 0;   // the tape slips
-    if (audio) audio.update(dt, t, player, { pool, lum, power: game.power, playing: game.playing, room: near });
+    if (audio) audio.update(dt, t, player, { pool, lum, power: game.power, playing: game.playing, room: near, weather: sky });
     player.events.length = 0; first = false;
     view.fade = game.jumping ? 0 : Math.min(1, view.fade + dt * 2.5); con.frame();
     view.render(t); desk.frame(t, dt); game.frames++;
