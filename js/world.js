@@ -32,11 +32,14 @@ BR.module(function (BR) {
         const { main, i } = d.marks, all = i.length, g = geometry(d.marks); if (main) { g.setDrawRange(0, main); add(g, marks, 1).userData.mark = true; }
         if (all > main) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.boundingSphere = g.boundingSphere; h.setDrawRange(main, all - main); add(h, glass, 2).userData.mark = true; }
       }
+      if (d.pits) {                                        // the pits of the flooded halls: a black lid for whoever stands above, and all that lies under it for whoever dives
+        const { main, i } = d.pits, g = geometry(d.pits), h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.boundingSphere = g.boundingSphere; g.setDrawRange(0, main); h.setDrawRange(main, i.length - main); add(g, surface, 0).userData.pit = 1; add(h, surface, 0).userData.pit = 2;
+      }
       const loose = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; scene.add(m); meshes.push(m); return m; };
       const toys = d.toys.filter(t => t.kind === 'ball' || t.kind === 'wheel').map(t => {
         const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, tub: t.tub ? BR.tubAt(X + t.x, Q + t.z, d.s) : null, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
       });
-      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q);
+      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q); { const l = d.toys.filter(t => t.kind === 'glim'); if (l.length) this.get(d.cx, d.cz, d.s).glims = l.map(t => ({ x: X + t.x, y: Y + t.y, z: Q + t.z })); }
     }
     // Geometry shared by all toys of a kind
     shape(k) {
@@ -242,9 +245,15 @@ BR.module(function (BR) {
       if (reflection || !this.looked) this.look(cam); this.looked = reflection;   // the reflection comes first and is seen from the same spot: one look a frame does for both
       const deep = reflection ? Math.floor((plane + 2) / RISE) : 0;   // the storey the water lies on (as in waterVS): what is below that cannot be mirrored, though the ceiling down there ends a hand's breadth above the water
       const seen = q => this.all || this.seen.has(q), at = m => name(Math.floor(m.position.x / CHUNK), Math.floor(m.position.z / CHUNK), Math.floor(m.position.y / RISE)), beside = m => [-1, 1].some(a => [-1, 1].some(b => seen(name(Math.floor((m.position.x + a) / CHUNK), Math.floor((m.position.z + b) / CHUNK), Math.floor(m.position.y / RISE + 0.05)))));   // beside: a trolley that stands across the border of its chunk
+      const dive = !reflection && this.view.camW > -1e5 && BR.roomAt(Math.floor(cam.x / CELL), Math.floor(cam.z / CELL), this.here).theme === BR.Z.FLOOD;   // a pit goes down through where the storeys below would be: for a diver there are none, nor their water
+      if (!reflection) this.view.sole = dive ? this.here * RISE - 1 : -1e6;
+      if (dive) {                                          // the nearest drowned lamp; every now and then it stutters
+        const G = this.view.U.uGlim.value; let near = 60; G.w = 0; for (const c of this.chunks.values()) if (c.glims && c.s === this.here && !c.off) for (const o of c.glims) { const d = Math.hypot(o.x - cam.x, o.y - cam.y, o.z - cam.z); if (d < near) { near = d; G.set(o.x, o.y, o.z, 1); } }
+        if (G.w && !this.calm) { const t = this.view.U.uTime.value, k = Math.floor(t * 0.7), n = hash01(k, 3, 91); G.w = n < 0.10 && hash01(Math.floor(t * 9), k, 92) < 0.45 ? 0.25 : 0.96 + 0.04 * Math.sin(t * 37); }
+      }
       for (const c of this.chunks.values()) {
-        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
-        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m)) || (u.reach && beside(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < (u.reach ? Math.min(u.reach, reflection ? (u.reach < 40 ? 7 : 24) : 1e3) : toys); else { m.visible = show && open && !(u.mark && reflection && d > 20); if (!u.mark) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
+        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(dive && c.s < this.here) && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
+        for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m)) || (u.reach && beside(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < (u.reach ? Math.min(u.reach, reflection ? (u.reach < 40 ? 7 : 24) : 1e3) : toys); else { m.visible = show && open && !(u.mark && reflection && d > 20) && (!u.pit || (u.pit === 2) === (dive && c.s === this.here)); if (!u.mark && !u.pit) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
       }
     }
   };

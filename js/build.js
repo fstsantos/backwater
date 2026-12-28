@@ -202,7 +202,7 @@ BR.module(function (BR) {
 
   // ---- the chunk -------------------------------------------------------------------------------
   BR.buildChunk = function* (cx, cz, s) {
-    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
+    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), q_ = new Geo(64), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
     const caps = K.pillars.filter(p => p.kind === 'mushroom').map(p => ({ x: p.x - ox, z: p.z - oz }));
 
     // Walls
@@ -225,12 +225,13 @@ BR.module(function (BR) {
     // Floors and ceilings. Under a staircase the floor darkens towards its foot
     const over_ = L.walks.filter(w => !w.solid && (w.kind === 'flight' || w.kind === 'well' || w.kind === 'half')), dusk = (x, z) => { let d = 1; for (const w of over_) { const e = Math.max(w.x0 - x, x - w.x1, w.z0 - z, z - w.z1); if (e < 0.6) d = Math.min(d, lerp(0.30 + 0.70 * clamp(BR.climb(w, x, z) / 3.4, 0, 1), 1, smooth(-0.1, 0.6, e))); } return d; };
     if (L.meadow) { const open = (x, z) => room(x, z).theme === Z.MEADOW; if (L.meadow.town) BR.streets.ground(g, L.meadow, ox, oz); else turf(g, L.meadow, ox, oz, open); g.zone = Z.MEADOW; g.span = [0, 30]; if (!L.meadow.town) g.mat(T.TURF, W1); if (!L.meadow.town) for (const [on, q] of [[ox === 0, [-0.05, 0, 0.05, CHUNK]], [ox > 0, [CHUNK - 0.05, 0, CHUNK + 0.05, CHUNK]], [oz === 0, [0, -0.05, CHUNK, 0.05]], [oz > 0, [0, CHUNK - 0.05, CHUNK, CHUNK + 0.05]]]) if (on) g.flat(...q, -0.006, 1); /* under the doorsills: the floor beyond has its corners elsewhere, and between the two there were cracks */ g.mat(T.SKY, W1); for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (open(x, z)) { const c = L.cel[x + z * N]; if (c === HIGH) continue; if (L.meadow.town) S.stone(g, Z.MEADOW, 0.9); g.flat(x * CELL, z * CELL, (x + 1) * CELL, (z + 1) * CELL, L.meadow.town ? c : room(x, z).ceil, -1); } }   // over a neighbourhood only the undersides of balconies: its sky is one storey up
+    const lid_ = (r, x0, z0, x1, z1, h, hi) => { q_.fine = false; q_.zone = r.theme; q_.tall = 0; q_.span = [h, hi]; q_.mat(r.basin[0], BLACK); q_.flat(x0, z0, x1, z1, h, 1); };   // what one sees of a pit from above
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
       const r = room(x, z), X = x * CELL, Q = z * CELL, over = L.cel[x + z * N], hi = over === HIGH ? (r.decks ? 1 : r.n - 1 - r.k) * RISE + r.lid : over, h0 = L.h[x * SUB + z * SUB * NS], p0 = L.pit[x * SUB + z * SUB * NS]; if (r.theme === Z.MEADOW) { if (r.k > 0) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-RISE, 30]; g.mat(T.SKY, W1); g.flat(X, Q, X + CELL, Q + CELL, r.ceil, -1); if (h0 !== VOID) { S.stone(g, Z.MEADOW); g.flat(X, Q, X + CELL, Q + CELL, 0, 1); } } continue; }
       g.zone = r.theme; g.tall = 0; let level = true; const under = over_.some(w => w.x0 - 0.6 < X + CELL && w.x1 + 0.6 > X && w.z0 - 0.6 < Q + CELL && w.z1 + 0.6 > Q); if (under) level = false; for (let b = 0; b < SUB && level; b++) for (let a = 0; a < SUB; a++) { const i = x * SUB + a + (z * SUB + b) * NS; if (L.h[i] !== h0 || L.pit[i] !== p0) { level = false; break; } }
       const lay = (h, pit) => { g.span = [h, hi]; if (pit) g.mat(r.theme === Z.FLOOD ? r.basin[0] : T.PAINT, BLACK); else if (h < -0.01) g.mat(r.basin[0], r.basin[1]); else g.mat(r.floor[0], r.floor[1]); };
-      if (level) { if (h0 !== VOID) { lay(h0, p0); g.flat(X, Q, X + CELL, Q + CELL, h0, 1); } }
-      else for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB;) { const k = x * SUB + a + (z * SUB + b) * NS, h = L.h[k]; let n = 1; if (h === VOID) { a++; continue; } while (!under && a + n < SUB && L.h[k + n] === h && L.pit[k + n] === L.pit[k]) n++; lay(h, L.pit[k]); const x0 = X + a * SUBM, z0 = Q + b * SUBM, x1 = x0 + n * SUBM, z1 = z0 + SUBM; if (under) g.quad([x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1], [0, 1, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [dusk(x0, z0), dusk(x1, z0), dusk(x1, z1), dusk(x0, z1)]); else g.flat(x0, z0, x1, z1, h, 1); a += n; }
+      if (level) { if (h0 !== VOID) { if (p0 > 1) lid_(r, X, Q, X + CELL, Q + CELL, h0, hi); else { lay(h0, p0); g.flat(X, Q, X + CELL, Q + CELL, h0, 1); } } }
+      else for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB;) { const k = x * SUB + a + (z * SUB + b) * NS, h = L.h[k]; let n = 1; if (h === VOID) { a++; continue; } while (!under && a + n < SUB && L.h[k + n] === h && L.pit[k + n] === L.pit[k]) n++; lay(h, L.pit[k]); const x0 = X + a * SUBM, z0 = Q + b * SUBM, x1 = x0 + n * SUBM, z1 = z0 + SUBM; if (L.pit[k] > 1) lid_(r, x0, z0, x1, z1, h, hi); else if (under) g.quad([x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1], [0, 1, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [dusk(x0, z0), dusk(x1, z0), dusk(x1, z1), dusk(x0, z1)]); else g.flat(x0, z0, x1, z1, h, 1); a += n; }
       if (over === HIGH || r.kind === 'tunnel') continue;
       g.span = [r.last && !r.well && !r.decks ? -r.k * RISE : 0, over]; const lid = K.lids.get(L.ox + x + (L.oz + z) * B), top = r.top, rise = lid ? Math.min(lid.h, clearance(x, z) - over) : 0;
       if (r.last && r.theme === Z.VIOLET) { vault(g, r, X, Q, ox, oz); continue; }
@@ -243,6 +244,26 @@ BR.module(function (BR) {
       if (r.last && r.theme === Z.CAVE) {                  // the walls curve into the roof
         const R = 1.0, sides = [[L.ex[x + z * (N + 1)], 0, X + HALF, 1, Q], [L.ex[x + 1 + z * (N + 1)], 0, X + CELL - HALF, -1, Q], [L.ez[x + z * N], 1, Q + HALF, 1, X], [L.ez[x + (z + 1) * N], 1, Q + CELL - HALF, -1, X]]; g.mat(r.walls[0][1], r.walls[0][2]);
         for (const [t, ax, at, sg, a] of sides) if (t === E.WALL || t === E.DOOR) for (let i = 0; i < 6; i++) { const p = i / 6 * Math.PI / 2, q = (i + 1) / 6 * Math.PI / 2, V = (o, y, k) => (ax ? [k, y, at + sg * o] : [at + sg * o, y, k]), pt = e => [R * (1 - Math.cos(e)), over - R + R * Math.sin(e)], nn = e => (ax ? [0, -Math.sin(e), sg * Math.cos(e)] : [sg * Math.cos(e), -Math.sin(e), 0]), [o0, y0] = pt(p), [o1, y1] = pt(q), u0 = over - R + R * p, u1 = over - R + R * q; g.quad(V(o0, y0, a), V(o0, y0, a + CELL), V(o1, y1, a + CELL), V(o1, y1, a), [nn(p), nn(p), nn(q), nn(q)], [[a, u0], [a + CELL, u0], [a + CELL, u1], [a, u1]]); }
+      }
+    }
+    // The pits of the flooded halls below their lids: walls and bottom, shown to nobody but a diver (World.thin)
+    if (L.pit.some(d => d > 1)) for (let v = 0; v < NS; v++) for (let u = 0; u < NS; u++) {
+      const d = L.pit[u + v * NS], r = room(u >> 2, v >> 2); q_.fine = true; q_.tall = 0;
+      if (d > 1) { q_.zone = r.theme; q_.span = [-d, r.ceil]; q_.mat(r.basin[0], BLACK); q_.flat(u * SUBM, v * SUBM, (u + 1) * SUBM, (v + 1) * SUBM, -d, 1); }
+      for (const ax of [0, 1]) {
+        const du = ax ? 0 : 1, own = (ax ? v : u) > 0, d2 = own ? L.pit[u - du + (v - ax) * NS] : BR.subPit(sx0 + u - du, sz0 + v - ax, s); if (d === d2 || (d < 2 && d2 < 2)) continue;
+        const here = d > d2, far = Math.max(d, d2), near = Math.min(d, d2), brim = near > 1 ? -near : here ? L.h[u + v * NS] : own ? L.h[u - du + (v - ax) * NS] : BR.subH(sx0 + u - du, sz0 + v - ax, s), o = here ? r : BR.roomAt(Math.floor((sx0 + u - du) / SUB), Math.floor((sz0 + v - ax) / SUB), s);
+        q_.zone = o.theme; q_.span = [-far, o.ceil]; q_.mat(o.basin[0], BLACK); q_.wall(ax, (ax ? v : u) * SUBM, here ? 1 : -1, -far, brim, (ax ? u : v) * SUBM, (ax ? u + 1 : v + 1) * SUBM);
+      }
+    }
+    // On the bottom of a few of them lies one of the lamps from the ceiling, askew, and it still burns (`glims`: World.thin lets the nearest one shine)
+    if (q_.v) {
+      const lot = new Rng(hash(cx * 5 + s, cz * 3, BR.getSeed() + 4610)), spots = []; for (let v = 1; v < NS - 1; v++) for (let u = 1; u < NS - 1; u++) { const d = L.pit[u + v * NS]; let ok = d > 1; for (let b = -1; b < 2 && ok; b++) for (let a = -1; a < 2; a++) if (L.pit[u + a + (v + b) * NS] !== d) ok = false; if (ok) spots.push([u, v, d]); }
+      if (spots.length && lot.chance(0.12)) {
+        const [u, v, d] = lot.pick(spots), x = (u + 0.5) * SUBM, z = (v + 0.5) * SUBM, t = lot.f() * TAU, c = Math.cos(t), e = Math.sin(t), lean = 0.13, P = (a, y, b) => [x + a * c - b * e, -d + 0.02 + y + (a + 0.6) * lean, z + a * e + b * c], up = [-lean * c, 1, -lean * e], W = 0.6, F = 0.54, H = 0.09, uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        q_.fine = true; q_.zone = Z.FLOOD; q_.tall = 0; q_.span = [-d, 3]; q_.mat(T.PAINT, W1, 3.2); q_.quad(P(-F, H - 0.012, -F), P(F, H - 0.012, -F), P(F, H - 0.012, F), P(-F, H - 0.012, F), up, uv); q_.mat(T.PAINT, [0.62, 0.64, 0.65]);
+        for (const k of [-1, 1]) { q_.quad(P(-W, H, k * F), P(W, H, k * F), P(W, H, k * W), P(-W, H, k * W), up, uv); q_.quad(P(k * F, H, -F), P(k * F, H, F), P(k * W, H, F), P(k * W, H, -F), up, uv); q_.quad(P(-W, -0.02, k * W), P(W, -0.02, k * W), P(W, H, k * W), P(-W, H, k * W), [-e * k, 0, c * k], uv); q_.quad(P(k * W, -0.02, -W), P(k * W, -0.02, W), P(k * W, H, W), P(k * W, H, -W), [c * k, 0, e * k], uv); }
+        toys.push({ kind: 'glim', x, y: -d + 0.25, z });
       }
     }
     // Steps between different levels, and the edges of galleries
@@ -400,6 +421,6 @@ BR.module(function (BR) {
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
       const r = room(x, z); if (!r.well) continue; const back = (r.ax ? L.oz + z - r.z0 : L.ox + x - r.x0) === (r.flip ? 0 : 1); cells[(x + z * N) * 4 + 3] = 101 + (r.ax ? 1 : 0) + (r.flip ? 2 : 0) + (back ? 4 : 0) + (r.last ? 8 : 0);
     }
-    return { mesh: g.done(), marks: m.v ? m.done() : null, toys, bed, cells, water };
+    return { mesh: g.done(), marks: m.v ? m.done() : null, pits: q_.v ? q_.done() : null, toys, bed, cells, water };
   };
 }, true);

@@ -321,7 +321,9 @@ BR.module(function (BR) {
     if (r.theme === Z.FLOOD && r.cols) {
       // Between the pillars the shelf breaks off: 1 waist-deep to over your head, 2 a pit with no bottom in sight
       const gap = (u, v) => { const n = noise((L.gx / 2 + u) * 0.42, (L.gz / 2 + v) * 0.42, seed + 88 + L.s), h = hash01(L.gx / 2 + u, L.gz / 2 + v, seed + 89 + L.s); return n + (h - 0.5) * 0.34 > 0.565 ? 2 : n < 0.36 && h > 0.25 ? 1 : 0; };
-      const mid = floor(-2.35), pit = limit > 20 ? -11 : floor(-3.2), lv = [y, mid, pit];
+      const mid = floor(-2.35), pit = floor(-3.2), lv = [y, mid, pit], stairs_ = r.steps ? flightBox(r).all : null;
+      // How deep a pit really is, in metres, on any storey: it goes down past the rooms below, which lie somewhere else. L.h only says how far one sees into it from above, down to a black lid
+      const chasm = (u, v) => 17 + Math.floor(clamp((noise((L.gx / 2 + u) * 0.31, (L.gz / 2 + v) * 0.31, seed + 90 + L.s) - 0.2) * 1.7, 0, 0.99) * 10);
       for (let v = r.z0 >> 1; v < (r.z1 + 1) >> 1; v++) for (let u = r.x0 >> 1; u < (r.x1 + 1) >> 1; u++) {
         const g = gap(u, v); if (!g) continue; const join = [gap(u - 1, v) === g, gap(u + 1, v) === g, gap(u, v - 1) === g, gap(u, v + 1) === g];
         for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) {
@@ -330,13 +332,14 @@ BR.module(function (BR) {
           if ((cx === r.x0 && !runsOn(L, r, 0, cz)) || (cx === r.x1 - 1 && !runsOn(L, r, 1, cz)) || (cz === r.z0 && !runsOn(L, r, 2, cx)) || (cz === r.z1 - 1 && !runsOn(L, r, 3, cx))) continue;   // keep a shelf along the walls
           const ea = Math.min(a, 7 - a), eb = Math.min(b, 7 - b), w = a < 4 ? 0 : 1, n = b < 4 ? 2 : 3;
           if ((ea < 1 && !join[w]) || (eb < 1 && !join[n]) || (ea < 2 && eb < 2)) continue;
-          set(sx, sz, lv[g], g === 2 ? 1 : 0);
+          if (stairs_ && hits({ x0: sx, x1: sx + 1, z0: sz, z1: sz + 1 }, stairs_)) continue;   // a staircase of stone stands on the shelf, not over a pit
+          set(sx, sz, lv[g], g === 2 ? chasm(u, v) : 0);
         }
       }
       // Stubs and corners less than three tiles wide would look like blots of ink in the water: there it is shelf, and the brink runs straight.
       // Beyond the edge of the block nothing is known yet, so there it counts as pit
-      { const deep = (x, z) => x < 0 || z < 0 || x >= NS || z >= NS || L.pit[x + z * NS] === 1, whole = (x, z) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!deep(x + a, z + b)) return false; return true; }, thin = [];
-        for (let z = r.z0 * SUB; z < r.z1 * SUB; z++) for (let x = r.x0 * SUB; x < r.x1 * SUB; x++) if (L.pit[x + z * NS] === 1 && L.cell[(x >> 2) + (z >> 2) * N] === r.id) { let ok = false; for (let b = -1; b <= 1 && !ok; b++) for (let a = -1; a <= 1 && !ok; a++) ok = whole(x + a, z + b); if (!ok) thin.push([x, z]); }
+      { const deep = (x, z) => x < 0 || z < 0 || x >= NS || z >= NS || L.pit[x + z * NS] > 0, whole = (x, z) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!deep(x + a, z + b)) return false; return true; }, thin = [];
+        for (let z = r.z0 * SUB; z < r.z1 * SUB; z++) for (let x = r.x0 * SUB; x < r.x1 * SUB; x++) if (L.pit[x + z * NS] > 0 && L.cell[(x >> 2) + (z >> 2) * N] === r.id) { let ok = false; for (let b = -1; b <= 1 && !ok; b++) for (let a = -1; a <= 1 && !ok; a++) ok = whole(x + a, z + b); if (!ok) thin.push([x, z]); }
         for (const [x, z] of thin) set(x, z, y, 0); }
     } else if (r.theme === Z.CAVE && r.kind === 'cavern' && limit > 1.9) {                // deep water under the skylight
       const deep = floor(-3.4), w = r.ax ? r.w : r.d, m = Math.max(2, Math.round(w * 0.24)) * SUB, q = r.steps;
@@ -650,7 +653,7 @@ BR.module(function (BR) {
   BR.ceilAt = cellQ(base, (L, x, z) => L.cel[x + z * N]);  // HIGH when open to the storey above
   BR.blockAt = (bx, bz, s) => full(bx, bz, s);
   const subQ = k => (sx, sz, s) => { const bx = Math.floor(sx / NS), bz = Math.floor(sz / NS); return base(bx, bz, s)[k][sx - bx * NS + (sz - bz * NS) * NS]; };
-  BR.subH = subQ('h'); BR.subPit = subQ('pit');
+  BR.subH = subQ('h'); BR.subPit = subQ('pit');            // pit: 1 a bottom painted black, more than that: a pit so many metres deep, whatever h says
   // Water level at a point, relative to the storey, or null where it is dry
   BR.seaAt = function (x, z, s) {
     const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), r = BR.roomAt(gx, gz, s); if (r.k > 0 || r.bed >= r.sea) return null;
@@ -676,7 +679,7 @@ BR.module(function (BR) {
         if (lx < w.x0 || lx > w.x1 || lz < w.z0 || lz > w.z1) continue; const fy = Y + climb(w, lx, lz);
         if (fy <= y + 0.55) { if (fy > out.y) { out.y = fy; out.edge = w.guard; out.fly = true; out.w = w; out.on = w.stone ? 'stone' : w.on || 'tile'; } } else out.head = Math.min(out.head, w.solid ? -1e9 : fy - w.t);
       }
-      const h = L.h[i];
+      const h = L.pit[i] > 1 ? -L.pit[i] : L.h[i];
       if (h !== VOID) { const T = L.meadow && L.meadow.town, fl = Y + h + (T ? BR.streets.stand(L.meadow, lx, lz, y - Y, Y, out) : L.meadow && h === 0 ? BR.hill(L.meadow, lx, lz) : 0); if (fl > out.y) { out.y = fl; out.fly = false; out.w = null; out.edge = L.cv[cx + cz * N] > 0; out.on = T ? BR.streets.tread(L.meadow, lx, lz, y - Y) : null; } break; }
       if (out.y > -1e8) break;
     }

@@ -274,9 +274,11 @@ BR.module(function (BR) {
     }
   `;
   const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + LAMPS + /* glsl */`
-    uniform float uGlare; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
+    uniform float uGlare; uniform vec4 uGlim; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
     centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
     layout(location = 0) out vec4 outC;
+    // The light that the water between the eye and a point len metres along V throws back from the lamp on the bottom of a pit
+    vec3 halo(vec3 V, float len, vec3 ab) { vec3 q = uCam - uGlim.xyz; float b = dot(q, V), a = dot(q, q), h = sqrt(max(a - b * b, .09)); return vec3(.030, .098, .108) * uGlim.w * .55 * (atan((len + b) / h) - atan(b / h)) / h * exp(-max(sqrt(a) - 1., 0.) * ab); }
 
     void main() {
       vec3 P = vP, N = normalize(vN), V = P - uCam; float dist = length(V); V /= dist; if (!gl_FrontFacing) N = -N;
@@ -344,7 +346,7 @@ BR.module(function (BR) {
         float k = mode == 1 ? flicker(P.xz, s) : 1.; if (glow > 7.8 && zone == ${Z.WHITE}) k = 3.4 + .7 * sin(uTime * 9. + P.x * 31.) * sin(uTime * 5.3 + P.z * 17.); vec3 c = alb * glow * k * (mode == 3 ? 1. : max(uPower, .015));
         if (zone == ${Z.CAVE} && mode == 3) c *= glow > 7. ? atrium(P, V, s, dist) : vec3(.30, .35, .43);   // what lies above the skylight, and a bridge across it now and then
         if (zone == ${Z.SEA} && N.y < -.5) c *= vec3(.74, .97, 1.);   // the lamps over the sea are a little blue
-        if (mode == 1) c += alb * .05; if (deep && sunk) c = through(c, dist, vec3(.6), vAbs, vSca);
+        if (mode == 1) c += alb * .05; if (deep && sunk) { c = through(c, dist, vec3(.6), vAbs, zone == ${Z.FLOOD} ? vSca * exp(-max(W - mix(uCam.y, P.y, .5) - 1.5, 0.) * .24) : vSca); if (zone == ${Z.FLOOD} && P.y < W - 4.) c *= uGlim.w; }
         outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.5 ? onward(c, vFog, dist, 2.2, V) : airTo(c, vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w)), 1.); return;
       }
 
@@ -432,7 +434,8 @@ BR.module(function (BR) {
       // ---- water light: bright threads on what is under water, and their reflection crawling over what is above
       float dep = W - P.y;
       if (sunk) {
-        vec2 cp = wall ? vec2(P.x + P.z, P.y * 1.3) : P.xz; float c = zone == ${Z.CAVE} ? threads(cp + chop(cp * .5) * .35) : web(cp + chop(cp * .5) * .5); light *= exp(-dep * (.4 + .35 * dep) * vAbs.w) * dance(c, web_ * exp(-dep * .22), zone == ${Z.CAVE} ? mix(.35, 1.15, clamp(sun * 1.6, 0., 1.)) : 99.); if (zone == ${Z.FLOOD}) light *= deep ? mix(1., .80, smoothstep(1.35, 2.2, dep)) * (1. - .80 * smoothstep(2.4, 7., dep)) : mix(1., .32, smoothstep(1.35, 2.2, dep)) * (1. - .93 * smoothstep(2.4, 3.0, dep)); light *= mix(vec3(1.), exp(-dep * vAbs.rgb), .7);
+        vec2 cp = wall ? vec2(P.x + P.z, P.y * 1.3) : P.xz; float c = zone == ${Z.CAVE} ? threads(cp + chop(cp * .5) * .35) : web(cp + chop(cp * .5) * .5); light *= exp(-dep * (.4 + .35 * dep) * vAbs.w) * dance(c, web_ * exp(-dep * .22), zone == ${Z.CAVE} ? mix(.35, 1.15, clamp(sun * 1.6, 0., 1.)) : 99.); if (zone == ${Z.FLOOD}) light *= deep ? mix(1., .80, smoothstep(1.35, 2.2, dep)) * exp(max(dep * (.4 + .35 * dep) * vAbs.w - (.44 + (dep - 2.2) * .27), 0.) * step(2.2, dep)) : mix(1., .32, smoothstep(1.35, 2.2, dep)) * (1. - .93 * smoothstep(2.4, 3.0, dep)); light *= mix(vec3(1.), exp(-dep * vAbs.rgb), .7);
+        if (deep && zone == ${Z.FLOOD} && uGlim.w > 0.) { vec3 l = uGlim.xyz - P; float d2 = dot(l, l), d = sqrt(d2); light += vec3(.86, 1., .97) * uGlim.w * 5.5 * max(dot(N, l) / d * .8 + .2, 0.) * clamp(.35 - .65 * l.y / d, .06, 1.) / (d2 + 1.2) * exp(-d * vAbs.rgb); }   // a lamp that lies on the bottom of the pit
       } else if (l1.b * vSca.w > .02 && dist < 45.) {
         float hgt = max(-dep, 0.); vec2 cp = wall ? vec2((P.x + P.z) * .8, P.y * .55) : P.xz * .7; float c = web(cp + chop(P.xz * .5) * .3); light += E * vec3(.8, 1., 1.03) * c * l1.b * web_ * (N.y > .5 ? .05 : .22) * exp(-hgt * .16);
       }
@@ -485,7 +488,7 @@ BR.module(function (BR) {
         } else col *= 1. - .10 * w * open_;
       }
       if (deep && sunk) {                                  // the water glows with the light all along the way, less and less further down, and no haze of the air reaches in here
-        float gloom = zone == ${Z.SEA} ? 2.6 * exp(-max(W - mix(uCam.y, P.y, .5), 0.) * .22) : 1.; col = through(col, dist, mix(E, lightAt(uCam.xz, s, natural), .55), vAbs, vec4(vSca.rgb * gloom, vSca.a)); outC = vec4(mix(col, uFar * min(gloom, 1.), smoothstep(uEdge * .4, uEdge * .9, dist)), 1.); return;
+        float gloom = zone == ${Z.SEA} ? 2.6 * exp(-max(W - mix(uCam.y, P.y, .5), 0.) * .22) : zone == ${Z.FLOOD} ? exp(-max(W - mix(uCam.y, P.y, .5) - 1.5, 0.) * .24) : 1.; col = through(col, dist, mix(E, lightAt(uCam.xz, s, natural), .55), vAbs, vec4((zone == ${Z.FLOOD} ? mix(vSca.rgb, vec3(.006, .066, .118), smoothstep(2., 10., W - mix(uCam.y, P.y, .5))) : vSca.rgb) * gloom, vSca.a)); if (zone == ${Z.FLOOD} && uGlim.w > 0.) col += halo(V, dist, vAbs.rgb); outC = vec4(mix(col, uFar * min(gloom, 1.), smoothstep(uEdge * .4, uEdge * .9, dist)), 1.); return;
       }
       float over_ = dot(uCam - P, N);                        // how high the eye is above the slope there, were it to go on
       if (layer == ${T.TURF} && uPass == 0 && over_ > .02 && dist > uTurf * .66) {      // where the blades end, the lawn is drawn the way it is on the wall
