@@ -60,7 +60,7 @@ BR.module(function (BR) {
         if (P && gap[0] > 1.05) for (const [a, b, u, v] of [[1.05, gap[0], 0, 0.022], [gap[1], 2.55, 0.022, 0]]) { extent(g, r, 0, r.ceil); finish(g, r, axis, line + sg * HALF, sg, -0.02, r.ceil + 0.02, s0 + a, s0 + b); skirting(g, r, axis, line + sg * HALF, sg, 0, s0 + a - u, s0 + b + v); }
         continue;
       }
-      const at = line + sg * HALF, yb = upper ? 0 : Math.min(fl, low, r.sea) - 0.03, yt = r.ceil; extent(g, r, fl, top);
+      const at = line + sg * HALF, yb = upper ? 0 : Math.min(fl, low, r.sea) - 0.03, yt = r.ceil + (r.theme === Z.MEADOW && !r.last ? 0.03 : 0); extent(g, r, fl, top);
       if (!P) { const a = type === E.HALF_B ? s0 + gap[1] : ends[0], b = type === E.HALF_A ? s0 + gap[0] : ends[1]; finish(g, r, axis, at, sg, yb, yt, a, b); skirting(g, r, axis, at, sg, fl, a - (type === E.HALF_B ? 0.022 : 0), b + (type === E.HALF_A ? 0.022 : 0)); continue; }
       finish(g, r, axis, at, sg, yb, P[0][0], ends[0], ends[1]);
       for (let i = 0; i + 1 < P.length; i++) { const p = P[i], q = P[i + 1]; if (p[1] > HALF + 0.01) { finish(g, r, axis, at, sg, p[0], q[0], ends[0], s0 + p[1], ends[0], s0 + q[1]); finish(g, r, axis, at, sg, p[0], q[0], s0 + p[2], ends[1], s0 + q[2], ends[1]); } }
@@ -74,7 +74,10 @@ BR.module(function (BR) {
     const paint = () => (papered ? g.mat(R.walls[0][1], R.walls[0][2]) : g.mat(R.sill[0], R.sill[1])); paint();
     const V = axis ? (s, y, t) => [s0 + s, y, line + t] : (s, y, t) => [line + t, y, s0 + s], Nn = axis ? (s, y) => [s, y, 0] : (s, y) => [0, y, s];
     const LAP = HALF + 0.003;   // a hair past the faces of the wall, which are cut into other pieces: no light through the joint
-    const band = (s, y, s2, y2, n, n2, u, u2) => g.quad(V(s, y, -LAP), V(s, y, LAP), V(s2, y2, LAP), V(s2, y2, -LAP), [n, n, n2, n2], [[0, u], [2 * HALF, u], [2 * HALF, u2], [0, u2]]);
+    // An opening in the painted sky that is shut from there: the half of its depth before the shutter lies in the light of the sky, the other in that of the room. By night it would shine otherwise
+    const across = t => (t + LAP) / LAP * HALF;
+    const split = (type === E.LEAP || type === E.HOLE) && (A.theme === Z.MEADOW) !== (Bq.theme === Z.MEADOW) ? (A.theme === Z.MEADOW ? -1 : 1) : 0, part = (s, y, s2, y2, n, n2, u, u2, a, b) => g.quad(V(s, y, a), V(s, y, b), V(s2, y2, b), V(s2, y2, a), [n, n, n2, n2], [[across(a), u], [across(b), u], [across(b), u2], [across(a), u2]]);
+    const band = (...q) => { if (!split) { part(...q, -LAP, LAP); return; } const z = g.zone, sp = g.span; part(...q, split < 0 ? 0 : -LAP, split < 0 ? LAP : 0); g.zone = Z.MEADOW; g.span = [0, 30]; part(...q, split < 0 ? -LAP : 0, split < 0 ? 0 : LAP); g.zone = z; g.span = sp; };
     const foot = (s, d, y) => { if (papered) { skirting(g, R, 1 - axis, s0 + s, d, y, line - HALF - 0.022, line + HALF + 0.022); paint(); } };
     if (!P) { if (type === E.WALL) return; const s = type === E.HALF_A ? gap[0] : gap[1], d = type === E.HALF_A ? 1 : -1, yb = Math.min(fa, fb), yt = Math.max(A.ceil, Bq.ceil); band(s, yb, s, yt, Nn(d, 0), Nn(d, 0), yb, yt); foot(s, d, yb); return; }
     const nrm = i => { const a = P[Math.max(1, i - 1)] || P[0], b = P[Math.min(P.length - 1, i + 1)], dy = b[0] - a[0], ds = b[1] - a[1], l = Math.hypot(dy, ds) || 1; return [dy / l, ds / l]; }, curved = P.length > 2; let u = 0;

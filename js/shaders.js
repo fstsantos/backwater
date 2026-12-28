@@ -7,7 +7,7 @@ BR.module(function (BR) {
   const COMMON = /* glsl */`
     precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
     uniform sampler2D tLM0, tLM1, tNoise, tWater, tFlick, tCell, tBed, tZone, tSky, tFault;
-    uniform vec3 uCam, uFog, uFar, uSun; uniform float uTime, uPower, uEdge, uMirY, uCamW, uFault, uKeep; uniform mat3 uSat; uniform float uFar_, uTurf, uOpen, uOpenS, uWideS, uHome; uniform vec3 uSeaFar;
+    uniform vec3 uCam, uFog, uFar, uSun; uniform float uTime, uPower, uEdge, uMirY, uCamW, uFault, uKeep; uniform mat3 uSat; uniform float uFar_, uTurf, uOpen, uOpenS, uWideS, uHome; uniform vec3 uSeaFar, uHere;
     // The weather, see weather.js. FAIR: a program that knows none, which is quicker to make and to run (View.stormy)
     #ifdef FAIR
     const vec3 uBeam = vec3(1.), uDome = vec3(1.), uTone = vec3(1.), uSheen = vec3(1.); const vec4 uWx = vec4(0.), uBolt = vec4(0.);
@@ -89,8 +89,9 @@ BR.module(function (BR) {
       return mix(mix(col, mix(here, uFog, .45 * (1. - k)), f), beyond, k);
     }
     vec3 air(vec3 col, vec4 fz, float d, float e) { return airTo(col, fz, d, e, uFar); }
-    // The far end of the sea is white, wherever it is seen from; that of any other place is the haze one stands in
-    vec3 farOf(float zone) { return uOpen > 0. && abs(zone - ${f(Z.SEA, 1)}) < .5 ? uSeaFar : uFar; }
+    // The far end of the sea is white, wherever it is seen from; that of any other place is the haze one stands in. What one sees of another place, through a door perhaps, is lost in the haze of that place.
+    // uHere: the place one is in, the one before, and how far one has come over from that to this
+    vec3 farOf(float zone, vec4 fz, float e) { if (uOpen > 0. && abs(zone - ${f(Z.SEA, 1)}) < .5) return uSeaFar; float w = abs(zone - uHere.x) < .5 ? uHere.z : abs(zone - uHere.y) < .5 ? 1. - uHere.z : 0.; return mix(fz.rgb * min(e * .85, 5.), uFar, w); }
     // The painted sky alone, as sharp or as blurred as asked; w: how much of it is cloud
     // In the rain one low grey ceiling of cloud, by night hardly lighter than the dark
     vec4 dome(vec3 d, float lod) {
@@ -358,7 +359,7 @@ BR.module(function (BR) {
         if (zone == ${Z.CAVE} && mode == 3) c *= glow > 7. ? atrium(P, V, s, dist) : vec3(.30, .35, .43);   // what lies above the skylight, and a bridge across it now and then
         if (zone == ${Z.SEA} && N.y < -.5) c *= vec3(.74, .97, 1.);   // the lamps over the sea are a little blue
         if (mode == 1) c += alb * .05; if (deep && sunk) { c = through(c, dist, vec3(.6), vAbs, zone == ${Z.FLOOD} ? vSca * exp(-max(W - mix(uCam.y, P.y, .5) - 1.5, 0.) * .24) : vSca); if (zone == ${Z.FLOOD} && P.y < W - 4.) c *= uGlim.w; }
-        outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.5 ? onward(c, vFog, dist, 2.2, V) : airTo(c, vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w)), 1.); return;
+        outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.5 ? onward(c, vFog, dist, 2.2, V) : airTo(c, vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return;
       }
 
       // ---- the baked light here
@@ -515,7 +516,7 @@ BR.module(function (BR) {
       if (uGlare > 0. && zone == ${Z.YELLOW}) {            // Level 0 from outside: what is too bright for eyes used to another place is held back, and turns to cream instead of lemon
         float L = lum(col) * uGlare, k = .34; if (L > k) { float m = k + (L - k) / (1. + (L - k) * 2.6); col = mix(col * (m / L), vec3(1.10, 1.02, .66) * (m / uGlare), .30 * smoothstep(k, k * 3., L)); }
       }
-      outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.9 && P.y > uOpen - .1 ? onward(col, vFog, dist, el, V) : airTo(col, vFog, dist, el, farOf(vAux.w)), 1.);
+      outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.9 && P.y > uOpen - .1 ? onward(col, vFog, dist, el, V) : airTo(col, vFog, dist, el, farOf(vAux.w, vFog, el)), 1.);
     }`;
 
   // Drawings, shadows and patches of sun: multiplied into the picture. Mode 9: sun, gone in rain and at night; 10: what the street lamps throw through a window, as much as the room has grown dark, and lost in a flash of lightning
@@ -745,10 +746,11 @@ BR.module(function (BR) {
       }
       vec2 rim = smoothstep(vec2(-.0), vec2(.05), u) * smoothstep(vec2(-.0), vec2(.05), 1. - u); float seen = rim.x * rim.y * (1. - blind);
       if (seen < 1. && !sea) {                              // off the edge of the picture: work out the floor there
-        vec3 q = flood ? X : P + T * max(vW.x - base - bed.r, .05) / max(-T.y, .2); vec4 b = bedAt(q.xz, s); if (b.g < -50.) b = bed; float dp = max(vW.x - base - b.r, .05); vec4 fl = place(bed.a, 5); vec2 t = q.xz / fl.a, w = fwidth(t) + .02, j = abs(fract(t + .5) - .5); float line = max(1. - smoothstep(.012, .02 + w.x, j.x), 1. - smoothstep(.012, .02 + w.y, j.y));
+        vec3 q = flood ? X : P + T * max(vW.x - base - bed.r, .05) / max(-T.y, .2); vec4 b = bedAt(q.xz, s); vec2 by = q.xz; if (b.g < -50.) { b = bed; by = mix(P.xz, q.xz, .5); if (bedAt(by, s).g < -50.) by = P.xz; }   // behind the wall of the pool lies another room, with a light of its own
+        float dp = max(vW.x - base - b.r, .05); vec4 fl = place(bed.a, 5); vec2 t = q.xz / fl.a, w = fwidth(t) + .02, j = abs(fract(t + .5) - .5); float line = max(1. - smoothstep(.012, .02 + w.x, j.x), 1. - smoothstep(.012, .02 + w.y, j.y));
         if (abs(bed.a - ${f(Z.NIGHT)}) < .5) { vec2 l = mod(q.xz, ${f(CELL * N)}) / fl.a, id = floor(l); fl.rgb = patches(id, l - id - .5, max(w.x, w.y) * .7 + .09); line = 0.; }   // floors are measured from the corner of their chunk
         // lit and drawn by the same rules as the real floor in surfFS: under the skylight of the cavern the sun, and the web of light only near it; joints of the large tiles paler under water
-        bool cave = abs(bed.a - ${f(Z.CAVE)}) < .5, deck = abs(bed.a - ${f(Z.VIOLET)}) < .5 || abs(bed.a - ${f(Z.WHITE)}) < .5; vec3 shine = lightAt(q.xz, s, lp.w) * .92; float sun_ = 0.; float threads_ = sc.w * exp(-dp * .22), c = cave ? threads(q.xz + chop(q.xz * .5) * .35) : web(q.xz + chop(q.xz * .5) * .5);
+        bool cave = abs(bed.a - ${f(Z.CAVE)}) < .5, deck = abs(bed.a - ${f(Z.VIOLET)}) < .5 || abs(bed.a - ${f(Z.WHITE)}) < .5; vec3 shine = lightAt(by, s, lp.w) * .92; float sun_ = 0.; float threads_ = sc.w * exp(-dp * .22), c = cave ? threads(q.xz + chop(q.xz * .5) * .35) : web(q.xz + chop(q.xz * .5) * .5);
         if (cave) { float ht = roofAt(q.xz, s) - P.y + dp, g2 = gapAt(q.xz + vec2(.100, .130) * ht, s), soft = .04 + ht * .045; sun_ = smoothstep(soft, -soft, g2) * smoothstep(.15, .6, el); shine += drowned(dp) * sun_ * .98; threads_ *= mix(.20, 1.45, smoothstep(2.6, -.5, g2)); }
         vec3 fc = fl.rgb * mix(1., .2, line * (deck ? .47 : .8) * (1. - smoothstep(.25, .8, max(w.x, w.y)))) * shine * exp(-dp * (.4 + .35 * dp) * ab.w) * mix(vec3(1.), exp(-dp * ab.rgb), .7) * dance(c, threads_, cave ? mix(.35, 1.15, clamp(sun_ * 1.6, 0., 1.)) : 99.); if (b.r < -4. || pit > .5) fc *= .02; low = mix(fc, low, seen);
       }
@@ -771,7 +773,7 @@ BR.module(function (BR) {
         vec2 a = uEye.xy - P.xz, b = P.xz - uEye.zw, o = max(max(a, b), 0.); float in_ = -max(max(a.x, b.x), max(a.y, b.y)), veil = smoothstep(14., 2., length(o)) * smoothstep(2.5, .3, in_) * (1. - .8 * smoothstep(.10, .45, lum(low) / max(el, .05)));
         all_ = mix(all_, vec3(.125, .205, .235) * (1. + clamp(dot(g, vec2(.80, .45)) * 1.1, -.35, .45) * smoothstep(20., 6., dist)) * el * mix(.4, 1., uPower), veil * mix(.56, .88, smoothstep(4., 17., dist)));
       }
-      outC = vec4(airTo(all_, fz, dist, el, farOf(bed.a)), 1.);
+      outC = vec4(airTo(all_, fz, dist, el, farOf(bed.a, fz, el)), 1.);
     }`;
 
   // Shafts of daylight under the cavern's skylight, gathered along each ray at a quarter of the size
