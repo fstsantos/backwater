@@ -45,7 +45,7 @@ BR.module(function (BR) {
     playLoop(buf, to) { const s = this.ctx.createBufferSource(), g = this.gain(0, to); s.buffer = buf; s.loop = true; s.connect(g); s.start(); g.src = s; return g; }
 
     graph() {
-      const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.25; comp.connect(c.destination);
+      const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.25; comp.connect(c.destination); this.out = comp;   // film.js listens here as well
       this.master = this.gain(0, comp); this.ear = this.filt('lowpass', 20000, 0.4, this.master);
       this.bAmb = this.gain(1, this.ear); this.bSfx = this.gain(1, this.ear); this.bMus = this.gain(this.mus * SONGS, this.ear);
       const verb = (buf, g) => { const v = c.createConvolver(); v.normalize = false; v.buffer = buf; const i = this.gain(g, v); v.connect(this.ear); return i; };

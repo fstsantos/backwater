@@ -149,6 +149,7 @@ BR.module(function (BR) {
   const turn = (dx, dy, k) => { player.yaw -= dx * k * opt.sens; player.pitch = clamp(player.pitch - dy * k * opt.sens, -1.5, 1.5); };
   document.addEventListener('mousemove', e => { if (game.playing && pointer.lock) turn(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250), 0.0021); });
   addEventListener('keydown', e => {
+    if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && (game.playing || (film.rec && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)))) { film.toggle(); return; }
     if (!game.playing) return;
     if (e.code === 'Escape') { pause(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;        // leave browser shortcuts alone
@@ -194,7 +195,7 @@ BR.module(function (BR) {
 
   // ---- frame -----------------------------------------------------------------------------------
   const KEY = 0.47, HAZE = 0.85, air = [0.4, 0.4, 0.3], lamp = [1, 1, 1], ring = BR.game.view.U.uRip.value;
-  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game);
+  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game);
   game.wake = wake; game.fresh = seed => { outside(); OPENING.photo(''); spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
   game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
@@ -212,6 +213,7 @@ BR.module(function (BR) {
     const k = first ? 1 : 1 - Math.exp(-dt * 1.6); pool += ((near.pool ? 1 : 0) - pool) * k;
 
     // now and then the building loses power for a moment; out on the grass it is the sky that fails
+    if (game.failAt && t > game.failAt) { game.failAt = 0; outage = -1; }                 // asked for in the console
     if (game.playing && !reduced) { outage -= dt; if (outside && !game.fault) { game.fault = true; outage = Math.min(outage, 16); } }
     if (outage < 0) { outage = 110 + Math.random() * 160; if (pool < 0.5) { game.dark = t + (outside ? 7 : 2.5) + Math.random() * 4; if (audio) audio.outage(true); } }
     let want = 1; if (game.dark) { if (t > game.dark) { game.dark = 0; if (audio) audio.outage(false); } else want = outside ? 0.02 : 0.05; }
@@ -277,7 +279,7 @@ BR.module(function (BR) {
     if (game.jumping && !world.missing(player.x, player.z, player.s, 1)) { game.jumping = false; first = true; }
     if (!game.started && OPENING.shown()) { if (drawn === world.stats.built) return; drawn = world.stats.built; }   // behind the picture beside the menu there is only something to do when another room is finished
     if (game.playing) adapt(raw);
-    step(Math.min(raw / 1000, 0.05));
+    step(Math.min(raw / 1000, 0.05)); film.frame(game.playing, Math.min(raw / 1000, 1));
   }
 
   BR.tally.show($('tally'));

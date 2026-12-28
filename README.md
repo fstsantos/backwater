@@ -25,6 +25,7 @@ Beside the menu you see one of thirty-two pictures taken inside the game, a diff
 | Shift | run |
 | Space / C | jump, climb over or swim up / dive |
 | Esc | menu |
+| V | make a video |
 | / | console |
 
 Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked, the trolleys of the parking garage pushed, swings set swinging, and one can jump into the paddling pools behind the houses. Walk against a covered car or a wheeled bin and press Space to climb onto it.
@@ -35,7 +36,7 @@ If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, 
 
 In every maze exactly one window looks out on Saturn, in a dark room of Level 0, a few blocks from where you wake up and on any floor. There are traces of it all over the building, from a ringed sign hidden in the wallpaper to scribbles, mosaics, lamps, floating balls and a pale Saturn in the painted sky. They get more frequent as you come nearer, and on its own floor the number by the stairs wears a ring.
 
-Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`). In the browser's own console, `saturn()` does the same.
+Press `/` (or the key to the left of 1) for the console. `saturn` says where it is and puts an arrow on the screen that leads there, by the stairs if need be. `saturn go` takes you to the window. `help` lists the rest: `where`, `go sea`, `floor 6`, `seed word`, `lights off`, `fault 10`, `film`, `report`, `record`. The commands also answer to their Portuguese names (`saturno`, `ajuda`, `onde`, `ir mar`). In the browser's own console, `saturn()` does the same.
 
 ## Something looks wrong?
 
@@ -65,6 +66,7 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/songs.js` | the scores and instruments |
 | `js/audio.js` | hum, water, footsteps, distant events, mixing. `SONGS` is the music level, `STEPS` that of your own steps, `REACH` how far it carries |
 | `js/console.js` | the console and the arrow that points to Saturn. Its window is chosen in `js/layout.js` (`BR.saturn`), its traces are scattered in `js/dress.js` (`traces`) |
+| `js/film.js` | the videos made with V, picture and sound |
 | `js/report.js` | pictures, recordings and notes about problems, and the way back to where they were made |
 | `js/swings.js` | the seats of the swings, which move and creak |
 | `js/trolleys.js` | the shopping trolleys: how they roll, bump and stay where they were left |
