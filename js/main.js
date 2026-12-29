@@ -109,7 +109,7 @@ BR.module(function (BR) {
   function spawn(text, key, exact) {
     game.jumping = false;
     seedText = game.seed = String(text).trim() || 'level 0'; $('seed').value = seedText; placeKey = key || ''; $('place').value = placeKey;
-    level(placeKey === 'bureau' ? 1 : 0);
+    level(placeKey === 'bureau' ? 1 : 0); world.tickets.forget(); world.tickets.home = null;
     player = game.player = new BR.Player(world); game.power = 1; game.dark = 0; view.levels = [];
     const at = placeKey && wake(placeKey); if (at) { player.x = at.x; player.z = at.z; player.s = at.s; player.y = at.s * RISE; } player.y = BR.ground(player.x, player.z, player.s * RISE + 0.6, player.s, {}).y; if (at && BR.seaAt(player.x, player.z, player.s) !== null) player.y = Math.max(player.y, player.s * RISE + BR.seaAt(player.x, player.z, player.s) - 1.45);
     if (exact) { [player.x, player.y, player.z, player.s, player.yaw, player.pitch] = exact; player.s = clamp(Math.round(player.s), 0, BR.FLOORS - 1); player.ground(player.x, player.z, player.here); }
@@ -167,6 +167,7 @@ BR.module(function (BR) {
     if (e.code === 'Escape') { pause(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;        // leave browser shortcuts alone
     if (e.code === 'KeyP' && !e.repeat) { desk.picture(); return; } if (e.code === 'KeyR' && !e.repeat) { desk.toggle(); return; }
+    if (e.code === 'KeyE') { if (!e.repeat) world.tickets.act(); return; }
     if (e.code === 'Backquote' || e.key === '/') { e.preventDefault(); con.open(); return; }
     if (/^(Arrow|Space|Key[WASDC]|Shift)/.test(e.code)) { player.keys.add(e.code); e.preventDefault(); }
   });
@@ -189,7 +190,7 @@ BR.module(function (BR) {
   const lift = e => { if (pointer.stick && e.pointerId === pointer.stick.id) { pointer.stick = null; player.move = [0, 0]; $('stick').style.display = 'none'; } if (pointer.drag && e.pointerId === pointer.drag.id) pointer.drag = null; };
   canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
   for (const [id, code] of [['bJump', 'Space'], ['bDive', 'KeyC']]) { $(id).addEventListener('pointerdown', () => player.keys.add(code)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(ev, () => player.keys.delete(code)); }
-  $('bMenu').addEventListener('click', pause);
+  $('bMenu').addEventListener('click', pause); $('act').addEventListener('click', () => { if (game.playing) world.tickets.act(); });
   if (matchMedia('(pointer: coarse)').matches) body.classList.add('hands');
   $('enter').addEventListener('click', play);
 
@@ -208,7 +209,7 @@ BR.module(function (BR) {
 
   // ---- frame -----------------------------------------------------------------------------------
   const KEY = 0.47, HAZE = 0.85, air = [0.4, 0.4, 0.3], lamp = [1, 1, 1], ring = BR.game.view.U.uRip.value;
-  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game), sky = game.weather = new BR.Weather(game); sky.calm = reduced;
+  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game), sky = game.weather = new BR.Weather(game); sky.calm = reduced; world.tickets.game = game;
   game.wake = wake; game.fresh = seed => { outside(); OPENING.photo(''); spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
   game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };

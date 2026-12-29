@@ -537,5 +537,6 @@ BR.module(function (BR) {
     for (const r of L.rooms) if (r.well) { well(L, rng, r); wear(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1810 + L.s)), r); } else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
     steps(L);
     for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); code(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1710 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
+    BR.bureau.stray(L);                                    // last of all, so that nothing else changes its place
   };
 }, true);

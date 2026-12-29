@@ -112,6 +112,18 @@ BR.module(function (BR) {
       for (let i = 0, u = t; i < 3 + Math.round(p * 5); i++) { const k = Math.exp(-i * 0.42); for (const f of [905, 1480, 2210, 3170, 4420]) if (i === 0 || r.f() < 0.6) this.tone(out, u, { f: f * (0.95 + r.f() * 0.10), v: 0.040 * k * (f < 2000 ? 1 : 0.65), tau: 0.016 + r.f() * 0.034 }); this.burst(out, u, { f: 2900, q: 0.9, v: 0.11 * k, tau: 0.010 }); u += 0.018 + r.f() * 0.040; }
     }
 
+    // ---- the public offices --------------------------------------------------------------------
+    // The bell of the screens: two notes out of a small loudspeaker, softer when they are for somebody else; the machine that prints; the stamp
+    offices(q) {
+      const L = this.ear3, t = this.ctx.currentTime + 0.01, r = this.rng; for (const o of q.calls.slice(0, 3)) {
+        const d = Math.hypot(o.x - L[0], o.z - L[1]), out = this.at(o.x, o.z, d, 1);
+        if (o.kind === 'call') { const v = o.mine ? 0.034 : 0.0125, box = this.filt('bandpass', 1050, 0.5, out); for (const [f, u] of [[554.4, 0], [440, 0.46]]) { for (const [k, a, tau] of [[1, 1, 0.30], [2.76, 0.42, 0.13], [5.40, 0.20, 0.05], [8.93, 0.08, 0.02]]) this.tone(box, t + u, { f: f * k * (0.998 + r.f() * 0.004), v: v * a, a: 0.004, tau }); this.burst(box, t + u, { f: 1900, q: 0.8, v: v * 0.9, tau: 0.007 }); } if (o.mine) this.syllables(this.filt('bandpass', 1300, 0.9, out), t + 1.35, 7, 168, 0.10, 0.35); }   // struck bars, and a voice nobody has ever understood
+        else if (o.kind === 'print') { for (let i = 0; i < 26; i++) this.burst(out, t + 0.10 + i * 0.021, { f: 2500 + (i & 1) * 700, q: 2.2, v: 0.026, tau: 0.006 }); this.burst(out, t, { f: 900, q: 1.4, v: 0.045, tau: 0.012 }); this.burst(out, t + 0.72, { f: 3600, q: 0.9, v: 0.055, tau: 0.022, a: 0.012 }); }
+        else { for (const u of [0, 0.42 + r.f() * 0.05]) { this.burst(out, t + u, { type: 'lowpass', f: 700, v: 0.13, tau: 0.030 }); this.tone(out, t + u, { f: 118, f2: 66, v: 0.095, tau: 0.045 }); this.burst(out, t + u + 0.004, { f: 1700, q: 1.2, v: 0.028, tau: 0.012 }); } }
+      }
+      q.calls.length = 0;
+    }
+
     // ---- somewhere else in the building --------------------------------------------------------
     // A spatialised output at a point; far things are duller and mostly reverberation
     at(x, z, d, level) {
@@ -221,7 +233,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
-      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings); this.dt = dt; this.rains(env.weather, player, env.room);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings); this.offices(this.world.tickets); this.dt = dt; this.rains(env.weather, player, env.room);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

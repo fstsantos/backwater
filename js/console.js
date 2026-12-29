@@ -47,9 +47,9 @@ BR.module(function (BR) {
     }
     // The arrow, once per frame
     frame() {
-      const S = this.guide; if (!S) return; const p = this.game.player, up = S.s - p.s, d = Math.hypot(S.x - p.x, S.z - p.z); if (!up && d < 9) { this.guide = null; this.draw(''); this.game.hint('There it is.'); return; }
-      if (up && (!this.way || this.way.s !== p.s || performance.now() - this.way.t > 700)) this.way = Object.assign({ s: p.s, t: performance.now() }, this.stairs(up > 0)); const T = up ? this.way : S, D = Math.hypot(T.x - p.x, T.z - p.z), a = Math.atan2(T.x - p.x, -(T.z - p.z)) + p.yaw;
-      $('arrow').style.transform = `rotate(${a.toFixed(3)}rad)`; this.draw(up ? `Stairs ${up > 0 ? 'up' : 'down'}, ${metres(D)}. Saturn is ${floors(Math.abs(up))} ${up > 0 ? 'above' : 'below'}.` : `Saturn, ${metres(D)}`);
+      const S = this.guide || this.errand; if (!S) { if (this.shown) this.draw(''); return; } const own = S === this.guide, name = S.name || 'Saturn', p = this.game.player, up = S.s - p.s, d = Math.hypot(S.x - p.x, S.z - p.z); if (own && !up && d < 9) { this.guide = null; this.draw(''); this.game.hint('There it is.'); return; }
+      if (up && (!this.way || this.way.s !== p.s || this.way.up !== up > 0 || performance.now() - this.way.t > 700)) this.way = Object.assign({ s: p.s, up: up > 0, t: performance.now(), x: S.x, z: S.z }, this.stairs(up > 0)); const T = up ? this.way : S, D = Math.hypot(T.x - p.x, T.z - p.z), a = Math.atan2(T.x - p.x, -(T.z - p.z)) + p.yaw;
+      $('arrow').style.transform = `rotate(${a.toFixed(3)}rad)`; this.draw(up ? `Stairs ${up > 0 ? 'up' : 'down'}, ${metres(D)}. ${name} is ${floors(Math.abs(up))} ${up > 0 ? 'above' : 'below'}.` : `${name}, ${metres(D)}`);
     }
     draw(s) { if (s === this.shown) return; this.shown = s; $('guide').hidden = !s; $('guideText').textContent = s; }
 
@@ -58,7 +58,7 @@ BR.module(function (BR) {
     do_go(what, say) {
       const w = what.toLowerCase(), q = ALIAS[w] || w; if (q === 'saturn') { this.do_saturn('go', say); return; } const n = q.split(/[\s,]+/).map(Number);
       if (n.length >= 2 && n.every(Number.isFinite)) { this.drop(n[0], n[1], n.length > 2 ? BR.clamp(Math.round(n[2]) - 1, 0, FLOORS - 1) : this.game.player.s, say); return; }
-      const before = BR.getLevel(), P = (q === 'street' || (q.length > 4 && 'the neighbourhood'.includes(q))) ? { key: 'street', name: 'The neighbourhood' } : PLACES.find(p => p.key === q || p.name.toLowerCase() === q) || PLACES.find(p => q && p.name.toLowerCase().includes(q)), to = P && P.key === 'bureau' ? 1 : 0, at = P && (to === before ? this.game.wake(P.key) : this.game.cross(to, () => this.game.wake(P.key))); if (P && to !== before) { this.guide = null; this.draw(''); } if (!at) { say(`I do not know "${what}". Places: ${PLACES.filter(p => p.key !== 'well').map(p => p.key).join(', ')}, street, saturn.`); return; }
+      const before = BR.getLevel(), P = (q === 'street' || (q.length > 4 && 'the neighbourhood'.includes(q))) ? { key: 'street', name: 'The neighbourhood' } : PLACES.find(p => p.key === q || p.name.toLowerCase() === q) || PLACES.find(p => q && p.name.toLowerCase().includes(q)), to = P && P.key === 'bureau' ? 1 : 0, at = P && (to === before ? this.game.wake(P.key) : this.game.cross(to, () => this.game.wake(P.key))); if (P && to !== before) { this.game.world.tickets.forget(); this.game.world.tickets.home = null; this.guide = null; this.draw(''); } if (!at) { say(`I do not know "${what}". Places: ${PLACES.filter(p => p.key !== 'well').map(p => p.key).join(', ')}, street, saturn.`); return; }
       this.game.jump(at); say(`${P.name}, floor ${at.s + 1}.`); this.close(true);
     }
     do_floor(what, say) { const n = Math.round(Number(what)); if (!(n >= 1 && n <= FLOORS)) { say(`Floors go from 1 to ${FLOORS}.`); return; } this.drop(this.game.player.x, this.game.player.z, n - 1, say); }
