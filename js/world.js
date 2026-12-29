@@ -16,7 +16,7 @@ BR.module(function (BR) {
       this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
       this.trolleys = new BR.Trolleys(this); this.swings = new BR.Swings(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
-    clear() { for (const c of this.chunks.values()) this.drop(c); this.trolleys.clear(); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed()); }
+    clear() { for (const c of this.chunks.values()) this.drop(c); this.trolleys.clear(); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed(), BR.getLevel()); }
     drop(c) { this.trolleys.leave(c); for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
     get(cx, cz, s) { return this.chunks.get(name(cx, cz, s)); }
 

@@ -34,7 +34,7 @@ BR.module(function (BR) {
     state() {
       const { player: p, view: v, world: w, opt, seed } = this.game, r = p.room(), P = BR.PLACES[r.theme], gx = Math.floor(p.x / BR.CELL), gz = Math.floor(p.z / BR.CELL), c = v.camera, gl = v.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
       return {
-        app: 'Backwater', build: this.build, seed, at: [n3(p.x), n3(p.y), n3(p.z), p.s, n4(p.yaw), n4(p.pitch)], place: BR.placeName(r), kind: r.town ? 'street' : P.key, floor: p.s + 1,
+        app: 'Backwater', build: this.build, seed, level: BR.getLevel(), at: [n3(p.x), n3(p.y), n3(p.z), p.s, n4(p.yaw), n4(p.pitch)], place: BR.placeName(r), kind: r.town ? 'street' : P.key, floor: p.s + 1,
         camera: [c.position.x, c.position.y, c.position.z, c.rotation.y, c.rotation.x, c.rotation.z, c.fov, c.aspect].map(n4), body: { speed: [p.vx, p.vy, p.vz].map(n3), swimming: p.swim, underWater: p.under, onGround: p.onGround, wading: n3(p.wade), on: (p.here && p.here.on) || null },
         room: { kind: r.kind, cells: r.area, storeys: r.n, storey: r.k, light: r.light, cell: [gx, gz], edges: { west: BR.edgeW(gx, gz, p.s), east: BR.edgeW(gx + 1, gz, p.s), north: BR.edgeN(gx, gz, p.s), south: BR.edgeN(gx, gz + 1, p.s) } },
         weather: { kind: this.game.weather.kind, rain: n3(this.game.weather.rain), night: n3(this.game.weather.night), wet: n3(this.game.weather.wet) }, world: { chunks: w.chunks.size, waiting: w.pending.size, missing: w.missing(p.x, p.z, p.s, 2), helpers: w.crew.men.length }, picture: { framesPerSecond: Math.round(this.fps), exposure: n4(v.exposure), power: n3(this.game.power), size: [v.size.x, v.size.y], scale: v.scale, samples: v.samples, water: v.levels.map(n3) },
@@ -42,7 +42,7 @@ BR.module(function (BR) {
       };
     }
     // The address that leads back here
-    link(d) { return 'seed=' + encodeURIComponent(d.seed) + '&at=' + d.at.join(','); }
+    link(d) { return 'seed=' + encodeURIComponent(d.seed) + (d.level ? '&place=bureau' : '') + '&at=' + d.at.join(','); }
 
     // Called right after every frame is drawn, while the picture can still be read
     frame(t, dt) {
@@ -102,7 +102,7 @@ ${film ? `<img id="f" src="${urls[0]}" alt="Recording"><input id="r" type="range
 
     // ---- back to where a report was made --------------------------------------------------------
     open(text) { const m = String(text).match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/), d = JSON.parse(m ? m[1] : text); if (d.app !== 'Backwater') throw new Error('not a report'); this.visit(d); return d; }
-    visit(d) { this.film = null; this.game.spawn(d.seed, '', d.at); if (d.weather) this.game.weather.set(d.weather.kind, false); this.game.started = true; if (d.film && d.film.length > 1) this.film = { rows: d.film, i: 0, t: d.film[0][0] }; this.game.hint(d.note || 'Here it is.'); }
+    visit(d) { this.film = null; this.game.spawn(d.seed, d.level ? 'bureau' : '', d.at); if (d.weather) this.game.weather.set(d.weather.kind, false); this.game.started = true; if (d.film && d.film.length > 1) this.film = { rows: d.film, i: 0, t: d.film[0][0] }; this.game.hint(d.note || 'Here it is.'); }
     // Moves the player along a recording. Physics stays out of it: this is what was, not what would be
     play(dt) { const f = this.film, R = f.rows; f.t += dt; while (f.i + 1 < R.length && R[f.i + 1][0] <= f.t) f.i++; this.pose(R[f.i]); if (f.i + 1 >= R.length) { f.i = 0; f.t = R[0][0]; } }
     pose(q) { const p = this.game.player; p.x = q[2]; p.y = q[3]; p.z = q[4]; p.s = q[5]; p.yaw = q[6]; p.pitch = q[7]; p.vx = p.vy = p.vz = 0; p.ground(p.x, p.z, p.here); }

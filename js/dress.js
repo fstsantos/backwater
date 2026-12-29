@@ -19,6 +19,10 @@ BR.module(function (BR) {
     asmBoot: [1664, 1440, 384, 240, 1.05, 0.656], asmPaint: [1664, 1680, 384, 240, 1.05, 0.656], asmScan: [512, 1408, 384, 192, 1.05, 0.525], asmRoom: [896, 1408, 384, 192, 1.05, 0.525],
     asmHalt: [0, 1920, 512, 128, 1.4, 0.35], asmPrint: [512, 1920, 512, 128, 1.4, 0.35], asmKey: [1024, 1920, 512, 128, 1.4, 0.35], asmTime: [1536, 1920, 512, 128, 1.4, 0.35], asmWake: [256, 896, 512, 128, 1.4, 0.35],
     shops: [512, 1280, 256, 64, 1.24, 0.31], limit: [512, 1344, 256, 64, 2.0, 0.5], arrow: [1536, 1696, 128, 224, 0.85, 1.9], parked: [0, 1536, 512, 64, 2.3, 0.29],
+    // The public offices have a sheet of their own, right below the first: from 2048 down. First the letters (BR.LETTER in bureau.js), then what hangs on the walls: here also the colour of the paper and of the ink, and its gain
+    contempt: [0, 2560, 512, 640, 0.56, 0.70, [0.92, 0.91, 0.87], [0.62, 0.05, 0.04, 0]], first: [512, 2560, 512, 640, 0.56, 0.70, [0.06, 0.20, 0.62], [1.27, 0.55, 0.17, 7.0]], smile_: [1024, 2560, 512, 640, 0.56, 0.70, [0.98, 0.74, 0.08], [0.06, 0.06, 0.05, 0]], copies: [1536, 2560, 512, 640, 0.42, 0.525],
+    hours: [0, 3200, 512, 640, 0.50, 0.625, [0.93, 0.92, 0.88], [0.05, 0.14, 0.45, 0]], forms: [512, 3200, 512, 640, 0.50, 0.625], silence: [1024, 3200, 512, 640, 0.50, 0.625, [0.90, 0.92, 0.90], [0.03, 0.30, 0.16, 0]], queue: [1536, 3200, 512, 640, 0.50, 0.625],
+    sheetA: [0, 3844, 176, 248, 0.17, 0.24], sheetB: [184, 3844, 176, 248, 0.17, 0.24], sheetC: [368, 3844, 176, 248, 0.17, 0.24],
   };
 
   // ---- walls seen from inside ------------------------------------------------------------------
@@ -71,7 +75,7 @@ BR.module(function (BR) {
 
   // ---- lamps -----------------------------------------------------------------------------------
   function lamps(L, rng, r) {
-    if (r.decks) return BR.garage.lamps(L, rng, r); const P = PLACES[r.theme], lofty = r.n > 1 && r.last; if (r.light === 'black') return;
+    if (r.decks) return BR.garage.lamps(L, rng, r); if (r.theme === Z.BUREAU) { if (r.light !== 'black') BR.bureau.lamps(L, rng, r); return; } const P = PLACES[r.theme], lofty = r.n > 1 && r.last; if (r.light === 'black') return;
     const add = o => L.lamps.push(Object.assign({ room: r.id, on: 1, flick: 0, buzz: 0, hw: 0.6, hd: 0.6, c: P.light, i: 1, reach: lofty ? 14 : 9, lofty, kind: 'panel' }, o));
     const hum = k => (rng.chance(0.5) ? r.hum * rng.range(0.6, 1.3) * (k || 1) : 0);   // many lamps make no sound at all
     const ceilings = fn => each(L, r, (x, z) => { const h = L.cel[x + z * N]; if (h !== HIGH) fn(x, z, h, (x + 0.5) * CELL, (z + 0.5) * CELL); });
@@ -196,6 +200,7 @@ BR.module(function (BR) {
   // ---- one room each ---------------------------------------------------------------------------
   const DRESS = {
     [Z.GARAGE](L, rng, r) { BR.garage.dress(L, rng, r); },
+    [Z.BUREAU](L, rng, r) { BR.bureau.dress(L, rng, r); },
     [Z.YELLOW](L, rng, r) {
       if (r.cols) columns(L, r);
       if (r.k > 0 || r.light === 'black') return;
@@ -466,7 +471,7 @@ BR.module(function (BR) {
       M.flat.push([x, z, kind === 'swings' || kind === 'tyres' ? 3.2 : 2.4, y]); M.lone.push(p); break;
     }
   }
-  BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower, runs, claim, free, columns };   // for streets.js and garage.js
+  BR.kit = { edge, face, glow, solid, round, ball, wellGap, tower, runs, claim, free, columns };   // for streets.js, garage.js and bureau.js
   // Two platforms with stone stairs up to them. Local axes: u along the stairs, v across, turned in quarters
   function tower(L, M, r) {
     const T = M.tower, k = T.turn, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k], at = (u, v) => [T.x + u * c - v * s, T.z + u * s + v * c], rect = (u0, u1, v0, v1) => { const a = at(u0, v0), b = at(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };

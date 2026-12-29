@@ -18,12 +18,12 @@ BR.module(function (BR) {
   BR.PASS = [1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1];      // can the maze rely on walking through it?
   const PASS = BR.PASS;
 
-  let seed = 1; const caches = [];
+  let seed = 1, level = 0; const caches = [];              // level: 0 the building, 1 the public offices (bureau.js), which have no end either and nothing else in them
   const cache = max => { const m = new Map(); caches.push(m); return { get: k => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > max) m.delete(m.keys().next().value); return v; } }; };
   const planCache = cache(220), baseCache = cache(900), borderCache = cache(2600), fullCache = cache(700), shineCache = cache(400), viewCache = cache(1200), regionCache = cache(4000), miscCache = cache(200);
   const key = (x, z, s) => (x * 73856093 + z) * 8 + s;   // unique for any realistic walk
-  BR.setSeed = function (v) { seed = v >>> 0; for (const m of caches) m.clear(); };
-  BR.getSeed = () => seed;
+  BR.setSeed = function (v, l) { seed = v >>> 0; level = l ? 1 : 0; for (const m of caches) m.clear(); };
+  BR.getSeed = () => seed; BR.getLevel = () => level;
 
   // ---- districts -------------------------------------------------------------------------------
   // Jittered sites on a checkerboard, alternately Level 0 and flooded. Each block belongs to the nearest site, so a
@@ -50,7 +50,7 @@ BR.module(function (BR) {
   // Now and then a whole district of one storey is a neighbourhood under the painted sky, open from end to end (streets.js).
   // One is always right above the district you wake up in. It is two storeys high, with nothing but air in the upper one
   const settled = (D, s) => (!D.i && !D.j && zone(s) === zone(START) ? s === START + 1 : s + 1 < FLOORS && zone(s + 1) === zone(s) && hash01(D.i * 3 + s, D.j, seed + 88) < 0.13);
-  function town(bx, bz, s) { const D = region(bx, bz, s); return !D.pool && settled(D, s) && !(s > 0 && zone(s - 1) === zone(s) && settled(D, s - 1)); }
+  function town(bx, bz, s) { if (level) return false; const D = region(bx, bz, s); return !D.pool && settled(D, s) && !(s > 0 && zone(s - 1) === zone(s) && settled(D, s - 1)); }
   const aloft = (bx, bz, s) => s > 0 && zone(s - 1) === zone(s) && town(bx, bz, s - 1);
   BR.town = town; BR.aloft = aloft;
 
@@ -69,7 +69,7 @@ BR.module(function (BR) {
     }
     return lotCache.set(k, out);
   }
-  const lotAt = (bx, bz) => { const G = lotIn(Math.floor((bx + 4) / LOT), Math.floor((bz + 4) / LOT)); return G && bx >= G.x0 && bx < G.x1 && bz >= G.z0 && bz < G.z1 ? G : null; };
+  const lotAt = (bx, bz) => { if (level) return null; const G = lotIn(Math.floor((bx + 4) / LOT), Math.floor((bz + 4) / LOT)); return G && bx >= G.x0 && bx < G.x1 && bz >= G.z0 && bz < G.z1 ? G : null; };
   const garage = (bx, bz, s) => { const G = lotAt(bx, bz); return G && s >= G.s0 && s < G.s0 + G.n ? G : null; };
   BR.garageAt = garage; BR.garageIn = lotIn;
   // The ramps of a block, in every second one of a garage. They lie side by side in the middle, two cells wide and ten long, in the
@@ -81,7 +81,7 @@ BR.module(function (BR) {
 
   // A few blocks of Level 0 are not rooms at all but a playground under a painted sky. One is always next door to the start
   function outside(bx, bz, s) {
-    if (town(bx, bz, s) || aloft(bx, bz, s)) return true; if (garage(bx, bz, s)) return false;
+    if (level) return false; if (town(bx, bz, s) || aloft(bx, bz, s)) return true; if (garage(bx, bz, s)) return false;
     if ((!bx && !bz && s === START) || region(bx, bz, s).pool) return false;
     if (s === START && Math.abs(bx) + Math.abs(bz) === 1) {
       let d = miscCache.get('home'); if (d === undefined) { const o = hash(3, 5, seed) % 4; d = miscCache.set('home', [0, 1, 2, 3].map(i => (i + o) % 4).find(i => !region([1, 0, -1, 0][i], [0, 1, 0, -1][i], s).pool) ?? -1); }
@@ -89,7 +89,7 @@ BR.module(function (BR) {
     }
     return hash01(bx, bz, seed + 77 + s) < 0.055;
   }
-  const themeAt = (bx, bz, s) => { if (garage(bx, bz, s)) return Z.GARAGE; const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
+  const themeAt = (bx, bz, s) => { if (level) return Z.BUREAU; if (garage(bx, bz, s)) return Z.GARAGE; const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
   BR.themeAt = themeAt;
   const dead = (bx, bz, s) => (s === 1 && themeAt(bx, bz, 1) === Z.SEA) || aloft(bx, bz, s);   // nothing but air above the sea, and above a neighbourhood
 
@@ -98,13 +98,13 @@ BR.module(function (BR) {
   const TALL = {
     [Z.YELLOW]: [[[1, 6], [2, 1.4], [3, 1.4], [4, 0.8], [5, 0.8]], [[1, 9], [2, 1], [3, 0.7]]], [Z.FLOOD]: [[[1, 10], [2, 1], [3, 1]], [[1, 9], [2, 1]]], [Z.SEA]: [[[2, 1]], [[2, 1]]],
     [Z.CAVE]: [[[2, 4], [3, 2.4], [4, 1], [5, 1.4]], [[1, 1], [2, 4], [3, 2]]], [Z.MINT]: [[[1, 5], [2, 1.5]], [[1, 6], [2, 1]]], [Z.VIOLET]: [[[1, 2], [2, 3], [3, 1.4]], [[1, 4], [2, 3]]],
-    [Z.NIGHT]: [[[1, 5], [2, 1], [3, 0.7]], [[1, 6], [2, 1]]], [Z.WHITE]: [[[1, 2], [2, 2], [3, 1]], [[1, 5], [2, 2]]], [Z.MEADOW]: [[[1, 1]], [[1, 1]]],
+    [Z.NIGHT]: [[[1, 5], [2, 1], [3, 0.7]], [[1, 6], [2, 1]]], [Z.WHITE]: [[[1, 2], [2, 2], [3, 1]], [[1, 5], [2, 2]]], [Z.MEADOW]: [[[1, 1]], [[1, 1]]], [Z.BUREAU]: [[[1, 9], [2, 1]], [[1, 14], [2, 1]]],
   };
 
   function makeRoom(bx, bz, s, rng, r, n, theme) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0, area = w * d, min = Math.min(w, d), max = Math.max(w, d), D = region(bx, bz, s), P = PLACES[theme], big = area > BIG;
     const gx = bx * N + (r.x0 + r.x1) / 2 + s * 61.7, gz = bz * N + (r.z0 + r.z1) / 2 - s * 47.3;
-    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA || theme === Z.GARAGE || theme === Z.MEADOW && town(bx, bz, s), look: hash(D.i, D.j, seed + 24 + s) });
+    Object.assign(r, { w, d, area, big, n, k: 0, s0: s, root: r, rnd: rng.f(), theme, pool: P.deep < 0, ax: d >= w ? 1 : 0, kind: 'plain', light: 'normal', ceil: P.ceil, sea: P.sea, bed: 0, dry: false, vast: big && n === 1 && theme === Z.FLOOD || theme === Z.SEA || theme === Z.GARAGE || big && n === 1 && theme === Z.BUREAU || theme === Z.MEADOW && town(bx, bz, s), look: hash(D.i, D.j, seed + 24 + s) });
     const mood = noise(gx / 13, gz / 13, seed + 31) + rng.range(-0.1, 0.1) + BR.FLOOR[s].gloom;
 
     // Sound: about half of the building is dead quiet. Elsewhere the lamps hum, some rooms far louder than others.
@@ -131,6 +131,11 @@ BR.module(function (BR) {
       if (theme === Z.CAVE && n === 1) r.ceil = min >= 3 ? 4.2 : 3.4;
     } else if (theme === Z.MEADOW) { r.kind = 'meadow'; r.town = r.vast; r.hum = 0; r.lap = 0; }
     else if (theme === Z.GARAGE) { r.kind = 'garage'; r.lap = 0; r.cols = { every: 2, ex: r.lot.ax ? 4 : 2, ez: r.lot.ax ? 2 : 4, s: 0.3 }; }
+    else if (theme === Z.BUREAU) {                         // each district has a style of its own, and one direction in which the rows of its great halls run
+      r.kind = 'bureau'; r.lap = 0; r.style = r.look % 3; r.ceil = BR.OFFICE[r.style].ceil; r.light = mood > 0.9 ? 'dim' : 'normal'; if (big) r.ax = r.look >> 5 & 1; if (r.style === 2 && n === 1 && area < 9) r.ceil = 3.2;
+      if (big) r.cols = { every: 4, s: 0.24, round: r.style === 2 ? 1 : 0 };
+      r.loud = area >= 16 && r.rnd < 0.6;
+    }
     r.lid = r.ceil;                                        // ceiling height on its top floor
     if (n > 1 && theme !== Z.SEA && theme !== Z.MEADOW && theme !== Z.GARAGE) tall(r, rng, big); else r.gal = 0;
     BR.line(r, rng, s);
@@ -175,7 +180,7 @@ BR.module(function (BR) {
       const ax = rng.int(2), flip = rng.int(2), at = !home && rng.chance(0.6) ? (flip ? 0 : N - 2) : flip ? rng.int(N - 2) : 1 + rng.int(N - 2), across = !home && rng.chance(0.6) ? rng.pick([0, N - 1]) : 2 + rng.int(N - 4);
       const s0 = home ? 0 : sea ? (rng.chance(0.35) ? 0 : 2) : rng.chance(0.4) ? 0 : rng.int(5), s1 = home ? FLOORS - 1 : Math.min(FLOORS - 1, rng.chance(0.4) ? FLOORS - 1 : s0 + 2 + rng.int(5));
       const q = ax ? { x0: across, x1: across + 1, z0: at, z1: at + 2 } : { x0: at, x1: at + 2, z0: across, z1: across + 1 };
-      if (home) { const g = Math.hypot((q.x0 + q.x1) / 2 - 3.5, (q.z0 + q.z1) / 2 - 3.5); if (g < 3 || g > 8 || hits(q, dawn) || !separable([q, dawn], 0, 0, N, N)) continue; }
+      if (home) { const g = Math.hypot((q.x0 + q.x1) / 2 - 3.5, (q.z0 + q.z1) / 2 - 3.5); if (g < 3 || g > 8 || dawn && (hits(q, dawn) || !separable([q, dawn], 0, 0, N, N))) continue; }
       const well = Object.assign(q, { bx, bz, s0, n: s1 - s0 + 1, k: 0, ax, flip, well: true, w: q.x1 - q.x0, d: q.z1 - q.z0, area: 2, big: false, rnd: rng.f(), theme: Z.WELL, pool: false, kind: 'well', light: 'normal', ceil: 2.9, lid: 2.9, bed: 0, sea: -0.1, dry: true, vast: false, gal: 0, lap: 0, hum: rng.weighted([[0, 3], [0.5, 2], [1.2, 1]]) });
       well.root = well; BR.line(well, rng, s0); return well;
     }
@@ -194,7 +199,7 @@ BR.module(function (BR) {
     const k0 = key(bx, bz, 0); let P = planCache.get(k0); if (P) return P;
     const rng = new Rng(hash(bx, bz, seed)), home = !bx && !bz, st = [], sea = themeAt(bx, bz, 0) === Z.SEA;
     // You wake up in a long room of aligned openings
-    const dawn = home ? (rng.int(2) ? { x0: 2, x1: 5, z0: 1, z1: 11 } : { x0: 1, x1: 11, z0: 2, z1: 5 }) : null, lot = lotAt(bx, bz); let well = placeWell(bx, bz, rng, dawn, sea), ramp = null;
+    const dawn = home && !level ? (rng.int(2) ? { x0: 2, x1: 5, z0: 1, z1: 11 } : { x0: 1, x1: 11, z0: 2, z1: 5 }) : null, lot = lotAt(bx, bz); let well = placeWell(bx, bz, rng, dawn, sea), ramp = null;
     if (well && aloft(bx, bz, well.s0)) { well.s0--; well.n++; }   // one that would begin in the sky of a neighbourhood, and hang there, comes down to the street
     if (lot && !((bx - lot.x0 + bz - lot.z0) & 1)) { const near = well && well.s0 < lot.s0 + lot.n && well.s0 + well.n > lot.s0 ? well : null, first = hash(bx, bz, seed + 4101) & 1 ? 8 : 4, v = [first, 12 - first].find(q => rampFits(q, lot.ax, near)); if (v === undefined) well = null; ramp = { v: v || first, ax: lot.ax }; }   // a stairwell in the way of both places is left out
     P = { bx, bz, st, well };
@@ -232,7 +237,7 @@ BR.module(function (BR) {
       // One room as large as the block, perhaps with a stairwell standing in it like an island
       const whole = from => { leaf(0, 0, N, N, from); for (const o of res) if (o !== from) S.isles.push(leaf(o.x0, o.z0, o.x1, o.z1, o)); };
       const full0 = res.find(r => r.area === N * N), alone = res.every(r => r.well);
-      const form = theme === Z.SEA || theme === Z.MEADOW || theme === Z.GARAGE ? 'giant' : home && s === START ? 'mixed' : rng.weighted(theme === Z.FLOOD ? [['mixed', 24], ['giant', 36], ['mostly', 40]] : theme === Z.CAVE ? [['mixed', 26], ['giant', 26], ['mostly', 48]] : theme === Z.VIOLET || theme === Z.WHITE ? [['mixed', 62], ['giant', 8], ['mostly', 30]] : [['mixed', 40], ['giant', 17], ['mostly', 43]]);
+      const form = theme === Z.SEA || theme === Z.MEADOW || theme === Z.GARAGE ? 'giant' : home && s === START ? 'mixed' : rng.weighted(theme === Z.FLOOD ? [['mixed', 24], ['giant', 36], ['mostly', 40]] : theme === Z.CAVE ? [['mixed', 26], ['giant', 26], ['mostly', 48]] : theme === Z.VIOLET || theme === Z.WHITE ? [['mixed', 62], ['giant', 8], ['mostly', 30]] : theme === Z.BUREAU ? [['mixed', 34], ['giant', 26], ['mostly', 40]] : [['mixed', 40], ['giant', 17], ['mostly', 43]]);
       let done = false;
       if (full0) { whole(full0); done = true; }
       else if (form === 'giant' && alone) { whole(null); done = true; }
@@ -303,7 +308,7 @@ BR.module(function (BR) {
   BR.flightBox = flightBox;
 
   // Great halls and the sea run on from block to block, and so does a neighbourhood, but not into one that lies a storey lower or higher
-  const onward = (a, b) => a.vast && b.vast && a.theme === b.theme && (a.theme !== Z.MEADOW || a.s0 === b.s0);
+  const onward = (a, b) => a.vast && b.vast && a.theme === b.theme && (a.theme !== Z.MEADOW || a.s0 === b.s0) && a.style === b.style;
   // Does this great hall simply go on in the next block? (side: 0 west, 1 east, 2 north, 3 south; i: row or column)
   function runsOn(L, r, side, i) {
     if (!r.vast || [r.x0 > 0, r.x1 < N, r.z0 > 0, r.z1 < N][side]) return false;
@@ -366,7 +371,7 @@ BR.module(function (BR) {
       : over([bx, bz + 1, 0], [bx, bz + 1, 1], [bx - 1, bz + 1, 1]) || over([bx, bz - 1, 0], [bx, bz, 1], [bx - 1, bz, 1]);
   }
 
-  const KINDS = { [Z.YELLOW]: [[E.PORTAL, 6], [E.DOOR, 2.2], [E.WIDE, 1.6]], [Z.FLOOD]: [[E.DOOR, 3], [E.WIDE, 3]], [Z.SEA]: [[E.DOOR, 1]], [Z.CAVE]: [[E.ARCH, 1]], [Z.MINT]: [[E.WIDE, 3], [E.ARCH, 1.4]], [Z.VIOLET]: [[E.ARCH, 3], [E.DOOR, 2]], [Z.NIGHT]: [[E.WIDE, 2], [E.DOOR, 2]], [Z.WHITE]: [[E.ARCH, 3], [E.DOOR, 1.4]], [Z.MEADOW]: [[E.TUNNEL, 1]], [Z.GARAGE]: [[E.DOOR, 1]] };
+  const KINDS = { [Z.YELLOW]: [[E.PORTAL, 6], [E.DOOR, 2.2], [E.WIDE, 1.6]], [Z.FLOOD]: [[E.DOOR, 3], [E.WIDE, 3]], [Z.SEA]: [[E.DOOR, 1]], [Z.CAVE]: [[E.ARCH, 1]], [Z.MINT]: [[E.WIDE, 3], [E.ARCH, 1.4]], [Z.VIOLET]: [[E.ARCH, 3], [E.DOOR, 2]], [Z.NIGHT]: [[E.WIDE, 2], [E.DOOR, 2]], [Z.WHITE]: [[E.ARCH, 3], [E.DOOR, 1.4]], [Z.MEADOW]: [[E.TUNNEL, 1]], [Z.GARAGE]: [[E.DOOR, 1]], [Z.BUREAU]: [[E.WIDE, 5], [E.DOOR, 2]] };
   function opening(A, B, rng) {
     if (A.kind === 'tunnel' || B.kind === 'tunnel' || A.theme === Z.MEADOW || B.theme === Z.MEADOW) return E.TUNNEL;
     if (A.theme !== B.theme) return E.DOOR;
@@ -618,6 +623,7 @@ BR.module(function (BR) {
     return out;
   }
   BR.saturn = function () {
+    if (level) return null;                                // it cannot be seen from the public offices
     if (found && found.seed === seed) return found; const rng = new Rng(hash(6, 1610, seed));
     for (let t = 0; t < 3000; t++) { const a = rng.f() * 6.28319, far = 2.1 + rng.f() * 2.3 + t * 0.01, bx = Math.round(Math.cos(a) * far), bz = Math.round(Math.sin(a) * far), s = rng.int(FLOORS); if ((!bx && !bz) || themeAt(bx, bz, s) !== Z.YELLOW) continue; const q = saturnIn(bx, bz, s, t > 60), wide = q.filter(o => o.deep >= 3); if (t < 200 && !wide.length) continue; if (q.length) return (found = rng.pick(wide.length ? wide : q)); }
     return null;

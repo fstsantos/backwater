@@ -348,8 +348,8 @@ BR.module(function (BR) {
       const r = L.rooms[p.room], u = Math.round(p.x / SUBM), v = Math.round(p.z / SUBM), H = (a, b) => BR.subH(sx0 + a, sz0 + b, s), fl = r.k > 0 ? 0 : Math.min(H(u, v), H(u - 1, v), H(u, v - 1), H(u - 1, v - 1)), low = r.k > 0 ? (r.decks ? r.lid - RISE : 0) : Math.min(fl === VOID ? 0 : fl, r.sea) - 0.03, a = p.s; extent(g, r, fl === VOID ? 0 : fl, r.last || r.decks ? r.ceil : HIGH);
       if (p.kind === 'mushroom') { mushroom(g, p, r, low); continue; }
       if (p.round) {
-        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.74, 0.98, 1.02]); else g.mat(T.PAINT, r.theme === Z.WHITE ? [0.89, 0.90, 0.92] : r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
-        if (!mos && r.last) { g.lathe(p.x, p.z, [[a + 0.02, r.ceil - 0.42], [a + 0.05, r.ceil - 0.38], [a + 0.05, r.ceil - 0.3], [a + 0.16, r.ceil - 0.14], [a + 0.18, r.ceil]], 26, { smooth: true }); } continue;
+        const mos = p.kind === 'mosaic', w = Math.round(TAU * a / 0.16) * 0.16, wet = low < r.sea && r.k === 0; if (wet) { g.mat(r.under[0], r.under[1]); g.lathe(p.x, p.z, [[a, low], [a, r.sea]], 26, { wrap: w }); } if (mos) g.mat(T.MOSAIC, [0.74, 0.98, 1.02]); else g.mat(T.PAINT, r.theme === Z.WHITE ? [0.89, 0.90, 0.92] : r.theme === Z.BUREAU ? r.walls[r.walls.length - 1][2] : r.walls[0][2]); g.lathe(p.x, p.z, [[a, wet ? r.sea : low], [a, r.ceil]], 26, { wrap: w });
+        if (!mos && r.last && r.theme !== Z.BUREAU) { g.lathe(p.x, p.z, [[a + 0.02, r.ceil - 0.42], [a + 0.05, r.ceil - 0.38], [a + 0.05, r.ceil - 0.3], [a + 0.16, r.ceil - 0.14], [a + 0.18, r.ceil]], 26, { smooth: true }); } continue;
       }
       for (const [ax, sg, d] of [[0, 1, 0], [0, -1, 1], [1, 1, 2], [1, -1, 3]]) {
         const at = (ax ? p.z : p.x) + sg * a, c = ax ? p.x : p.z, top = p.face === (d ^ 1) ? -0.25 : r.ceil; finish(g, r, ax, at, sg, low, top, c - a, c + a); if (fl === 0 && r.k === 0) skirting(g, r, ax, at, sg, 0, c - a - 0.022, c + a + 0.022);
@@ -400,6 +400,7 @@ BR.module(function (BR) {
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys); m.zone = 0; }
     if (K.garage) BR.garage.build(g, m, L, ox, oz, toys);
+    if (K.bureau) BR.bureau.build(g, m, L, ox, oz, toys); else if (K.totems) BR.bureau.lonely(g, m, L, ox, oz);
     if (L.meadow && L.meadow.lone) for (const p of L.meadow.lone) if (p.x >= ox && p.z >= oz && p.x < ox + CHUNK && p.z < oz + CHUNK) { m.zone = Z.MEADOW; for (const [x, z, w] of p.feet) blot(m, x - ox, p.y + 0.01, z - oz, w, w, 0.35); m.zone = 0; g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.lone(g, Object.assign({}, p, { x: p.x - ox, z: p.z - oz })); if (p.kind === 'swings') for (const i of [0, 1]) if (i !== p.over) { const a = i ? 0.85 : -0.85; toys.push({ kind: 'swing', look: 'belt', x: p.x - ox + a * Math.cos(p.turn), y: p.y + 2.25, z: p.z - oz + a * Math.sin(p.turn), turn: -p.turn, len: 1.75, tilt: p.hang[i], nudge: i === (p.over ? 0 : 1) ? 0.42 : 0 }); } }
     if (L.meadow && L.meadow.tower) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }
 
@@ -417,7 +418,7 @@ BR.module(function (BR) {
       bed[i] = BR.half(h === VOID ? -20 : L.pit[u + v * NS] && r.theme === Z.FLOOD ? -11 : h === 0 && r.theme === Z.MEADOW ? BR.hill(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM) : h); { const o = r.theme === Z.MEADOW && L.meadow && L.meadow.town && h !== VOID ? BR.streets.sheltered(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM, posts) : null; bed[i + 1] = BR.half(wet ? r.sea : o ? -130 - 32 * o[0] - 24 * o[1] : -99); } { const wx = ox + (u + 0.5) * SUBM, wz = oz + (v + 0.5) * SUBM; bed[i + 2] = BR.half(r.theme === Z.MEADOW ? !L.meadow ? 1 : 1 - 0.80 * shaded(L.meadow, wx, BR.hill(L.meadow, wx, wz) + 0.1, wz) : r.sky ? BR.skyGap(r, wx, wz) : 9); } bed[i + 3] = BR.half(r.theme === Z.MEADOW && (!L.meadow || L.meadow.town && BR.streets.paved(L.meadow, ox + (u + 0.5) * SUBM, oz + (v + 0.5) * SUBM)) ? Z.WELL : r.theme);
     }
     // And by cell, for what shiny things reflect: the lamp overhead (strength, half its size, round or flickering) and how high it hangs
-    const cells = new Uint8Array(N * N * 4), SHOWS = { panel: 0, tube: 0, spot: 100, disc: 100, dome: 100, pendant: 100, saturn: 100 };
+    const cells = new Uint8Array(N * N * 4), SHOWS = { panel: 0, tube: 0, tray: 0, spot: 100, disc: 100, dome: 100, pendant: 100, saturn: 100 };
     for (let i = 0; i < N * N; i++) cells[i * 4 + 2] = L.cel[i] === HIGH ? 0 : Math.min(255, L.cel[i] * 40);
     for (const l of L.lamps) if (l.on && l.kind in SHOWS) { const i = (clamp(Math.floor(l.x / CELL), 0, N - 1) + clamp(Math.floor(l.z / CELL), 0, N - 1) * N) * 4; cells[i] = Math.min(255, l.i * 100); cells[i + 1] = (l.show || l.hw) * 100; cells[i + 3] = l.flick ? 200 : SHOWS[l.kind]; }
     // The cells of a stairwell say which way it runs instead, so that the shader can light it from its own two lamps

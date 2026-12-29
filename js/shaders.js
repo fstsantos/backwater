@@ -342,7 +342,7 @@ BR.module(function (BR) {
         alb = vec3(1. + (r.x - .5) * vMat.w * near); rough = vMat.x; vec2 e = 2. * c; nm = e * e * e * vMat.y + (r.yz - .5) * vMat.z * 2.;
         if (layer == ${T.BATH} && zone == ${Z.SEA}) { rough = .02; vec2 z = uv * 1.25 + r.xy * 9.; gz = (texture(tWater, z * .31).xy + texture(tWater, z.yx * .67 + r.z).xy - 1.) * vec2(.55, 1.05) + (r.yz - .5) * vec2(.16, .26); }   // the wall with the eyes: hardly one of its tiles is flat or straight, so the lamps lie on it in dashes
         else if (layer == ${T.BIG}) { vec2 z = uv * 2.6 + r.xy * 9.; gz = (texture(tWater, z * .31).xy + texture(tWater, z.yx * .77 + r.z).xy - 1.) * .20; }
-        else if (layer == ${T.DECK}) { vec2 z = uv * 1.5 + r.xy * 9.; gz = (texture(tWater, z * .31).xy - .5) * .30; }
+        else if (layer == ${T.DECK}) { vec2 z = uv * 1.5 + r.xy * 9.; gz = (texture(tWater, z * .31).xy - .5) * (zone == ${Z.BUREAU} ? .07 : .30); }
         else if (layer == ${T.CHECK}) alb *= mix(patches(id, c, max(w.x, w.y) * .7 + .09), vec3(.060, .140, .30), 1. - near);
         else if (layer == ${T.MOSAIC}) alb = mix(vec3(1.), alb * mix(vec3(.90, .98, 1.04), vec3(1.08, 1.02, .96), r.y), near);
         else if (layer == ${T.BLOCK}) { vec2 z = uv / 1.8 + r.xy * 5. * near; vec4 n = texture(tNrm, vec3(z, ${f(T.STONE, 1)})); alb *= texture(tAlb, vec3(z, ${f(T.STONE, 1)})).rgb; nm = nm * .6 + (n.xy * 2. - 1.) * .7; rough = .72; }
@@ -412,6 +412,8 @@ BR.module(function (BR) {
           }
         }
       }
+
+      if (zone == ${Z.BUREAU} && layer == ${T.PAINT} && N.y > .99 && P.y - base < .02) { pool = .42; rough = .16; alb *= .90 + .20 * texture(tNoise, P.xz * .017).r; }      // a floor of polished resin
 
       // ---- how the light falls
       vec3 light, gleam = vec3(0.), Ld = vec3(l1.x, 0., l1.y); float hl = min(length(Ld), 1.); Ld.y = sqrt(max(.08, 1. - hl * hl)); Ld = normalize(Ld);
@@ -522,7 +524,7 @@ BR.module(function (BR) {
   // Drawings, shadows and patches of sun: multiplied into the picture. Mode 9: sun, gone in rain and at night; 10: what the street lamps throw through a window, as much as the room has grown dark, and lost in a flash of lightning
   const markFS = COMMON + /* glsl */`
     uniform sampler2D tInk; uniform int uPass; centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS; layout(location = 0) out vec4 outC;
-    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP), a = texture(tInk, vUV).r * (int(vAux.z + .5) == 9 ? 1. - max(min(uWx.x * 1.4, .92), uWx.y) : int(vAux.z + .5) == 10 ? uPower * uWx.y * .045 / mix(1., .045, uWx.y) / (1. + 25. * uWx.w) : 1.) * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
+    void main() { if (uPass == 1 && vP.y < uMirY) discard; float d = distance(uCam, vP); vec2 two = texture(tInk, vUV - vec2(0., step(1.001, vUV.y))).rg; float a = (vUV.y > 1.001 ? two.g : two.r) * (int(vAux.z + .5) == 9 ? 1. - max(min(uWx.x * 1.4, .92), uWx.y) : int(vAux.z + .5) == 10 ? uPower * uWx.y * .045 / mix(1., .045, uWx.y) / (1. + 25. * uWx.w) : 1.) * exp(-pow(d * vFog.a, 1.35)) * (1. - smoothstep(uEdge * .4, uEdge * .8, d)); outC = vec4(mix(vec3(1.), vTint.rgb * (1. + vAux.y / 32.), a), 1.); }`;
 
   // Behind the glass doors of the garage lie the shops: a corridor with its lights on, shutters down on both sides, one lamp dead, and dark at the far end.
   // Nothing of it is built: the line of sight is followed through the pane. o: where on the doors, metres from their middle and from the floor
