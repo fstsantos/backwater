@@ -20,7 +20,7 @@ BR.module(function (BR) {
 
   let seed = 1, level = 0; const caches = [];              // level: 0 the building, 1 the public offices (bureau.js), which have no end either and nothing else in them
   const cache = max => { const m = new Map(); caches.push(m); return { get: k => m.get(k), set: (k, v) => { m.set(k, v); if (m.size > max) m.delete(m.keys().next().value); return v; } }; };
-  const planCache = cache(220), baseCache = cache(900), borderCache = cache(2600), fullCache = cache(700), shineCache = cache(400), viewCache = cache(1200), regionCache = cache(4000), miscCache = cache(200);
+  const planCache = cache(220), baseCache = cache(900), borderCache = cache(2600), fullCache = cache(700), shineCache = cache(400), viewCache = cache(1200), regionCache = cache(4000), miscCache = cache(900);
   const key = (x, z, s) => (x * 73856093 + z) * 8 + s;   // unique for any realistic walk
   BR.setSeed = function (v, l) { seed = v >>> 0; level = l ? 1 : 0; for (const m of caches) m.clear(); };
   BR.getSeed = () => seed; BR.getLevel = () => level;
@@ -46,6 +46,16 @@ BR.module(function (BR) {
     return regionCache.set(k, r);
   }
   BR.region = region;
+
+  // In the public offices some sectors write in Portuguese (0) and others in Russian (1), in patches of about three blocks that take turns like the squares of a chessboard. It is the same on
+  // all storeys, since a hall can be several of them high, and no hall goes on into a sector with the other language (onward): never are both written in one hall. One begins in Portuguese
+  const PATCH = 1.7;
+  function tongue(bx, bz) {
+    const k = 't' + bx + ',' + bz, old = miscCache.get(k); if (old !== undefined) return old; const i0 = Math.round(bx / PATCH), j0 = Math.round(bz / PATCH); let bd = 1e9, out = 0;
+    for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) { const w = i || j ? 0.5 : 0, d = Math.hypot((i + (hash01(i, j, seed + 5201) - 0.5) * w) * PATCH - bx, (j + (hash01(i, j, seed + 5202) - 0.5) * w) * PATCH - bz); if (d < bd) { bd = d; out = (i + j) & 1; } }
+    return miscCache.set(k, out);
+  }
+  BR.tongue = tongue;
 
   // Now and then a whole district of one storey is a neighbourhood under the painted sky, open from end to end (streets.js).
   // One is always right above the district you wake up in. It is two storeys high, with nothing but air in the upper one
@@ -132,8 +142,9 @@ BR.module(function (BR) {
     } else if (theme === Z.MEADOW) { r.kind = 'meadow'; r.town = r.vast; r.hum = 0; r.lap = 0; }
     else if (theme === Z.GARAGE) { r.kind = 'garage'; r.lap = 0; r.cols = { every: 2, ex: r.lot.ax ? 4 : 2, ez: r.lot.ax ? 2 : 4, s: 0.3 }; }
     else if (theme === Z.BUREAU) {                         // each district has a style of its own, and one direction in which the rows of its great halls run
-      r.kind = 'bureau'; r.lap = 0; r.style = r.look % 3; r.ceil = BR.OFFICE[r.style].ceil; r.light = mood > 0.9 ? 'dim' : 'normal'; if (big) r.ax = r.look >> 5 & 1; if (r.style === 2 && n === 1 && area < 9) r.ceil = 3.2;
-      if (big) r.cols = { every: 4, s: 0.24, round: r.style === 2 ? 1 : 0 };
+      r.kind = 'bureau'; r.lap = 0; r.lang = tongue(bx, bz); r.style = r.look % 12 > 8 ? 3 : r.look % 3; r.ceil = BR.OFFICE[r.style].ceil; { const D0 = region(0, 0, s); r.night = (r.look >> 13 & 7) === 0 && (D.i !== D0.i || D.j !== D0.j); } r.light = r.night || mood > 0.9 ? 'dim' : 'normal';   // night: a district after hours, never the one where one arrives
+      if (big) r.ax = r.look >> 5 & 1; if (r.style > 1 && n === 1 && area < 9) r.ceil = 3.2;
+      if (big) r.cols = { every: 4, s: r.style === 3 ? 0.38 : 0.24, round: r.style === 2 ? 1 : 0 };
       r.loud = area >= 16 && r.rnd < 0.6;
     }
     r.lid = r.ceil;                                        // ceiling height on its top floor
@@ -308,7 +319,7 @@ BR.module(function (BR) {
   BR.flightBox = flightBox;
 
   // Great halls and the sea run on from block to block, and so does a neighbourhood, but not into one that lies a storey lower or higher
-  const onward = (a, b) => a.vast && b.vast && a.theme === b.theme && (a.theme !== Z.MEADOW || a.s0 === b.s0) && a.style === b.style;
+  const onward = (a, b) => a.vast && b.vast && a.theme === b.theme && (a.theme !== Z.MEADOW || a.s0 === b.s0) && a.style === b.style && a.lang === b.lang;
   // Does this great hall simply go on in the next block? (side: 0 west, 1 east, 2 north, 3 south; i: row or column)
   function runsOn(L, r, side, i) {
     if (!r.vast || [r.x0 > 0, r.x1 < N, r.z0 > 0, r.z1 < N][side]) return false;

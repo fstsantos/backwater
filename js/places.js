@@ -39,7 +39,7 @@ BR.module(function (BR) {
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [1.0, 0.95, 0.82], lamp: 7, lift: 1, wall: [0.55, 0.52, 0.46], gloss: 0.5, vig: 0.8, sight: 5, mirror: 0, ripple: 1 },
     { key: 'garage', name: 'The parking garage', ceil: 3.2, deep: 0, sea: -0.1, fog: [0.21, 0.23, 0.222], haze: 0.0058, see: 1.42,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.94, 1.0, 0.95], lamp: 9, lift: 1.15, wall: [0.50, 0.52, 0.51], gloss: 1.5, vig: 1.0, sight: 30, mirror: 0, ripple: 1 },
-    { key: 'bureau', name: 'The public offices', ceil: 3.1, deep: 0, sea: -0.1, fog: [0.50, 0.505, 0.49], haze: 0.0040, see: 1.78,
+    { key: 'bureau', name: 'The public offices', ceil: 3.1, deep: 0, sea: -0.1, fog: [0.50, 0.505, 0.49], haze: 0.0040, see: 1.78, dusk: 0.66,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.985, 1.0, 0.97], lamp: 9, lift: 1.5, wall: [0.86, 0.85, 0.81], gloss: 1.5, vig: 0.8, sight: 30, mirror: 0, ripple: 1 },
   ];
 
@@ -56,12 +56,13 @@ BR.module(function (BR) {
   // Every floor of a parking garage has a colour of its own, on its walls and columns, so that people find their car again
   BR.BAND = [[0.78, 0.13, 0.10], [0.08, 0.27, 0.62], [0.96, 0.70, 0.06], [0.07, 0.46, 0.25], [0.92, 0.38, 0.05], [0.40, 0.18, 0.56], [0.04, 0.50, 0.56], [0.80, 0.22, 0.44]];
 
-  // The public offices come in three kinds, one to a district, each after a photograph: ceil: height of the ceiling; wall, loud: the walls, and those of the hall where one waits;
-  // floor: layer and colour; band: the colour of its signs; pale: what is written on them; belt: the height up to which the walls have the colour of the signs, if they have
+  // The public offices come in four kinds, one to a district, each after a photograph: ceil: height of the ceiling; wall, loud: the walls, and those of the hall where one waits;
+  // floor: layer and colour; band: the colour of its signs; pale: what is written on them; way: the colour of the signs across the hall, if it is another; belt: the height up to which the walls have the colour of the signs, if they have
   BR.OFFICE = [
     { ceil: 3.1, wall: [0.90, 0.86, 0.75], loud: [0.92, 0.40, 0.14], floor: [T.DECK, [0.93, 0.91, 0.86]], band: [0.90, 0.30, 0.08], belt: 0 },          // a town hall: cream and orange, white tiles
-    { ceil: 3.6, wall: [0.90, 0.91, 0.90], loud: [0.90, 0.91, 0.90], floor: [T.DECK, [0.66, 0.655, 0.63]], band: [0.07, 0.17, 0.52], belt: 0 },        // taxes: white and navy blue, granite
-    { ceil: 4.8, wall: [0.89, 0.90, 0.90], loud: [0.89, 0.90, 0.90], floor: [T.PAINT, [0.60, 0.625, 0.635]], band: [0.05, 0.22, 0.66], belt: 1.05 },     // everything under one roof: a hall like a station, polished grey
+    { ceil: 3.6, wall: [0.90, 0.91, 0.90], loud: [0.90, 0.91, 0.90], floor: [T.DECK, [0.66, 0.655, 0.63]], top: [T.PANEL, [1.0, 1.0, 0.985]], band: [0.088, 0.175, 0.50], belt: 0 },        // taxes: white and navy blue, granite
+    { ceil: 4.8, wall: [0.89, 0.90, 0.90], loud: [0.89, 0.90, 0.90], floor: [T.PAINT, [0.50, 0.525, 0.54]], band: [0.088, 0.235, 0.64], way: [0.78, 0.105, 0.085], belt: 1.05 },     // everything under one roof: a hall like a station, polished grey
+    { ceil: 4.2, wall: [0.80, 0.745, 0.62], loud: [0.80, 0.745, 0.62], floor: [T.DECK, [0.225, 0.215, 0.20]], top: [T.PAINT, [0.80, 0.775, 0.71]], band: [0.085, 0.215, 0.145], way: [0.80, 0.24, 0.05], belt: 0.95, dado: [0.27, 0.25, 0.22] },     // in an old terminal: stone and concrete, dark floor, bottle-green louvres under high windows
   ];
 
   // What a room is lined with. walls: from the bottom up, [upper height, layer, tint]; under: walls below the water;
@@ -84,8 +85,8 @@ BR.module(function (BR) {
       case Z.MEADOW: r.walls = [[INF, T.SKY, W1]]; r.floor = [T.TURF, W1]; r.basin = r.floor; r.top = [T.SKY, W1]; r.sill = [T.PAINT, mul([0.60, 0.545, 0.175], F.paper)]; break;
       case Z.GARAGE: r.walls = [[0, T.PAINT, [0.56, 0.57, 0.555]], [0.14, T.PAINT, [0.10, 0.10, 0.105]], [1.16, T.PAINT, BR.BAND[storey]], [1.24, T.PAINT, [0.92, 0.92, 0.90]], [INF, T.PAINT, [0.66, 0.67, 0.655]]]; r.floor = [T.STONE, [0.60, 0.62, 0.62]]; r.basin = r.floor; r.top = [T.PAINT, [0.56, 0.57, 0.555]]; r.sill = [T.PAINT, [0.60, 0.61, 0.60]]; break;
       case Z.BUREAU: {
-        const O = BR.OFFICE[r.style], w = r.loud ? O.loud : O.wall; r.walls = O.belt ? [[0.12, T.PAINT, [0.20, 0.21, 0.22]], [O.belt, T.PAINT, O.band], [INF, T.PAINT, w]] : [[0.10, T.PAINT, [0.36, 0.35, 0.33]], [INF, T.PAINT, w]];
-        r.floor = O.floor; r.basin = r.floor; r.top = [T.PAINT, [0.93, 0.93, 0.91]]; r.sill = [T.PAINT, [0.80, 0.80, 0.78]]; break;
+        const O = BR.OFFICE[r.style], w = r.loud ? O.loud : O.wall; r.walls = O.belt ? [[0.12, T.PAINT, [0.20, 0.21, 0.22]], [O.belt, T.PAINT, O.dado || O.band], [INF, T.PAINT, w]] : [[0.10, T.PAINT, [0.36, 0.35, 0.33]], [INF, T.PAINT, w]];
+        r.floor = O.floor; r.basin = r.floor; r.top = O.top || [T.PAINT, [0.93, 0.93, 0.91]]; r.sill = [T.PAINT, [0.80, 0.80, 0.78]]; break;
       }
       default: r.walls = [[INF, T.BLOCK, [0.95, 0.92, 0.86]]]; r.floor = [T.STONE, [0.95, 0.93, 0.88]]; r.basin = r.floor; r.top = [T.STONE, [0.80, 0.78, 0.74]]; r.sill = [T.STONE, W1];
     }

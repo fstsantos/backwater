@@ -47,6 +47,7 @@ BR.module(function (BR) {
       this.gHum = this.playLoop(B(S.hum), this.filt('highpass', 90, 0.5, this.humPan)); this.gAir = this.playLoop(B(S.air), this.bAmb); this.gLap = this.playLoop(B(S.lap), this.gain(1, this.bAmb, this.gain(0.35, this.wet)));
       this.rollPan = c.createPanner(); this.rollPan.panningModel = 'HRTF'; this.rollPan.distanceModel = 'linear'; this.rollPan.rolloffFactor = 0; this.rollPan.connect(this.bSfx);
       this.rollLow = this.filt('lowpass', 5000, 0.4, this.rollPan); this.rollLow.connect(this.gain(0.16, this.wet)); this.gRoll = this.playLoop(B(S.roll), this.rollLow); this.gDeep = this.playLoop(B(S.deep), this.master);
+      this.glidePan = c.createPanner(); this.glidePan.panningModel = 'HRTF'; this.glidePan.distanceModel = 'linear'; this.glidePan.rolloffFactor = 0; this.glidePan.connect(this.bSfx); this.glideLow = this.filt('lowpass', 5000, 0.4, this.glidePan); this.glideLow.connect(this.gain(0.20, this.wet)); this.gGlide = this.playLoop(B(S.glide), this.glideLow);
       this.rainLow = this.filt('lowpass', 12000, 0.4, this.bAmb); this.gRain = this.playLoop(B(S.open), this.rainLow); this.gRoof = this.playLoop(B(S.roof), this.bAmb);
       this.volume(this.vol, this.mus);
     }
@@ -105,6 +106,17 @@ BR.module(function (BR) {
       if (!n) { if (this.rolls) { this.rolls = false; this.set(this.gRoll.gain, 0, 0.06); } return; } this.rolls = true;
       const v = Math.min(n.v, 5) / 2.55; this.set(this.gRoll.gain, 0.48 * Math.pow(v, 0.85) * (1 + 0.12 * (n.n - 1)) * (n.soft ? 0.45 : 1) / (1 + n.d * 0.16), 0.05); this.set(this.gRoll.src.playbackRate, 0.52 + 0.48 * v, 0.07);
       this.set(this.rollLow.frequency, (n.soft ? 900 : 7500) * Math.exp(-n.d / 22) * clamp(0.35 + 0.65 * v, 0.3, 1.4), 0.06); this.move(this.rollPan, n.x, 0.6, n.z);
+    }
+    // ---- wheelchairs ---------------------------------------------------------------------------
+    chairs(q) {
+      const n = q.noise; for (const [x, z, p] of q.bumps.slice(0, 3)) this.thump(x, z, p); q.bumps.length = 0;
+      if (!n) { if (this.glides) { this.glides = false; this.set(this.gGlide.gain, 0, 0.09); } return; } this.glides = true;
+      const v = Math.min(n.v, 5) / 2.55; this.set(this.gGlide.gain, 0.52 * Math.pow(v, 0.7) / (1 + n.d * 0.17), 0.07); this.set(this.gGlide.src.playbackRate, 0.42 + 0.58 * Math.min(v, 1.6), 0.09); this.set(this.glideLow.frequency, 6500 * Math.exp(-n.d / 20) * clamp(0.45 + 0.55 * v, 0.4, 1.3), 0.08); this.move(this.glidePan, n.x, 0.35, n.z);
+    }
+    thump(x, z, p) {                                       // a dull blow of rubber and cushion, the foot plates that clap once after it, and a spoke that hums a moment
+      const L = this.ear3, d = L ? Math.hypot(x - L[0], z - L[1]) : 1, t = this.ctx.currentTime + 0.005, r = this.rng, out = this.at(x, z, d, 0.9 * Math.pow(p, 0.8));
+      this.burst(out, t, { type: 'lowpass', f: 420, v: 0.26, tau: 0.032 }); this.tone(out, t, { f: 104, f2: 64, v: 0.060, tau: 0.050 });
+      for (const [u, k] of [[0.028 + r.f() * 0.02, 1], [0.085 + r.f() * 0.05, 0.45]]) { this.burst(out, t + u, { f: 1250, q: 1.6, v: 0.060 * k, tau: 0.011 }); for (const f of [520, 1130, 1890]) this.tone(out, t + u, { f: f * (0.96 + r.f() * 0.08), v: 0.012 * k, tau: 0.014 + r.f() * 0.018 }); } this.tone(out, t + 0.01, { f: 1320 + r.f() * 260, v: 0.0022, tau: 0.07 });
     }
     clash(x, z, p) {                                       // the basket gives a jolt: every wire of it, a little after one another, and the thud of the frame
       const L = this.ear3, d = L ? Math.hypot(x - L[0], z - L[1]) : 1, t = this.ctx.currentTime + 0.005, r = this.rng, out = this.at(x, z, d, 0.9 * Math.pow(p, 0.8));
@@ -233,7 +245,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
-      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.swings(this.world.swings); this.offices(this.world.tickets); this.dt = dt; this.rains(env.weather, player, env.room);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.chairs(this.world.chairs); this.swings(this.world.swings); this.offices(this.world.tickets); this.dt = dt; this.rains(env.weather, player, env.room);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

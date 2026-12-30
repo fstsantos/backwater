@@ -292,6 +292,20 @@ BR.module(function (BR) {
     // The light that the water between the eye and a point len metres along V throws back from the lamp on the bottom of a pit
     vec3 halo(vec3 V, float len, vec3 ab) { vec3 q = uCam - uGlim.xyz; float b = dot(q, V), a = dot(q, q), h = sqrt(max(a - b * b, .09)); return vec3(.030, .098, .108) * uGlim.w * .55 * (atan((len + b) / h) - atan(b / h)) / h * exp(-max(sqrt(a) - 1., 0.) * ab); }
 
+    // What the windows of the public offices look out on: a city without end, three rows of towers, pale in the haze by day, by night with somebody still at work here and there. It is infinitely far away, so it goes by the direction alone
+    vec3 city(vec3 D, bool dark) {
+      float az = atan(D.x, D.z), el = D.y / max(length(D.xz), .05); vec3 c = dark ? mix(vec3(.150, .088, .052), vec3(.010, .015, .042), smoothstep(-.02, .34, el)) : mix(vec3(4.4, 4.5, 4.55), vec3(3.7, 4.5, 5.6), smoothstep(.02, .55, el));
+      c = mix(c, dark ? vec3(.020, .016, .014) : vec3(2.5, 2.6, 2.55), smoothstep(.004, -.012, el));
+      for (int i = 0; i < 3; i++) {
+        float f = float(i), w = .030 + .019 * f, q = az / w + f * 3.7, id = floor(q), u = fract(q) - .5; vec3 h = h3(vec2(id, f * 13. + 5.)); float top = .012 - .022 * f + (.120 + .035 * f) * h.x * h.x + .02 * h.y, side = .34 + .15 * h.z, in_ = smoothstep(side + .02, side - .02, abs(u)) * smoothstep(top + .0008, top - .0008, el);
+        vec2 g = vec2(u * w, el) / (vec2(.0042, .0058) + vec2(.0016, .0022) * f), k = floor(g), t = abs(fract(g) - .5); float pane = step(t.x, .30) * step(t.y, .27) * step(abs(u), side - .04) * step(el, top - .004); vec3 e = h3(vec2(k.x + id * 17., k.y + f * 31. + 200.));
+        vec3 body = dark ? vec3(.0085, .0090, .0125) * (3. - f) : mix(vec3(3.30, 3.48, 3.62), vec3(1.05, 1.17, 1.22), f * .5) * (.93 + .14 * h.y) * (1. - pane * (.05 + .05 * f));
+        if (dark) body += pane * step(e.x, .10 + .22 * h.y) * mix(vec3(1.0, .66, .32), vec3(.72, .86, 1.), step(.72, e.y)) * (.25 + .75 * e.z) * (.55 + .30 * f);
+        c = mix(c, body, in_); if (dark && h.x > .86) c += vec3(1.6, .06, .03) * smoothstep(.0022, .0008, length(vec2(u * w, el - top - .004))) * smoothstep(-.2, .6, sin(uTime * 1.9 + h.z * 6.));      // the red lamp on the highest ones
+      }
+      return c;
+    }
+
     void main() {
       vec3 P = vP, N = normalize(vN), V = P - uCam; float dist = length(V); V /= dist; if (!gl_FrontFacing) N = -N;
       int layer = int(vAux.x + .5), code = int(vAux.z + .5), mode = code & 15, tall = code >> 4, zone = int(vAux.w + .5); float glow = vAux.y / 32., s = vS.x, base = s * RISE, W = base + vEtc.w;
@@ -337,16 +351,20 @@ BR.module(function (BR) {
           vec3 e1 = dFdx(P), e2 = dFdy(P); vec2 t1 = dFdx(uv), t2 = dFdy(uv); float det = t1.x * t2.y - t2.x * t1.y; if (abs(det) > 1e-12) { float more = exp2(clamp(floor(log2(max(length((e1 * t2.y - e2 * t1.y) / det), 1.)) + .5), 0., 3.)); uv.x *= more; wide.x *= more; }
         }
         vec2 q = uv / vTile.xy, w = max(wide / vTile.xy, 1e-5); q.x += vTile.w * mod(floor(q.y), 2.);
-        vec2 id = floor(q), c = q - id - .5, k = vTile.z * 2. / vTile.xy, g = q + .5 * k, a = g + .5 * w, b = g - .5 * w, cov = clamp((floor(a) * k + min(fract(a), k) - floor(b) * k - min(fract(b), k)) / w, 0., 1.);
+        vec2 id = floor(q), c = q - id - .5, k = vTile.z * (zone == ${Z.BUREAU} && lum(hue) < .8 ? 1. : 2.) / vTile.xy, g = q + .5 * k, a = g + .5 * w, b = g - .5 * w, cov = clamp((floor(a) * k + min(fract(a), k) - floor(b) * k - min(fract(b), k)) / w, 0., 1.);
         joint = 1. - (1. - cov.x) * (1. - cov.y); near = 1. - smoothstep(.12, .7, max(w.x, w.y)); vec3 r = h3(id + float(layer) * 17.3);
         alb = vec3(1. + (r.x - .5) * vMat.w * near); rough = vMat.x; vec2 e = 2. * c; nm = e * e * e * vMat.y + (r.yz - .5) * vMat.z * 2.;
         if (layer == ${T.BATH} && zone == ${Z.SEA}) { rough = .02; vec2 z = uv * 1.25 + r.xy * 9.; gz = (texture(tWater, z * .31).xy + texture(tWater, z.yx * .67 + r.z).xy - 1.) * vec2(.55, 1.05) + (r.yz - .5) * vec2(.16, .26); }   // the wall with the eyes: hardly one of its tiles is flat or straight, so the lamps lie on it in dashes
         else if (layer == ${T.BIG}) { vec2 z = uv * 2.6 + r.xy * 9.; gz = (texture(tWater, z * .31).xy + texture(tWater, z.yx * .77 + r.z).xy - 1.) * .20; }
-        else if (layer == ${T.DECK}) { vec2 z = uv * 1.5 + r.xy * 9.; gz = (texture(tWater, z * .31).xy - .5) * (zone == ${Z.BUREAU} ? .07 : .30); }
+        else if (layer == ${T.DECK}) { vec2 z = uv * 1.5 + r.xy * 9.; gz = (texture(tWater, z * .31).xy - .5) * .30; }
         else if (layer == ${T.CHECK}) alb *= mix(patches(id, c, max(w.x, w.y) * .7 + .09), vec3(.060, .140, .30), 1. - near);
         else if (layer == ${T.MOSAIC}) alb = mix(vec3(1.), alb * mix(vec3(.90, .98, 1.04), vec3(1.08, 1.02, .96), r.y), near);
         else if (layer == ${T.BLOCK}) { vec2 z = uv / 1.8 + r.xy * 5. * near; vec4 n = texture(tNrm, vec3(z, ${f(T.STONE, 1)})); alb *= texture(tAlb, vec3(z, ${f(T.STONE, 1)})).rgb; nm = nm * .6 + (n.xy * 2. - 1.) * .7; rough = .72; }
         alb *= mix(1., layer == ${T.DECK} && sunk ? mix(vS.y, 1., zone == ${Z.SEA} ? .12 : .55) : layer == ${T.TILE} && zone == ${Z.MEADOW} ? .62 : vS.y, joint); if (layer != ${T.BLOCK}) { gz += nm * .8 + (texture(tWater, uv * .9 + r.yz * 3.).xy - .5) * vMat.z * 3.; nm *= .45; } nm *= near * (1. - joint * .5); gz *= near; rough = mix(rough, .85, joint * near);   // in the houses the small tiles have pale joints
+        if (layer == ${T.DECK} && zone == ${Z.BUREAU}) {     // glazed tiles that lie flat, with a soft shine; or slabs of polished granite (the darker ones), pale, full of black and rusty grains, a few of them darker than the others
+          nm *= lum(hue) < .8 ? .06 : .22; gz = (r.yz - .5) * (lum(hue) < .8 ? .005 : .016); rough = mix(.15, .85, joint * near);
+          if (lum(hue) < .8) { float k_ = .25 + .75 * near; vec2 z = uv + r.xy * 7.; float g1 = texture(tAlb, vec3(z * 1.9, ${f(T.ASPHALT, 1)}), -.7).g, g2 = texture(tAlb, vec3(z.yx * 1.1 + .37, ${f(T.ASPHALT, 1)}), -.7).g; alb = (1.10 - .20 * step(.93, r.x) * near) * mix(vec3(.60, .59, .59), vec3(1.), mix(.62, smoothstep(.100, .165, g1), k_)) * mix(vec3(.80, .74, .64), vec3(1.02, 1.01, .99), mix(.62, smoothstep(.104, .150, g2), k_)) * mix(1., .42, joint); rough = .13; }
+        }
       }
       if (zone == ${Z.WHITE} && layer == ${T.PAINT}) nm *= .35;
       if (mode == 4 && zone == ${Z.MEADOW}) hue = max(mix(vec3(lum(hue)), hue, 1.30), 0.);   // toys as bright as only plastic is
@@ -354,6 +372,7 @@ BR.module(function (BR) {
       alb *= hue; if (zone == ${Z.VIOLET} && wall) alb *= mix(vec3(1.04, .88, 1.02), vec3(.88, .95, 1.05), step(0., N.x + N.z));
 
       // ---- lamps and lit panes
+      if (glow > 7.5 && mode == 3 && zone == ${Z.BUREAU}) { outC = vec4(airTo(city(uPass == 1 ? normalize(P - vec3(uCam.x, 2. * uMirY - uCam.y, uCam.z)) : V, glow > 7.8), vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return; }
       if (glow > 0.) {
         float k = mode == 1 ? flicker(P.xz, s) : 1.; if (glow > 7.8 && zone == ${Z.WHITE}) k = 3.4 + .7 * sin(uTime * 9. + P.x * 31.) * sin(uTime * 5.3 + P.z * 17.); vec3 c = alb * glow * k * (mode == 3 ? 1. : max(uPower, .015));
         if (zone == ${Z.CAVE} && mode == 3) c *= glow > 7. ? atrium(P, V, s, dist) : vec3(.30, .35, .43);   // what lies above the skylight, and a bridge across it now and then
@@ -395,7 +414,7 @@ BR.module(function (BR) {
       // ---- rain has found its way into the garage: a stain on the ceiling with rings where it has dried, and right under it a puddle in dark, damp concrete,
       // in which now and then a drop falls. At most one in every square of 9 m, never past its edge
       float pool = 0.;
-      if (zone == ${Z.GARAGE} && abs(N.y) > .995 && (N.y < 0. ? P.y - base > 2.9 : P.y - base < .02)) {
+      if ((zone == ${Z.GARAGE} || zone == ${Z.BUREAU} && h3(floor(P.xz / 57.6) * 1.3 + s * 7.1 + 40.).x < .16) && abs(N.y) > .995 && (N.y < 0. ? P.y - base > 2.9 : P.y - base < .02)) {      // and into one sector of the offices in six
         vec2 c = floor(P.xz / 9.); vec3 h = h3(c + s * vec2(31.7, 17.9)), e = h3(c * 1.7 + s * 5.3 + 91.);
         if (h.x < .52) {
           vec2 d = P.xz - (c + .37 + .26 * h.yz) * 9.; float R = mix(.70, 2.15, e.x * sqrt(e.x)), l = max(length(d), 1e-3), t = e.y * 6.283; vec2 q = vec2(d.x * cos(t) + d.y * sin(t), (d.y * cos(t) - d.x * sin(t)) * 1.55);
@@ -413,7 +432,7 @@ BR.module(function (BR) {
         }
       }
 
-      if (zone == ${Z.BUREAU} && layer == ${T.PAINT} && N.y > .99 && P.y - base < .02) { pool = .42; rough = .16; alb *= .90 + .20 * texture(tNoise, P.xz * .017).r; }      // a floor of polished resin
+      if (zone == ${Z.BUREAU} && layer == ${T.PAINT} && N.y > .99 && P.y - base < .02) { pool = max(pool, .56); rough = min(rough, .10); Ng = normalize(mix(Ng, N, .8)); alb *= .90 + .20 * texture(tNoise, P.xz * .017).r; }      // a floor of polished resin
 
       // ---- how the light falls
       vec3 light, gleam = vec3(0.), Ld = vec3(l1.x, 0., l1.y); float hl = min(length(Ld), 1.); Ld.y = sqrt(max(.08, 1. - hl * hl)); Ld = normalize(Ld);

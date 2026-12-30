@@ -99,7 +99,7 @@ BR.module(function (BR) {
 
   // One of the two levels of this maze, bare: the building, or the public offices
   function level(n) {
-    const s = BR.strSeed(seedText); BR.setSeed(s, n); BR.resetSources(s); world.clear(); if (audio) audio.reset(); view.levels = [];
+    const s = BR.strSeed(seedText); BR.setSeed(s, n); BR.resetSources(s); world.clear(); if (n) world.prepare(); if (audio) audio.reset(); view.levels = [];
     const sat = game.saturn = BR.saturn(); if (sat) { const o = [-sat.nx, -sat.nz]; view.U.uSat.value.set(-o[1], 0, o[0], 0, 1, 0, o[0], 0, o[1]); }   // columns: right, up, out of the window
   }
   // Over to the other one in the middle of a walk. find: says where one comes out, once it is there

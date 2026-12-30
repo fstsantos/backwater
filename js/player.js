@@ -62,18 +62,32 @@ BR.module(function (BR) {
       }
     }
     // How far ahead the nearest parapet is that you could go over in the direction (dx, dz): a gallery's, a staircase's, the
-    // rail of a platform. 0: none within reach, or no room above it
+    // rail of a platform, a bench, a chair, and for whoever runs a counter too. 0: none within reach, or no room above it or behind it. this.wide: how much further than that one has to get
     rail(dx, dz) {
-      const s = this.s, foot = this.y - s * RISE, q = {}, hw = this.here; let gx = Math.floor(this.x / CELL), gz = Math.floor(this.z / CELL);
+      const s = this.s, foot = this.y - s * RISE, q = {}, hw = this.here, fast = Math.hypot(this.vx, this.vz) > 3.4; this.wide = 0.5; this.over = this.onto = null; let gx = Math.floor(this.x / CELL), gz = Math.floor(this.z / CELL);
       for (let d = 0.2; d < 0.95; d += 0.1) {
         const x = this.x + dx * d, z = this.z + dz * d, cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), t = cx !== gx ? BR.edgeW(Math.max(cx, gx), gz, s) : 0, u = cz !== gz ? BR.edgeN(cx, Math.max(cz, gz), s) : 0; gx = cx; gz = cz;
         for (const e of [t, u]) if (e && e !== E.RAIL && !BR.PASS[e]) return 0;
-        let hit = t === E.RAIL || u === E.RAIL;
-        if (!hit) { const bx = Math.floor(x / SIDE), bz = Math.floor(z / SIDE), ox = x - bx * SIDE, oz = z - bz * SIDE, list = BR.blockAt(bx, bz, s).hits[Math.min(N - 1, Math.floor(ox / CELL)) + Math.min(N - 1, Math.floor(oz / CELL)) * N]; hit = !!list && list.some(h => h.rail && ox > h.x0 && ox < h.x1 && oz > h.z0 && oz < h.z1 && foot + 0.12 < h.y1 && foot + 1.2 > h.y0); }
+        let hit = t === E.RAIL || u === E.RAIL, thing = null;
+        if (!hit) { const bx = Math.floor(x / SIDE), bz = Math.floor(z / SIDE), ox = x - bx * SIDE, oz = z - bz * SIDE, list = BR.blockAt(bx, bz, s).hits[Math.min(N - 1, Math.floor(ox / CELL)) + Math.min(N - 1, Math.floor(oz / CELL)) * N]; thing = list && list.find(h => (h.rail || fast && h.perch && h.hop) && ox > h.x0 && ox < h.x1 && oz > h.z0 && oz < h.z1 && foot + 0.12 < h.y1 && foot + 1.2 > h.y0); hit = !!thing; if (thing && thing.hop) return this.clears(thing, dx, dz, bx * SIDE, bz * SIDE) ? d : 0; }
         if (!hit && hw.edge) hit = hw.y - BR.ground(x, z, this.y, s, q).y > 0.75;
         if (hit) return BR.ground(this.x + dx * (d + 0.4), this.z + dz * (d + 0.4), this.y + OVER, s, q).head > this.y + OVER + 1.7 ? d : 0;
       }
       return 0;
+    }
+    // Can one get over a piece of furniture in one go? It is as deep as `hop` says, the whole of it, and behind it must be room for a body, at once or a little further on, with no wall on the way
+    clears(h, dx, dz, X, Z) {
+      const s = this.s, b = h.hop, far = (p, d, lo, hi) => (Math.abs(d) < 1e-6 ? 1e9 : Math.max((lo - p) / d, (hi - p) / d)), out_ = Math.min(far(this.x - X, dx, b.x0, b.x1), far(this.z - Z, dz, b.z0, b.z1)); if (!(out_ > 0 && out_ < 2.2)) return false;
+      const high = this.y - s * RISE + OVER, free = (l, r, y0, y1) => { const x = this.x + dx * l, z = this.z + dz * l, o = BR.push(x, z, s, r, y0, y1); return Math.hypot(o[0] - x, o[1] - z) < 0.04; };
+      for (const more of [0.04, 0.22, 0.45, 0.75]) {
+        const l = out_ + R + more, g = BR.ground(this.x + dx * l, this.z + dz * l, this.y + 0.1, s, {}).y, f = g - s * RISE; if (Math.abs(g - this.y) > 0.6 || !free(l, R, f + 0.12, f + 1.7)) continue;
+        let way = true; for (let u = 0.3; u < l; u += 0.3) if (!free(u, 0.16, high + 0.02, high + 1.5)) way = false; if (!way) break; this.wide = l; this.over = h.on || 'stone'; return true;
+      }
+      for (const more of [0.24, 0.42, 0.60]) {             // no room behind it, as with a chair at a counter: over the chair and onto the counter then
+        const l = out_ + more, x = this.x + dx * l, z = this.z + dz * l, q = BR.ground(x, z, this.y + 1.1, s, {}), top = q.y - s * RISE; if (!(q.w && q.w.perch) || q.y - this.y < 0.2 || q.y - this.y > 1.2) continue;
+        if ([0.25, 0.5, 0.75, 1].every(k => free(l * k, 0.12, top + 0.15, top + 1.1))) { this.onto = { x, z, y: q.y, on: q.on, roof: q.w.roof }; break; }
+      }
+      return false;
     }
     // Something one can climb onto, in the direction (dx, dz) and within reach: where one comes to stand on it and how high that is, or null.
     // Whoever is held up, by a wall beside it perhaps, gets hold of it to the left and right of where they go as well
@@ -116,8 +130,8 @@ BR.module(function (BR) {
       // Off you go: from the floor, from any step of a staircase, or a moment after the edge. Walking against a parapet: over it
       const low = this.y - ground; this.air = this.onGround || this.swim ? 0 : (this.air || 0) + dt; if (!up) this.balked = false; if (!f && !s) this.hold = false;
       if (up && !this.swim && !this.vault && !this.hauling && this.wade < 0.3 && ((this.onGround && low < 0.45 && low > -0.3) || (!this.onGround && this.air < 0.13 && this.vy <= 0))) {
-        const go = Math.hypot(mx, mz), over = go > 0.1 && !this.balked ? this.rail(mx / go, mz / go) : 0, onto = !over && go > 0.1 && !this.balked ? this.perch(mx / go, mz / go) : null; this.hold = false;
-        if (over) { this.vault = { dx: mx / go, dz: mz / go, v: Math.max(2.8, Math.hypot(this.vx, this.vz)), left: over + 0.5, top: Math.max(ground, this.y) + OVER, t: 0 }; this.events.push(['stone', 0.5]); }
+        const go = Math.hypot(mx, mz), over = go > 0.1 && !this.balked ? this.rail(mx / go, mz / go) : 0, onto = !over && go > 0.1 && !this.balked ? this.onto || this.perch(mx / go, mz / go) : null; this.hold = false;
+        if (over) { this.vault = { dx: mx / go, dz: mz / go, v: Math.max(2.8, Math.hypot(this.vx, this.vz)), left: this.over ? this.wide : over + 0.5, top: Math.max(ground, this.y) + OVER, t: 0 }; this.events.push([this.over || 'stone', 0.5]); }
         else if (onto) this.climb(onto);
         else { if (low < 0) { this.y = ground; this.dip += low; } this.vy = 3.1; this.y += 0.01; }
         this.onGround = false; this.air = 9;

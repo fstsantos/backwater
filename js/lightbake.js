@@ -160,7 +160,7 @@ BR.module(function (BR) {
           // interpolate bounce between reachable neighbours
           const u = lx / CELL - 0.5, v = lz / CELL - 0.5, wx = Math.abs(u), wz = Math.abs(v), nx = u < 0 ? k - 1 : k + 1, nz = v < 0 ? k - W : k + W, nd = u < 0 ? nz - 1 : nz + 1;
           const thru = (t, at, w) => CELLT[t] + (into(t, at, 0) - CELLT[t]) * w * 2;   // through a doorway: as much as there is of it on the whole, but right at the wall all or nothing, as one stands in the opening or beside it; so the light goes through it without a step
-          const tx = thru(u < 0 ? wW : wE, lz, wx), tz = thru(v < 0 ? wN : wS, lx, wz), tx2 = CELLT[EX[u < 0 ? nz : nz + 1]], tz2 = CELLT[EZ[v < 0 ? nx : nx + W]];
+          const tx = thru(u < 0 ? wW : wE, lz, wx), tz = thru(v < 0 ? wN : wS, lx, wz), tx2 = thru(EX[u < 0 ? nz : nz + 1], v < 0 ? CELL : 0, wx), tz2 = thru(EZ[v < 0 ? nx : nx + W], u < 0 ? CELL : 0, wz);   // the openings of the cells round the corner, taken at the corner itself: that is where the cell on the other side stands beside them
           // Where two cells meet both must weigh the four round that corner alike, or the light makes a step there: what lies behind a wall
           // counts as far as it is reached round the corner, fully at the edge of the cell and not at all in its middle
           const tw = tx + Math.max(0, tz * tx2 * tz2 - tx) * wz * 2, tn = tz + Math.max(0, tx * tz2 * tx2 - tz) * wx * 2, w0 = (1 - wx) * (1 - wz), w1 = wx * (1 - wz) * tw, w2 = (1 - wx) * wz * tn, w3 = wx * wz * Math.max(tx * tz2, tz * tx2), ws = 1 / (w0 + w1 + w2 + w3);

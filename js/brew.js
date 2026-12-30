@@ -60,6 +60,21 @@
         for (let i = 0; i < T * 7.2 - 1; i++) ring((i + 0.25) / 7.2 + r.f() * 0.006, 230 + r.f() * 90, 0.010, 0.016 + 0.014 * r.f());   // the flat spot of the lame wheel
         let s = 0; for (const x of d) s += x * x; s = 0.040 / Math.sqrt(s / d.length); for (let i = 0; i < d.length; i++) d[i] *= s;
       });
+      // A wheelchair at a walk: soft tyres that whisper on a smooth floor, a hub that is dry in one place and squeaks once a turn, not always and never quite the same, a loose spoke, and the small wheels in front that patter
+      o.glide = loop(8.7, (d, sr) => {                     // twelve turns of the big wheels, 1.38 a second
+        const r = new Rng(53), n = d.length, T = n / sr, TURN = 1.38, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(420), k2 = lp(110), k3 = lp(1500), k4 = lp(620), tyre = new Float32Array(n), more = new Float32Array(n); let a = 0, b = 0, h = 0, e = 0, g = 0, w = 0.5, m = 0.5;
+        for (let i = 0; i < n; i++) { const x = r.f() * 2 - 1, t = i / sr, turn = Math.sin(6.283 * TURN * t); a += (x - a) * k1; b += (a - b) * k1; h += (b - h) * k2; e += (x - e) * k3; g += (e - g) * k4; if (i % 400 === 0) w = r.f(); m += (w - m) * 0.0025; tyre[i] = (b - h) * (0.80 + 0.20 * turn) * 0.55 + (e - g) * (0.16 + 0.14 * m) * (0.9 + 0.1 * turn) * 0.42; }
+        const rung = (t0, F, Q, v, gate) => {              // little blows on a thin tube, given by gate(t): what it answers with
+          const s = Math.floor(t0 * sr), l = Math.min(n - s, Math.floor(0.30 * sr)), y1 = F.map(() => 0), y2 = F.map(() => 0), C = F.map((f, k) => { const u = 6.283 * f / sr, R0 = Math.exp(-u / (2 * Q[k])); return [2 * R0 * Math.cos(u), -R0 * R0, 1 - R0]; }); if (s < 0) return;
+          for (let i = 0; i < l; i++) { const q = gate(i / sr); let z = 0; for (let k = 0; k < F.length; k++) { const y = q * C[k][2] + C[k][0] * y1[k] + C[k][1] * y2[k]; y2[k] = y1[k]; y1[k] = y; z += y / (1 + k * 0.5); } more[s + i] += z * v; }
+        };
+        for (let j = 0; j < T * TURN - 1; j++) {
+          const at = (j + 0.30) / TURN + (r.f() - 0.5) * 0.02, luck = r.f(); if (luck < 0.78) { const len = 0.085 + 0.055 * r.f(), rate = 172 + 26 * r.f(), k = 0.95 + 0.10 * r.f(); let next = 0, hit = 0; rung(at, [870 * k, 1540 * k, 2310 * k], [17, 19, 15], (0.35 + 0.65 * luck) * 2.2, t => { const x = t / len; if (x < 1 && t >= next) { hit = (0.6 + 0.4 * r.f()) * Math.pow(Math.sin(Math.PI * x), 1.2); next = t + (0.94 + 0.12 * r.f()) / (rate * (0.86 + 0.26 * x)); } const q = (r.f() * 2 - 1) * hit; hit *= 0.965; return q; }); }
+          const tick = v => { let hit = 1; return () => { const q = (r.f() * 2 - 1) * hit * v; hit *= 0.93; return q; }; }; rung((j + 0.82) / TURN + r.f() * 0.012, [1980, 3150], [9, 8], 0.9, tick(0.5 + 0.5 * r.f()));
+        }
+        for (let t0 = 0.05; t0 < T - 0.4; t0 += 1 / (6.3 + 0.7 * r.f())) { let hit = 0.35 + 0.65 * r.f() * r.f(); rung(t0, [310, 540], [3.2, 3], 0.85, () => { const q = (r.f() * 2 - 1) * hit; hit *= 0.985; return q; }); }
+        const rms = x => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / n) + 1e-9; }, kt = 0.0190 / rms(tyre), km = 0.0125 / rms(more); for (let i = 0; i < n; i++) d[i] = tyre[i] * kt + 0.09 * Math.tanh(more[i] * km / 0.09);
+      });
       // Water, from its bubbles: each rings like a small bell that goes flat, the bigger the deeper, a little sharper as it nears the surface
       { const r = new Rng(43), bubbles = (d, sr, count, when, lo, hi, v) => {
           for (let j = 0; j < count; j++) {

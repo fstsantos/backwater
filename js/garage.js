@@ -127,13 +127,7 @@ BR.module(function (BR) {
   const mark = (m, id, a, u, v, n, tint, gain) => { const q = BR.INK[id]; m.mat(0, tint, gain); m.card(a, u, v, n, [q[0] / 2048, (q[1] + q[3]) / 2048, (q[0] + q[2]) / 2048, q[1] / 2048]); };   // see build.js
 
   // A red cupboard on the wall with a hose rolled up behind the glass. P, D: as in ramp; u: its middle; c, sg: the wall and the side it hangs on
-  function hose(g, P, D, u, c, sg) {
-    const q = P(u, 0, c), n = D(0, 0, sg), f = S.frame(q[0], q[2], n[0], n[2]), W = 0.36, y0 = 0.86, y1 = 1.66, RED = [0.72, 0.05, 0.035];
-    g.mat(T.PAINT, RED); S.bar(g, f, -W, W, y0, y1, 0, 0.17); g.mat(T.PAINT, [0.09, 0.09, 0.095]); S.rect(g, f, -W + 0.06, y0 + 0.06, W - 0.06, y1 - 0.06, 0.173);
-    const ring = (r, t, col) => { g.mat(T.PAINT, col); const o = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.283185307; o.push(f.p(Math.cos(a) * r, 1.26 + Math.sin(a) * r, 0.186)); } g.tube(o, t, 6); };
-    g.fine = true; for (const [r, t, col] of [[0.255, 0.017, [0.80, 0.77, 0.68]], [0.215, 0.019, [0.72, 0.69, 0.60]], [0.17, 0.019, [0.80, 0.77, 0.68]], [0.125, 0.019, [0.72, 0.69, 0.60]], [0.075, 0.022, RED]]) ring(r, t, col);
-    g.mat(T.METAL, STEEL); S.bar(g, f, W - 0.10, W - 0.075, 1.18, 1.34, 0.173, 0.20); g.mat(T.PAINT, RED); for (const e of [-W, W - 0.05]) S.bar(g, f, e, e + 0.05, y0, y1, 0.17, 0.195); for (const e of [y0, y1 - 0.05]) S.bar(g, f, -W + 0.05, W - 0.05, e, e + 0.05, 0.17, 0.195); g.fine = false;
-  }
+  function hose(g, m, P, D, u, c, sg, seed) { const q = P(u, 0, c), n = D(0, 0, sg); BR.bureau.reel(g, m, S.frame(q[0], q[2], n[0], n[2]), 0.86, seed, 0.85); }      // as BR.bureau.reel draws it, a fire extinguisher beside it
   // What hangs on a bare wall. q: a frame on that wall, its u = 0 where the thing is; lid: the ceiling; r: its dice
   function fitting(g, m, q, kind, lid, r) {
     const PALE = [0.60, 0.62, 0.62], tube = (pts, rad, n = 8) => g.tube(pts.map(p => q.p(...p)), rad, n), bar = (...a) => S.bar(g, q, ...a), flat = (u0, y0, u1, y1, o) => g.quad(q.p(u0, y0, o), q.p(u1, y0, o), q.p(u1, y1, o), q.p(u0, y1, o), q.n, [[u0, y0], [u1, y0], [u1, y1], [u0, y1]]);
@@ -187,7 +181,7 @@ BR.module(function (BR) {
         const next = BR.BAND[no], u = 14.2, o = c + sg * 0.007, at = P(u, 0, o), f = S.frame(at[0], at[2], D(0, 0, sg)[0], D(0, 0, sg)[2]), h = 1.84, d = D(1 / q, k / q, 0), e = D(-k / q, 1 / q, 0), a = P(u - 2.35, h - 0.12, o); g.mat(T.PAINT, next); S.digit(g, no + 1, f, 0, h - 0.36, 0.72);
         mark(m, 'arrow', a.map((x, i) => x - e[i] * 0.34), e.map(x => x * 0.68), d.map(x => x * 1.55), D(0, 0, sg), next.map(x => Math.min(1.27, x * 1.3)), 0.2);
       }
-      if (!first && luck(41 + sg) < 0.5) hose(g, P, D, 3 + 9 * luck(43 + sg), c, sg);
+      if (!first && luck(41 + sg) < 0.5) hose(g, m, P, D, 3 + 9 * luck(43 + sg), c, sg, luck(47 + sg));
     }
     if (last) {                                          // and at the back, under its upper end, the number of this floor
       const F = P(len, 0, (c0 + c1) / 2), f = S.frame(F[0], F[2], D(1, 0, 0)[0], D(1, 0, 0)[2]), W = (c1 - c0) / 2; for (const [h0, h1, t] of [[0, 0.14, [0.10, 0.10, 0.105]], [0.14, 1.16, band], [1.16, 1.24, [0.92, 0.92, 0.90]]]) { g.mat(T.PAINT, t); S.rect(g, f, -W, h0, W, h1, 0.004); }
@@ -278,7 +272,7 @@ BR.module(function (BR) {
       g.mat(T.METAL, STEEL); for (let i = 0; i <= 4; i++) S.bar(g, f, -W + i * pane - 0.035, -W + i * pane + 0.035, 0, H, 0.05, 0.085); S.bar(g, f, -W, W, H - 0.03, H + 0.05, 0.05, 0.09); S.bar(g, f, -W, W, 0, 0.10, 0.05, 0.08); for (const u of [-0.16, 0.16]) S.bar(g, f, u - 0.016, u + 0.016, 0.78, 1.42, 0.12, 0.15); g.fine = true; for (const u of [-0.16, 0.16]) for (const y of [0.84, 1.36]) S.bar(g, f, u - 0.012, u + 0.012, y - 0.012, y + 0.012, 0.05, 0.13); g.fine = false;
       g.mat(T.PAINT, [0.22, 0.23, 0.25]); S.bar(g, f, -W - 0.3, W + 0.3, 2.44, 2.56, 0, 0.85); g.mat(T.PAINT, [0.16, 0.17, 0.19]); S.bar(g, f, -1.40, 1.40, 2.56, 3.05, 0.70, 0.84); g.mat(T.PAINT, [0.84, 0.90, 1.0], 0.95, 3); S.rect(g, f, -1.35, 2.59, 1.35, 3.02, 0.845); words(f, 'shops', 0, 2.805, 1.70, 0.425, 0.849, [0.02, 0.06, 0.30]);   // at the front of the canopy, or it hides the sign from everybody who comes near
       { const [a, , b] = f.p(0, 0, 0.95); mark(m, 'patch', [a - f.ux * 1.5 - f.nx * 0.6, 0.007, b - f.uz * 1.5 - f.nz * 0.6], [f.ux * 3, 0, f.uz * 3], [f.nx * 1.2, 0, f.nz * 1.2], [0, 1, 0], [0.50, 0.50, 0.50], 0); g.mat(T.METAL, [0.42, 0.42, 0.40]); S.bar(g, f, -1.40, 1.40, 0, 0.012, 0.42, 1.48); g.mat(T.PLUSH, [0.085, 0.085, 0.092]); S.bar(g, f, -1.36, 1.36, 0.012, 0.020, 0.46, 1.44); }   // a mat in its frame
-      g.mat(T.PAINT, [0.86, 0.60, 0.06]); S.bar(g, f, 3.78, 4.32, 0, 1.55, 0, 0.42); g.mat(T.PAINT, [0.09, 0.10, 0.11]); S.bar(g, f, 3.84, 4.26, 0.86, 1.47, 0.42, 0.43); g.mat(T.PAINT, [0.42, 0.95, 0.80], 1.7, 3); S.rect(g, f, 3.90, 1.16, 4.20, 1.40, 0.434); g.mat(T.PAINT, [0.02, 0.02, 0.02]); S.rect(g, f, 3.93, 1.00, 4.07, 1.02, 0.434); g.mat(T.METAL, STEEL); S.rect(g, f, 4.11, 0.95, 4.21, 1.06, 0.434); g.mat(T.PAINT, [0.12, 0.13, 0.14]); S.bar(g, f, 3.90, 4.20, 0.30, 0.52, 0.42, 0.44);
+      { const c = f.p(4.05, 0, 0); BR.bureau.pay(g, m, S.frame(c[0], c[2], f.nx, f.nz)); }
       for (const u of [-3.45, 3.3]) { const [x, , z] = f.p(u, 0, 0.42); g.mat(T.PAINT, [0.72, 0.71, 0.68]); g.lathe(x, z, [[0.20, 0], [0.28, 0.50], [0.30, 0.50], [0.30, 0.55], [0.25, 0.55], [0.24, 0.47]], 20); g.mat(T.STONE, [0.20, 0.15, 0.11]); g.disc([x, 0.47, z], [0, 1, 0], 0.245, 16);
         const k = new BR.Rng(Math.round((x + ox) * 91 + (z + oz) * 57) + s); for (let i = 0; i < 9; i++) { const a = k.f() * 6.283, l = k.range(0.35, 0.95), o = k.range(0.02, 0.15), h = k.range(0.35, 1.0), X = Math.cos(a), Q = Math.sin(a); g.mat(T.PLUSH, k.pick([[0.30, 0.22, 0.12], [0.24, 0.17, 0.10], [0.36, 0.29, 0.15]])); g.tube([[x + X * o, 0.45, z + Q * o], [x + X * (o + l * 0.12), 0.47 + h * 0.55, z + Q * (o + l * 0.12)], [x + X * (o + l * 0.34), 0.47 + h * 0.82, z + Q * (o + l * 0.34)], [x + X * (o + l * 0.55), 0.47 + h * (0.82 - l * 0.35), z + Q * (o + l * 0.55)]], v => 0.010 * (1.15 - v), 5); } }   // whatever grew in them has dried up
     }
