@@ -12,7 +12,7 @@ BR.module(function (BR) {
     constructor(world) { this.world = world; this.trains = []; this.R = null; this.t = 0; this.cues = []; this.near = null; this.leaving = null; this.calls = new Map(); this.sway = 0; this.aboard = null; this.passed = -1; this.next = 0; this.words = new Map(); this.shapes = new Map(); }
     get game() { return this.world.tickets.game; }
     clear() { this.rest(); for (const g of this.words.values()) g.dispose(); this.words.clear(); if (this.named !== BR.getSeed()) { this.named = BR.getSeed(); for (const [k, q] of this.shapes) if (/^in(k)?,/.test(k)) { q.all.dispose(); q.few.dispose(); this.shapes.delete(k); } } }      // the cars carry a plan of the line, and every maze has its own
-    rest() { for (const t of this.trains) for (const u of t.units || []) for (const p of u.parts) p.m.removeFromParent(); this.trains = []; this.R = null; this.aboard = null; BR.rides = null; this.near = null; this.sway = 0; this.safe = null; }
+    rest() { for (const t of this.trains) for (const u of t.units || []) for (const p of u.parts) p.m.removeFromParent(); for (const t of this.trains) for (const o of t.lost || []) if (o.m) { o.m.removeFromParent(); if (o.blot) o.blot.removeFromParent(); } this.trains = []; this.R = null; this.aboard = null; BR.rides = null; this.near = null; this.sway = 0; this.safe = null; }
 
     // ---- shapes, made once ---------------------------------------------------------------------
     // All of it, and what is left of it from further away
@@ -22,12 +22,15 @@ BR.module(function (BR) {
 
     // ---- what comes with a piece of the station ------------------------------------------------
     arrive(c, list, X, Y, Q) {
-      const W = this.world, S = W.view.stage, add = (geo, mat, order, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; m.userData.reach = reach; S.add(m); c.meshes.push(m); return m; }, surface = W.view.surface, glass = W.view.glass; if (!list.length) return; const r = c.metro = { steps: [], doors: [], arms: [], lifts: [], boards: [], leaves: [] };
+      const W = this.world, S = W.view.stage, add = (geo, mat, order, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; m.userData.reach = reach; S.add(m); c.meshes.push(m); return m; }, surface = W.view.surface, glass = W.view.glass; if (!list.length) return; const r = c.metro = { steps: [], doors: [], arms: [], lifts: [], boards: [], leaves: [], signals: [], drops: [], phones: [] };
       for (const t of list) {
         const x = X + t.x, z = Q + t.z;
         if (t.kind === 'steps') { const m = add(this.shape('steps,' + (t.foot ? 1 : 0) + (t.n ? ',' + t.n : '')).all, surface, 0, 95), a = t.turn || 0; m.position.set(x, Y + t.y, z); m.rotation.y = a; r.steps.push({ m, x, y: Y + t.y, z, run: t.run, dx: Math.sin(a), dz: Math.cos(a) }); }
         else if (t.kind === 'stair') { const m = add(this.shape('stair' + (t.n ? ',0,' + t.n : '')).all, surface, 0, 95); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn || 0; }
         else if (t.kind === 'psd') for (const e of [-1, 1]) { const m = add(this.row(e, t.sg, t.from, t.to, false), surface, 0, 110), g = add(this.row(e, t.sg, t.from, t.to, true), glass, 2, 80); for (const o of [m, g]) { o.position.set(x, Y, z); r.doors.push({ m: o, z, e, sg: t.sg }); } }
+        else if (t.kind === 'drop') { const m = add(this.shape('drop').all, surface, 0, 26); m.position.set(x, Y + t.top, z); r.drops.push({ m, x, z, y: Y, top: t.top, low: t.low, at: t.at, was: 9 }); }
+        else if (t.kind === 'phone') r.phones.push({ x, z, s: c.s, id: t.id });
+        else if (t.kind === 'signal') { const m = add(this.shape('signal,' + (t.red ? 'red' : 'green')).all, surface, 0, 110); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn; m.userData.gone = t.red; r.signals.push({ m, z, d: t.d, red: t.red }); }
         else if (t.kind === 'leaf') { const m = add(this.shape(`leaf,${t.k},${t.service ? 1 : 0}`).all, surface, 0, 60); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn; m.userData.leaf = true; r.leaves.push({ m, k: t.k, turn: t.turn, x, z }); }
         else if (t.kind === 'arm') { const m = add(this.shape('arm').all, surface, 0, 45); m.rotation.order = 'ZYX'; m.position.set(x, Y + 0.86, z); r.arms.push({ m, x, z, a: 0, v: 0 }); }
         else if (t.kind === 'lift') { const m = add(this.say([]), W.view.marks, 1, 30); m.position.set(x + t.nx * 0.053, Y + 2.375, z + t.nz * 0.053); m.rotation.y = Math.atan2(t.nx, t.nz); r.lifts.push({ m, x, z, nx: t.nx, nz: t.nz, s: c.s, no: t.no, top: t.top, id: Math.round(x) + ',' + Math.round(z) + ',' + c.s, text: null }); }
@@ -46,7 +49,16 @@ BR.module(function (BR) {
       this.R = M.ring(); const L = this.R.length, n = Math.max(3, Math.round(L / 430)), order = ['long', 'blue', 'long', 'green'], here = M.place(Math.floor(p.z / SIDE)), st = here.st || here.to, c = M.middle(st, p.z); this.trains = []; this.passed = -1;
       // One is just coming in when somebody arrives, one towards the other side a little later
       for (const d of [1, -1]) for (let i = 0; i < n; i++) { const kind = order[(i + (d > 0 ? 0 : 1) + (this.R.seed & 1)) % 4], K = KIND[kind], t = { d, kind, K, x: MID - d * TRACK, len: K.cars * CAR, z: mod(c - d * ((d > 0 ? 235 : 520) + i * L / n), L), v: FAST, state: 'run', t: 0, open: 0, to: 0, sides: [0, 0], ends: [], units: null, honk: 0, no: 101 + i * 7 + (d > 0 ? 0 : 3) }; t.to = this.ahead(t); this.trains.push(t); }
+      { const r = new Rng(hash(5, 17, this.R.seed)), free = this.trains.slice(), take = () => free.splice(r.int(free.length), 1)[0]; for (const what of ['ball', 'can', 'umbrella', 'paper', 'can', 'paper']) { const t = free.length ? take() : r.pick(this.trains), k = r.chance(0.5) ? 1 : -1, z = (r.int(t.K.cars) - (t.K.cars - 1) / 2) * CAR; (t.lost || (t.lost = [])).push(what === 'paper' ? { what, x: k * 1.06, y: 0.446, z: z + 1.45 + r.f() * 1.6, turn: r.f() * 6 } : what === 'umbrella' ? { what, x: k * 0.775, y: 0.004, z: z + 3.40, turn: k > 0 ? 0 : Math.PI } : { what, x: r.range(-0.5, 0.5), z: z + r.range(-4, 4), r: what === 'ball' ? 0.17 : 0.0335, y: 0, v: 0, vx: 0, roll: 0 }); } }      // forgotten things: one ball in the whole ring
       BR.rides = this;
+    }
+    // What can roll does so while the train pulls or brakes, and when somebody walks into it
+    tumble(t, dt, p, inside) {
+      for (const o of t.lost) {
+        if (!o.r) continue; const pull = -t.d * (t.acc || 0) * (o.what === 'ball' ? 0.62 : 0.55), drag = o.what === 'ball' ? 0.16 : 0.24, z = t.shown + o.z; if (Math.abs(o.v) < 0.02 && Math.abs(pull) < drag) o.v = 0; else { o.v += pull * dt; const s = Math.sign(o.v), n = Math.abs(o.v) - drag * dt; o.v = n > 0 ? s * n : 0; } o.vx *= Math.exp(-dt * 1.8);
+        if (inside) { const dx = t.x + o.x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), near = o.r + 0.26; if (d < near && d > 1e-3) { const w = Math.hypot(p.vx, p.vz) * 1.05 + 0.25; o.v = dz / d * w; o.vx = dx / d * w * 0.7; o.z += dz / d * (near - d); if (!o.hit || this.t - o.hit > 0.4) this.cues.push({ kind: 'nudge', x: t.x + o.x, z, soft: o.what === 'ball' }); o.hit = this.t; } }
+        o.z += o.v * dt; o.x += o.vx * dt; const X = 0.82 - o.r; if (Math.abs(o.x) > X) { o.x = Math.sign(o.x) * X; o.vx *= -0.4; } const end = t.K.long ? t.len / 2 - 0.9 : CAR / 2 - 0.36, c = t.K.long ? 0 : Math.round(o.z / CAR) * CAR, e = o.z - c; if (Math.abs(e) > end - o.r) { o.z = c + Math.sign(e) * (end - o.r); if (Math.abs(o.v) > 0.35 && inside) this.cues.push({ kind: 'nudge', x: t.x + o.x, z: t.shown + o.z, soft: o.what === 'ball' }); o.v *= -0.35; } o.roll += o.v * dt / o.r;
+      }
     }
     centre(i) { return (this.R.list[i].at + 1.5) * SIDE; }
     ahead(t) { let best = 0, bd = 1e9; this.R.list.forEach((q, i) => { const d = mod(t.d * (this.centre(i) - t.z), this.R.length); if (d > 1 && d < bd) { bd = d; best = i; } }); return best; }
@@ -55,7 +67,7 @@ BR.module(function (BR) {
 
     // Before anybody moves: the trains go on, and take along who is in them
     advance(dt, p) {
-      if (BR.getLevel() !== 2) { if (this.R) this.rest(); this.world.view.U.uBend.value.set(0, 0, 1, 0); this.world.view.U.uRide.value.w = 0; this.stand(dt, p); this.fade(dt); return; } if (!this.R || this.R.seed !== BR.getSeed()) this.begin(p); dt = Math.min(dt, 0.1); this.t += dt;
+      if (BR.getLevel() !== 2) { if (this.R) this.rest(); this.world.view.U.uBend.value.set(0, 0, 1, 0); this.world.view.U.uRide.value.w = this.world.view.U.uLead.value.z = 0; this.stand(dt, p); this.fade(dt); return; } if (!this.R || this.R.seed !== BR.getSeed()) this.begin(p); dt = Math.min(dt, 0.1); this.t += dt;
       { const lost = p.room().rock || p.y < -2.5; if (!lost && p.onGround) this.safe = [p.x, p.y, p.z, p.s]; else if (lost && this.safe && Math.hypot(this.safe[0] - p.x, this.safe[2] - p.z) < 60) { [p.x, p.y, p.z, p.s] = this.safe; p.vx = p.vy = p.vz = 0; p.vault = null; } }      // whoever has squeezed into the earth between two walls, as a wild jump from a gallery now and then does, stands where they stood before
       const L = this.R.length, power = this.game && this.game.power < 0.3; let on = null;
       for (const t of this.trains) {
@@ -69,8 +81,10 @@ BR.module(function (BR) {
         } else {
           const D = mod(t.d * (this.centre(t.to) - t.z), L), go = D > L - 2 ? 0 : D; let top = Math.min(FAST, Math.sqrt(2 * BRAKE * go) + 0.02, Math.sqrt(2 * BRAKE * Math.max(0, this.room(t)))), pull = PULL; const w = this.blocked(t, p, zi); if (w < 1e8) { const b = Math.sqrt(2 * 2.2 * Math.max(0, w)); if (b < top) { top = b; if (t.v > 2 && this.t - t.honk > 14) { t.honk = this.t; this.cue('horn', t); } } } if (power) top = Math.min(top, 1.5);
           const was = t.v; t.v = t.v > top ? Math.max(top, t.v - 2.4 * dt) : Math.min(top, t.v + pull * dt); let s = t.v * dt; if (go < 0.06 && t.v < 0.5) { s = go; t.v = 0; t.state = 'stay'; t.t = 0; const q = this.R.list[t.to]; t.sides = q.style === 1 ? [1, 1] : t.d > 0 ? [0, 1] : [1, 0]; } else s = Math.min(s, go || s);      // the platform lies towards the middle of the station; in the blue ones there is one on either side
+          if (inside && !this.world.calm) { if (go < 170 && go > 60 && t.told !== t.to) { t.told = t.to; this.cues.push({ kind: 'tell', x: t.x, z: p.z + 3 }); } }
           t.acc = (t.v - was) / Math.max(dt, 1e-3); t.z = mod(t.z + t.d * s, L); t.shown = zi + t.d * s; if (inside) p.z += t.d * s; else if (above) p.z += t.d * s;
         }
+        if (t.lost && t.units) this.tumble(t, dt, p, inside);
         // the doors between the short cars open for whoever comes near
         if (!t.K.long) for (let j = 1; j < t.K.cars; j++) { const z = t.shown + (j - t.K.cars / 2) * CAR, want = inside && Math.abs(p.z - z) < 1.75 ? 1 : 0, o = t.ends[j] || 0, n = clamp(o + (want ? dt : -dt) / 0.45, 0, 1); if (want && o === 0) this.cues.push({ kind: 'slide', x: t.x, z, d: 0 }); t.ends[j] = n; }
       }
@@ -123,13 +137,15 @@ BR.module(function (BR) {
         if (!K.long) for (const e of [-1, 1]) if (e < 0 ? i > 0 : i < K.cars - 1) add('between,' + t.kind, s, 0, { end: e, dz: e * (M.ends(K) - 0.02), joint: e < 0 ? i : i + 1, inner: true });
         for (const e of [-1, 1]) { const m = new THREE.Mesh(this.say([]), W.view.marks); m.renderOrder = 1; m.visible = false; S.add(m); parts.push({ m, led: true, inner: true, close: 24, dx: 0, y: K.long ? 2.143 : 2.130, turn: e > 0 ? Math.PI : 0, dz: e * (M.ends(K) - (K.long ? 0.40 + 0.0590 : 0.05 + 0.0630)) }); }      // the letters that run on over the end of every car
         return { parts, z: (i - (K.cars - 1) / 2) * CAR };
-      });
+      }); for (const o of t.lost || []) { const m = o.m = new THREE.Mesh(this.shape('lost,' + o.what).all, W.view.surface); m.visible = false; if (o.r) { m.rotation.order = 'YXZ'; const b = o.blot = new THREE.Mesh(W.shape('blot'), W.view.marks); b.renderOrder = 1; b.visible = false; b.scale.set(o.r * 3.4, 1, o.r * 3.4); S.add(b); } S.add(m); }
     }
     show(p) {
-      { let best = null, bd = 90; for (const t of this.trains) { const d = this.aboard === t ? -1 : Math.max(0, Math.abs(t.shown - p.z) - t.len / 2) + Math.abs(t.x - p.x) * 0.2; if (d < bd) { bd = d; best = t; } } const U = this.world.view.U; if (best) U.uRide.value.set(best.x, best.shown, best.len / 2, 0.95 * U.uPower.value); else U.uRide.value.w = 0; }
+      { let best = null, bd = 90; for (const t of this.trains) { const d = this.aboard === t ? -1 : Math.max(0, Math.abs(t.shown - p.z) - t.len / 2) + Math.abs(t.x - p.x) * 0.2; if (d < bd) { bd = d; best = t; } } const U = this.world.view.U; if (best) { U.uRide.value.set(best.x, best.shown, best.len / 2, 0.95 * U.uPower.value); } else U.uRide.value.w = 0;
+        let lead = null, ld = 150; for (const t of this.trains) { const f = t.shown + t.d * t.len / 2, d = Math.abs(f - p.z) + (Math.abs(t.x - p.x) > 9 ? 30 : 0); if (d < ld) { ld = d; lead = t; } } if (lead) U.uLead.value.set(lead.shown + lead.d * (lead.len / 2 + 0.4), lead.d, 1.1, lead.x); else U.uLead.value.z = 0; }
       const seen = this.world.seen, up = p.s > 0, all = this.world.all || !seen;
       for (const t of this.trains) {
         const near = Math.abs(t.shown - p.z) < t.len / 2 + SEEN && p.s < 6; if (near && !t.units) this.build(t); if (!t.units) continue;
+        for (const o of t.lost || []) { const z = t.shown + o.z; o.m.visible = near && Math.abs(z - p.z) < 32 && p.s < 2; o.m.position.set(t.x + o.x, o.r ? o.r + 0.005 : o.y, z); if (o.r) { o.m.rotation.x = o.roll; o.blot.visible = o.m.visible; o.blot.position.set(t.x + o.x, 0.009, z); } else o.m.rotation.y = o.turn; }
         for (const u of t.units) {
           const z = t.shown + u.z, d = Math.abs(z - p.z), cx = t.x > MID ? 1 : 0, on = near && d < SEEN && (!up || all || [-6, 6].some(e => seen.has(cx + ',' + Math.floor((z + e) / CHUNK) + ',0')));
           for (const q of u.parts) { const m = q.m; m.visible = on && !(q.inner && d > (q.close || 80) + (q.close ? CAR / 2 : 0)); if (!m.visible) continue; if (q.led) { m.position.set(t.x, q.y, z + q.dz); m.rotation.y = q.turn; if (q.fixed) { if (d > 60) m.visible = false; } else m.geometry = this.led(t); continue; } const slide = q.e && t.sides[q.side > 0 ? 1 : 0] ? q.e * t.open * (OPEN - 0.05) : 0; m.position.set(t.x + (q.end ? 0.80 * (t.ends[q.joint] || 0) : 0), 0, z + q.dz + slide); if (q.turn) m.rotation.y = q.turn; m.geometry = d < (q.inner ? 26 : 34) ? q.q.all : q.q.few; }
@@ -144,9 +160,16 @@ BR.module(function (BR) {
       for (const c of this.world.chunks.values()) {
         const r = c.metro; if (!r || c.off) continue; for (const q of r.steps) if (q.run) { const f = q.run > 0 ? this.belt : 1 - this.belt; q.m.position.set(q.x + q.dx * f * 0.4, q.y + f * 0.2, q.z + q.dz * f * 0.4); }
         for (const q of r.doors) { const st = M.place(Math.floor((q.z + 1) / SIDE)).st, o = st ? this.screens(st.i, q.sg > 0 ? 1 : 0) : 0, k = o * o * (3 - 2 * o); q.m.position.z = q.z + q.e * k * 0.66; }
+        if (tick) for (const q of r.phones) {              // it rings when somebody has been near for a while, and gives up in the end
+          const d = Math.hypot(q.x - p.x, q.z - p.z), near = c.s === p.s && d < 34, R = this.ringing; if (R && R.id === q.id) { if (this.t > R.end || !near) { this.ringing = null; this.quiet = this.t + 140 + hash01(Math.floor(this.t), 1, 79) * 200; } else if (this.t > R.next) { R.next = this.t + 4; this.cues.push({ kind: 'ring', x: q.x, z: q.z }); } } else if (near && !R) { if (this.quiet === undefined) this.quiet = this.t + 14; else if (this.t > this.quiet) this.ringing = { id: q.id, next: this.t, end: this.t + 26 }; }
+        }
+        for (const q of r.drops) {                         // it gathers under the ceiling, lets go, and is in the bucket
+          const T = 2.6, u = mod(this.t + q.at, T), fall = u - 1.7, y = fall < 0 ? q.top : q.top - 4.9 * fall * fall, k = fall < 0 ? Math.min(1, u / 1.5) : 1; q.m.userData.gone = y < q.low; q.m.scale.set(k * (fall > 0.05 ? 0.8 : 1), k * (fall > 0.05 ? 1.7 : 1), k * (fall > 0.05 ? 0.8 : 1)); q.m.position.y = q.y + y; if (y < q.low && q.was >= q.low && Math.hypot(q.x - p.x, q.z - p.z) < 26 && c.s === p.s) this.cues.push({ kind: 'drip', x: q.x, z: q.z }); q.was = y;
+        }
         for (const q of r.arms) {                          // it turns while somebody goes through, and falls into place behind them
           const dx = p.x - q.x - 0.32, dz = p.z - q.z; if (p.s === c.s && Math.abs(dx) < 0.36 && Math.abs(dz) < 0.75) { const v = p.vz * 2.4; q.a += v * dt; if (Math.floor(q.a / 2.0944) !== Math.floor((q.a - v * dt) / 2.0944)) this.cues.push({ kind: 'arm', x: q.x, z: q.z }); } else { const to = Math.round(q.a / 2.0944) * 2.0944; q.a += (to - q.a) * Math.min(1, dt * 9); } q.m.rotation.set(q.a + Math.PI, 0, 0);
         }
+        if (tick && this.R && r.signals.length) for (const q of r.signals) { const L = this.R.length, busy = this.trains.some(t => t.d === q.d && mod(q.d * (t.z - q.z) + t.len / 2, L) < 330 + t.len); q.m.userData.gone = busy !== q.red; }      // red as long as a train is on the piece of line behind it
         if (tick && this.R) { for (const q of r.lifts) { const s = this.floorOf(q); if (s !== q.text) { q.text = s; q.m.geometry = this.say([[s, 0, 0, 0.10, [1.27, 0.35, 0.05, 6.5]]]); } } for (const q of r.boards) { const s = this.due(q.st, q.d); if (s !== q.text) { q.text = s; const nx = this.R.list[mod(q.st + q.d, this.R.list.length)]; q.m.geometry = this.say([[`Próxima: ${nx.name}`, -0.52, 0.13, 0.060, [1.10, 1.14, 1.2, 6.5], -1, 1.04], ['Próximo trem', -0.52, 0.02, 0.050, [0.75, 0.85, 1.1, 5.5], -1], [s, 0.52, -0.135, 0.110, [1.27, 0.85, 0.10, 7.0], 1]]); } } }
       }
     }
@@ -167,11 +190,13 @@ BR.module(function (BR) {
     reach(p) {
       if (this.leaving) return null; const look = (x, z, d) => d < 0.6 || ((x - p.x) * -Math.sin(p.yaw) + (z - p.z) * -Math.cos(p.yaw)) / d > 0.3; let best = null, bd = 1.7;
       if (BR.getLevel() === 2) for (const c of this.world.chunks.values()) if (c.metro && c.s === p.s) for (const q of c.metro.lifts) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && look(q.x, q.z, d)) { bd = d; best = { kind: 'lift', q }; } }
+      if (BR.getLevel() === 2) for (const c of this.world.chunks.values()) if (c.metro && c.s === p.s) for (const q of c.metro.phones) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < Math.min(bd, 1.25) && look(q.x, q.z, d)) { bd = d; best = { kind: 'phone', q }; } }
       for (let bz = Math.floor((p.z - 2) / SIDE); bz <= Math.floor((p.z + 2) / SIDE); bz++) for (let bx = Math.floor((p.x - 2) / SIDE); bx <= Math.floor((p.x + 2) / SIDE); bx++) for (const g of BR.blockAt(bx, bz, p.s).gates || []) { if (g.kind === 'street' || this.world.passage.opens(bx * SIDE + g.x, bz * SIDE + g.z)) continue; const x = bx * SIDE + g.x, z = bz * SIDE + g.z, d = Math.hypot(x - p.x, z - p.z); if (Math.abs(p.y - p.s * RISE - (g.y || 0)) < 1.2 && d < bd && look(x, z, d)) { bd = d; best = { kind: 'gate', g }; } }
       return best;
     }
-    label(n) { if (n.kind === 'lift') return this.calls.has(n.q.id) ? 'Press it again' : 'Call the lift'; return BR.getLevel() === 2 ? 'Go out' : 'Take the metro'; }
+    label(n) { if (n.kind === 'phone') return this.ringing && this.ringing.id === n.q.id ? 'Answer' : 'Pick up the phone'; if (n.kind === 'lift') return this.calls.has(n.q.id) ? 'Press it again' : 'Call the lift'; return BR.getLevel() === 2 ? 'Go out' : 'Take the metro'; }
     act(n) {
+      if (n.kind === 'phone') { const rings = this.ringing && this.ringing.id === n.q.id, SAID = ['Nobody there. Only a train, far away.', 'A voice reads out the stations, one after the other, and begins again.', 'Somebody asks whether you are still on the line.', 'It was for somebody who stood here before you.']; this.ringing = null; if (rings) { this.quiet = this.t + 180 + hash01(Math.floor(this.t), 1, 79) * 200; this.said = ((this.said === undefined ? Math.floor(n.q.id * 4) : this.said) + 1) % 4; } this.cues.push({ kind: rings && this.said ? 'talk' : 'hook', x: n.q.x, z: n.q.z }); this.game.hint(rings ? SAID[this.said] : 'There is no dialling tone.'); return; }
       if (n.kind === 'lift') { const q = n.q, again = this.calls.has(q.id); this.calls.set(q.id, this.t); this.next = 0; this.cues.push({ kind: 'press', x: q.x, z: q.z }); this.game.hint(again ? 'It is still on its way.' : 'It is on its way.'); return; }
       this.cues.push({ kind: 'door', x: this.game.player.x, z: this.game.player.z }); if (BR.getLevel() === 2) this.up(n.g.st); else this.down(n.g);
     }
