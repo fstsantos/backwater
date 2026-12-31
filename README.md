@@ -18,7 +18,7 @@ To play from a phone on the same network, run `python3 -m http.server` here and 
 
 The game remembers, in your browser only, where you stopped: the menu offers to go on there. Add `?seed=anything` to the address (or use the menu) to walk the same maze again. "Wake up in" in the menu, or `?place=flood`, starts you in a particular kind of place: `yellow`, `flood`, `sea`, `cave`, `mint`, `violet`, `night`, `white`, `meadow`, `garage`, `street`, `bureau` (the public offices) or `metro` (before the entrance of a station).
 
-Beside the menu you see one of fifty pictures taken inside the game, a different one each time the page opens. You still wake up in the usual corridor.
+Beside the menu you see one of fifty-two pictures taken inside the game, a different one each time the page opens. You still wake up in the usual corridor.
 
 | Key | Action |
 | --- | --- |
