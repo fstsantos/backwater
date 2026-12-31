@@ -221,7 +221,7 @@ BR.module(function (BR) {
   function step(dt) {
     const t = game.time += dt, cam = view.camera;
     world.metro.advance(game.playing || game.manual ? dt : 0, player); if (game.playing) { player.update(dt, t); world.metro.watch(player); } else if (desk.film) desk.play(dt);
-    world.passage.step(player, game); player.place(cam, t);
+    world.passage.step(player, game, dt); player.place(cam, t);
     if (!game.playing && !game.started) { cam.rotation.y += (innerWidth > 736 ? 0.42 : 0) + (reduced ? 0 : Math.sin(t * 0.09) * 0.20); cam.rotation.x = reduced ? 0 : Math.sin(t * 0.07) * 0.03; }   // what there is to see is on the right, beside the menu
     const px = player.x, pz = player.z, near = player.room(), P = PLACES[near.theme], outside = near.theme === Z.MEADOW; where();
     world.radius = near.theme === Z.FLOOD || near.theme === Z.SEA || near.town || near.theme === Z.METRO ? 4 : 3; const L0 = near.town && BR.blockAt(Math.floor(px / SIDE), Math.floor(pz / SIDE), player.s).meadow; player.below = !!L0 && player.y < player.s * RISE - 1; player.indoors = !!L0 && BR.streets.indoors(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); view.edge = world.radius * BR.CHUNK - 3;

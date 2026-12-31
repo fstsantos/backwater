@@ -67,7 +67,7 @@ BR.module(function (BR) {
       this.down = fs(G.downFS, { tSrc: V(null), uPx: V(new THREE.Vector2()), uFirst: V(0) }); this.up = fs(G.upFS, { tSrc: V(null), tAdd: V(null), uPx: V(new THREE.Vector2()), uMix: V(1) });
       this.lens = fs(G.lensFS, { tSrc: V(null), tBloom: V(null), tWater: V(null), tNoise: V(null), tRays: V(null), uRays: V(0), uHalo: V(.21), uVig: V(1), uTime: V(0), uExp: V(1), uUnder: V(0), uTape: V(0), uFade: V(1), uAspect: V(1), uGlitch: V(0), uCrisp: V(0), uRes: V(new THREE.Vector2()), uTurn: V(new THREE.Vector2()) });
       this.U.uRoof = V(0); this.U.uRayS = V(0); this.shafts = fs(G.raysFS, this.U); this.sunny = null;   // sunny: { roof, s } under a skylight
-      this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0; this.more = [...this.lawns, this.beyond, this.rain].map(m => { const o = new THREE.Mesh(m.geometry, m.material); o.frustumCulled = false; o.renderOrder = m.renderOrder; o.visible = false; this.back.add(o); return o; });      // more: the lawns, the sky and the rain once again, for the other level   // open: how high the ceiling of the sea hangs, if that is where we are
+      this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0; this.shine = 1; this.drew = 0; this.more = [...this.lawns, this.beyond, this.rain].map(m => { const o = new THREE.Mesh(m.geometry, m.material); o.frustumCulled = false; o.renderOrder = m.renderOrder; o.visible = false; this.back.add(o); return o; });      // more: the lawns, the sky and the rain once again, for the other level   // open: how high the ceiling of the sea hangs, if that is where we are
       this.size = new THREE.Vector2(); this.targets = null; this.heaven = fs(G.skyFS, { uSun: this.U.uSun });
     }
 
@@ -130,12 +130,21 @@ BR.module(function (BR) {
     pass(mat, target) { this.quad.material = mat; this.renderer.setRenderTarget(target); this.renderer.render(this.flat, this.flatCam); }
     touch() { this.surface.uniformsNeedUpdate = this.marks.uniformsNeedUpdate = this.glass.uniformsNeedUpdate = this.water.uniformsNeedUpdate = this.copy.material.uniformsNeedUpdate = true; }
 
+    // The other level, with its own light and its own horizon, into the picture as it stands
+    beyond_(A, p, useMirror, plane) {
+      const { renderer: r, U } = this;
+      const keep = [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w]; this.bind(A.atlas); U.uCam.value.copy(this.eye.position); U.uReflOn.value = 0; U.uMirY.value = -1e6; U.uEdge.value = A.edge; U.uOpen.value = 0; U.uWide.value = A.wide; U.uWideS.value = A.wideS; U.uHome.value = A.home; U.uLawn.value = A.grass; U.uBend.value.w = 0; U.uRide.value.w = 0;
+      this.more.forEach((m, i) => { m.visible = A.grass >= 0 && (i !== 3 || U.uWx.value.x > 0.01); m.material.uniformsNeedUpdate = true; }); this.touch(); this.eye.updateMatrixWorld(); r.render(this.back, this.eye);
+      this.bind(this.atlas); U.uCam.value.copy(p); U.uReflOn.value = useMirror ? this.shine : 0; U.uMirY.value = plane; [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w] = keep; for (const m of this.more) m.material.uniformsNeedUpdate = true; this.touch();
+    }
+
     render(time) {
       const { renderer: r, U, camera: cam, mirror: m, targets: t } = this, p = cam.position; r.info.reset(); cam.updateMatrixWorld(); r.setClearColor(this.farCol, 1);
-      U.uTime.value = time % 3600; U.uEdge.value = this.edge; const plane = this.mirrorY; this.look(); const useMirror = this.mirrorOn && p.y > plane + 0.02 && (this.waterClose || this.frameNo - this.watch[0].last < 40); U.uMirY.value = plane;
+      // shine: what the floor of a level mirrors comes little by little after one has changed over to it; seen through an opening it mirrors nothing (passage.js)
+      this.shine = Math.min(1, this.shine + clamp(time - this.drew, 0, 0.1) / 0.7); this.drew = time; U.uTime.value = time % 3600; U.uEdge.value = this.edge; const plane = this.mirrorY; this.look(); const useMirror = this.mirrorOn && p.y > plane + 0.02 && (this.waterClose || this.frameNo - this.watch[0].last < 40); U.uMirY.value = plane;
       this.dust.visible = this.beyond.visible = this.rain.visible = false; this.rain.material.uniformsNeedUpdate = this.dust.material.uniformsNeedUpdate = this.beyond.material.uniformsNeedUpdate = true; U.uOpen.value = this.open; U.uWide.value = this.wide; U.uOpenS.value = this.openS; U.uWideS.value = this.wideS; U.uHome.value = this.home; if (this.open) r.setClearColor(this.farCol, 0);
       for (const l of this.lawns) { l.visible = false; l.material.uniformsNeedUpdate = true; } this.U.uLawn.value = this.grass; { const far = this.scale > 0.6 ? 24 : 14, l = this.lawns[1], n = Math.ceil(far / 0.18); l.material.uniforms.uTuft.value.x = n; l.material.uniforms.uTuft.value.w = this.U.uTurf.value = far; l.geometry.instanceCount = n * n; } this.U.uCut.value = this.samples ? 0.06 : 0.5;
-      if (useMirror) {                                      // the camera, reflected in the water
+      const hole = this.annex && this.annex.mask; if (hole) hole.visible = false; if (useMirror) {                                      // the camera, reflected in the water
         const e = cam.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], ux = e[4], uy = e[5], uz = e[6];
         m.position.set(p.x, 2 * plane - p.y, p.z); m.up.set(-ux, uy, -uz).normalize(); m.lookAt(p.x + dx, 2 * plane - p.y - dy, p.z + dz);
         m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.near = cam.near; m.far = cam.far; m.updateMatrixWorld();
@@ -144,14 +153,11 @@ BR.module(function (BR) {
         r.setRenderTarget(t.refl); r.clear(); r.render(this.scene, m); U.tRefl.value = t.refl.texture;
       }
       if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.rain.visible = U.uWx.value.x > 0.01 && this.grass >= 0 && !this.under; this.beyond.visible = this.open > 0 || this.wide > -1e4; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0; });
-      U.uCamW.value = this.camW; U.uPass.value = 0; U.uReflOn.value = useMirror ? 1 : 0; U.uCam.value.copy(p); U.tScene.value = U.tDepth.value = null; this.touch();
-      r.setRenderTarget(t.main); r.clear(); r.render(this.scene, cam);
+      U.uCamW.value = this.camW; U.uPass.value = 0; U.uReflOn.value = useMirror ? this.shine : 0; U.uCam.value.copy(p); U.tScene.value = U.tDepth.value = null; this.touch();
+      if (hole) hole.visible = this.annex.masked; const A = this.annex, far = () => this.beyond_(A, p, useMirror, plane); r.setRenderTarget(t.main); r.clear(); if (A && A.first) { const [x0, y0, x1, y1] = A.first, w = t.main.width, h = t.main.height, X = Math.floor(x0 * w), Y = Math.floor(y0 * h); if (x1 > x0 && y1 > y0) { t.main.scissor.set(X, Y, Math.ceil(x1 * w) - X, Math.ceil(y1 * h) - Y); t.main.scissorTest = true; r.setRenderTarget(t.main); far(); t.main.scissorTest = false; t.main.scissor.set(0, 0, w, h); r.setRenderTarget(t.main); } r.clearDepth(); }      // through a pair of doors: first what lies behind them, then this level round it (passage.js)
+      r.render(this.scene, cam);
       // The other level behind an opening: the same picture goes on, with a second pair of eyes that stands there as this one stands here. Whatever is nearer hides it as ever
-      if (this.annex) {
-        const A = this.annex, keep = [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w]; this.bind(A.atlas); U.uCam.value.copy(this.eye.position); U.uReflOn.value = 0; U.uMirY.value = -1e6; U.uEdge.value = A.edge; U.uOpen.value = 0; U.uWide.value = A.wide; U.uWideS.value = A.wideS; U.uHome.value = A.home; U.uLawn.value = A.grass; U.uBend.value.w = 0; U.uRide.value.w = 0;
-        this.more.forEach((m, i) => { m.visible = A.grass >= 0 && (i !== 3 || U.uWx.value.x > 0.01); m.material.uniformsNeedUpdate = true; }); this.touch(); this.eye.updateMatrixWorld(); r.render(this.back, this.eye);
-        this.bind(this.atlas); U.uCam.value.copy(p); U.uReflOn.value = useMirror ? 1 : 0; U.uMirY.value = plane; [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w] = keep; for (const m of this.more) m.material.uniformsNeedUpdate = true; this.touch();
-      }
+      if (A && !A.first) far();
 
       // water, over a copy of the finished rooms
       // From below only the water one is in oneself: that of a storey above lies behind its floor and walls, but far off and seen nearly edge on, single points of it came through them

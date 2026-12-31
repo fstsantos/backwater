@@ -17,7 +17,7 @@ BR.module(function (BR) {
   // Yellow: deep, glass doors along the platform. Blue: old, low and broad, open platforms on both sides of the trains. Green: a vault, lit from below
   const LOOK = BR.METRO = [
     { key: 'yellow', band: [0.93, 0.70, 0.045], ink: [0.05, 0.05, 0.055], wall: [T.STONE, [0.80, 0.745, 0.665]], floor: [T.DECK, [0.80, 0.82, 0.85]], top: [T.STONE, [0.70, 0.655, 0.59]], loud: [T.TILE, [0.10, 0.17, 0.34]], steel: [0.10, 0.10, 0.11], glow: [0.98, 1.0, 1.02] },
-    { key: 'blue', band: [0.088, 0.19, 0.60], ink: [0.95, 0.96, 1.0], wall: [T.STONE, [0.62, 0.60, 0.565]], floor: [T.DECK, [0.50, 0.485, 0.47]], top: [T.PAINT, [0.27, 0.275, 0.28]], loud: [T.TILE, [0.16, 0.30, 0.52]], steel: [0.16, 0.17, 0.18], glow: [0.92, 1.0, 1.04] },
+    { key: 'blue', band: [0.088, 0.19, 0.60], ink: [0.95, 0.96, 1.0], wall: [T.STONE, [0.62, 0.60, 0.565]], floor: [T.DECK, [0.50, 0.485, 0.47]], top: [T.PAINT, [0.40, 0.405, 0.41]], loud: [T.TILE, [0.16, 0.30, 0.52]], steel: [0.16, 0.17, 0.18], glow: [0.92, 1.0, 1.04] },
     { key: 'green', band: [0.088, 0.335, 0.165], ink: [0.95, 0.98, 0.95], wall: [T.STONE, [0.68, 0.66, 0.62]], floor: [T.DECK, [0.60, 0.575, 0.535]], top: [T.PAINT, [0.36, 0.52, 0.34]], loud: [T.TILE, [0.33, 0.245, 0.36]], steel: [0.13, 0.14, 0.13], glow: [1.0, 1.0, 0.94] },
   ];
   // What the stations are called, by what lies above them
@@ -145,8 +145,8 @@ BR.module(function (BR) {
 
   // What the rooms are lined with
   function line(r) {
-    const O = LOOK[r.style], hall = r.part === 'front' || r.part === 'gal'; r.band = O.band; r.bare = r.part === 'exit'; r.basin = [T.STONE, [0.20, 0.19, 0.18]]; r.sill = [T.PAINT, [0.55, 0.55, 0.54]]; r.floor = O.floor; r.top = r.part === 'well' ? O.top : hall ? [T.PAINT, [0.52, 0.52, 0.50]] : O.top;
-    r.walls = r.part === 'tunnel' || r.rock ? [[INF, T.STONE, [0.42, 0.40, 0.37]]] : hall ? [[0.14, T.PAINT, [0.16, 0.16, 0.17]], [2.5, ...O.loud], [INF, ...O.wall]] : [[INF, ...O.wall]]; r.under = r.walls[0].slice(1); r.base = null;
+    const O = LOOK[r.style], hall = r.part === 'front' || r.part === 'gal'; r.band = O.band; r.bare = r.part === 'exit'; r.basin = [T.STONE, [0.20, 0.19, 0.18]]; r.sill = [T.PAINT, [0.55, 0.55, 0.54]]; r.floor = O.floor; r.top = r.part === 'well' ? (r.style ? O.top : [T.PANEL, [0.92, 0.90, 0.86]]) : hall ? [T.PAINT, [0.52, 0.52, 0.50]] : O.top;
+    r.walls = r.part === 'tunnel' || r.rock ? [[INF, T.STONE, [0.42, 0.40, 0.37]]] : hall ? [[0.14, T.PAINT, [0.16, 0.16, 0.17]], [2.5, ...O.loud], [INF, ...O.wall]] : r.style === 1 && (r.part === 'hall' || r.part === 'well' && !r.k) ? [[0.14, T.PAINT, [0.16, 0.16, 0.17]], [2.38, ...O.loud], [2.46, T.PAINT, [0.86, 0.87, 0.88]], [INF, ...O.wall]] : [[INF, ...O.wall]]; r.under = r.walls[0].slice(1); r.base = null;
   }
 
   BR.metro = { ring, place, middle, base, line, lanes, flights, volumes, doorway, LOOK, MID, TRACK, HALFCAR, PIT, DOOR, CAR, EDGE, LIP, WALL, LANE, STEP, SPEED, FOOT };

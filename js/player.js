@@ -8,6 +8,7 @@ BR.module(function (BR) {
   // y0, y1: the heights it takes up, from the storey's floor
   const out = [0, 0];
   BR.push = function (nx, nz, s, r, y0, y1) {
+    const way = BR.hatch && BR.hatch(nx, nz, s, r); if (way) { out[0] = way[0]; out[1] = way[1]; return out; }      // in an open pair of doors that leads to another level (passage.js)
     const box = (ax, az, bx, bz) => {
       const cx = clamp(nx, ax, bx), cz = clamp(nz, az, bz), dx = nx - cx, dz = nz - cz, d2 = dx * dx + dz * dz; if (d2 >= r * r) return;
       if (d2 > 1e-9) { const d = Math.sqrt(d2); nx = cx + dx / d * r; nz = cz + dz / d * r; }

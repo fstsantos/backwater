@@ -404,7 +404,7 @@ BR.module(function (BR) {
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys); m.zone = 0; }
     if (K.garage) BR.garage.build(g, m, L, ox, oz, toys);
-    if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.gates) BR.metro.gates(g, m, L, ox, oz);
+    if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.gates) BR.metro.gates(g, m, L, ox, oz, toys);
     if (K.bureau) BR.bureau.build(g, m, L, ox, oz, toys); else if (K.totems) BR.bureau.lonely(g, m, L, ox, oz);
     if (L.meadow && L.meadow.lone) for (const p of L.meadow.lone) if (p.x >= ox && p.z >= oz && p.x < ox + CHUNK && p.z < oz + CHUNK) { m.zone = Z.MEADOW; for (const [x, z, w] of p.feet) blot(m, x - ox, p.y + 0.01, z - oz, w, w, 0.35); m.zone = 0; g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.lone(g, Object.assign({}, p, { x: p.x - ox, z: p.z - oz })); if (p.kind === 'swings') for (const i of [0, 1]) if (i !== p.over) { const a = i ? 0.85 : -0.85; toys.push({ kind: 'swing', look: 'belt', x: p.x - ox + a * Math.cos(p.turn), y: p.y + 2.25, z: p.z - oz + a * Math.sin(p.turn), turn: -p.turn, len: 1.75, tilt: p.hang[i], nudge: i === (p.over ? 0 : 1) ? 0.42 : 0 }); } }
     if (L.meadow && L.meadow.tower) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }

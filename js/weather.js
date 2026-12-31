@@ -34,7 +34,7 @@ BR.module(function (BR) {
 
       // The twelve nearest street lamps, the shader works them out one by one. Each has faded out by the time the thirteenth is as near, so that none ever goes on or off at once
       if (N > 0 && (this.next -= dt) < 0) {
-        this.next = 0.05; const me = door || player, list = [], bx = Math.floor(me.x / SIDE), bz = Math.floor(me.z / SIDE), s = door ? door.st.s : view.grass >= 0 ? view.grass : player.s;
+        this.next = 0.05; const me = door || player, list = [], bx = Math.floor(me.x / SIDE), bz = Math.floor(me.z / SIDE), s = door ? door.s : view.grass >= 0 ? view.grass : player.s;
         BR.inLevel(door ? 0 : BR.getLevel(), () => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const M = BR.town(bx + i, bz + j, s) && BR.blockAt(bx + i, bz + j, s).meadow; if (M && M.posts) for (const p of M.posts) { const x = (bx + i) * SIDE + p.x + p.nx * 1.38, z = (bz + j) * SIDE + p.z + p.nz * 1.38; list.push([x, s * RISE + 4.5, z, Math.hypot(x - me.x, z - me.z)]); } } });
         list.sort((a, b) => a[3] - b[3]); const far = Math.min(46, list.length > 12 ? list[12][3] : 46); U.uLamps.value.forEach((v, i) => (list[i] && list[i][3] < far ? v.set(list[i][0], list[i][1], list[i][2], 1 - BR.smooth(far - 10, far, list[i][3])) : v.set(0, -999, 0, 0)));
       }

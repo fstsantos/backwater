@@ -70,20 +70,29 @@ BR.module(function (BR) {
   }
   // Inside: at the top of the stairs, or before the doors
   function entry(st) { const z0 = M.middle(st, 0) - 1.5 * SIDE; return st.E ? { x: M.MID - M.LANE, z: z0 + (40 + 3 * st.E) * CELL - 0.5, s: st.up, yaw: 0, pitch: -0.12 } : { x: M.MID, z: z0 + 40 * CELL - HALF - 1.3, s: st.C, yaw: 0 }; }
-  function anywhere(n) {
-    const R = M.ring(), r = new Rng(hash(n, 9, R.seed)), st = r.pick(R.list), z0 = M.middle(st, 0) - 1.5 * SIDE, k = r.int(4), side = r.chance(0.5) ? 1 : -1;
-    if (k === 0) return { x: M.MID + side * 4.2, z: z0 + 3, s: 0, yaw: Math.PI }; if (k === 1) return { x: M.MID + side * 4.2, z: z0 + 48 * CELL - 3, s: 0, yaw: 0 }; if (k === 2) return { x: M.MID + side * ((st.style === 1 ? 10.8 : 14.4) - 0 + 3.4), z: z0 + 15.5 * CELL, s: st.C, yaw: Math.PI }; return { x: M.MID + side * 4.2, z: z0 + 30.5 * CELL, s: 0, yaw: 0 };
-  }
+  // Where one of the doors to anywhere leads: a door for the staff at one end of a platform. They hang there in every station, in a flat pier of their own
+  const SERVE = 4.2, PIER = 0.25;
+  function service(n) { const R = M.ring(), r = new Rng(hash(n, 9, R.seed)); return { st: r.pick(R.list), end: r.int(2), side: r.chance(0.5) ? 1 : -1 }; }
+  function anywhere(n) { const q = service(n), z0 = M.middle(q.st, 0) - 1.5 * SIDE; return { x: M.MID + q.side * SERVE, z: q.end ? z0 + 48 * CELL - PIER - 1.25 : z0 + PIER + 1.25, s: 0, yaw: q.end ? 0 : Math.PI }; }
 
   // ---- polygons --------------------------------------------------------------------------------
   const NAVY = [0.088, 0.11, 0.16], LEAF = [0.33, 0.38, 0.42];
   // Two leaves of grey steel with a pane in each, in a frame, and the sign over them. o: how far before the wall they stand
-  function doors(g, m, f, name, band, ink, service) {
-    g.mat(T.PAINT, [0.16, 0.17, 0.18]); for (const k of [-1, 1]) S.bar(g, f, k * 0.98 - 0.07, k * 0.98 + 0.07, 0, 2.34, 0, 0.12); S.bar(g, f, -1.05, 1.05, 2.24, 2.36, 0, 0.12); for (const k of [-1, 1]) {
-      const a = k > 0 ? 0.006 : -0.91, b = k > 0 ? 0.91 : -0.006, c = (a + b) / 2; g.mat(T.PAINT, service ? [0.46, 0.47, 0.46] : LEAF); S.bar(g, f, a, b, 0.01, 2.24, 0, 0.05); g.mat(T.PAINT, [0.012, 0.013, 0.015]); if (!service) S.rect(g, f, c - 0.17, 1.16, c + 0.17, 1.86, 0.052); g.mat(T.PAINT, [0.20, 0.21, 0.22]); if (!service) S.trim(g, f, [[c - 0.19, 1.14], [c + 0.19, 1.14], [c + 0.19, 1.88], [c - 0.19, 1.88]], 0.035, 0.062, true, 0.05);
-      g.mat(T.METAL, STEEL); g.tube([f.p(a + 0.08, 1.02, 0.05), f.p(a + 0.08, 1.02, 0.105), f.p(b - 0.08, 1.02, 0.105), f.p(b - 0.08, 1.02, 0.05)], 0.016, 7); g.mat(T.METAL, [0.60, 0.61, 0.62]); S.bar(g, f, a + 0.02, b - 0.02, 0.03, 0.24, 0.05, 0.053);
+  // The leaves themselves turn (passage.js): each is a toy with its hinge at (0, 0, 0)
+  function doors(g, m, f, name, band, ink, service, toys) {
+    g.mat(T.PAINT, [0.16, 0.17, 0.18]); for (const k of [-1, 1]) S.bar(g, f, k * 0.98 - 0.07, k * 0.98 + 0.07, 0, 2.34, 0, 0.12); S.bar(g, f, -1.05, 1.05, 2.24, 2.36, 0, 0.12); if (toys) for (const k of [-1, 1]) { const p = f.p(k * 0.91, 0, 0.05); toys.push({ kind: 'leaf', x: p[0], y: p[1], z: p[2], turn: Math.atan2(f.nx, f.nz), k, service: !!service }); }
+    const w = service ? 1.0 : 1.55; const day = g.zone === Z.MEADOW, k = day ? 0 : 1.3; if (day) { g.mat(T.PAINT, band); S.bar(g, f, -w, w, 2.46, 2.98, 0, 0.09); } else M.lit(g, f, -w, w, 2.47, 2.97, 0.087, band, k); g.mat(T.PAINT, [0.07, 0.07, 0.075]); S.bar(g, f, -w, w, 2.40, 2.44, 0, 0.095); M.sign(g, f, -w + 0.26, 2.72, 0.17, 0.094, ink, k); write(m, f, service ? 'Metrô' : name, -w + 0.55, service ? 2.66 : 2.71, service ? 0.17 : 0.155, 0.096, over(band, ink), -1, 2 * w - 0.7); if (!service) write(m, f, 'Metrô', -w + 0.55, 2.56, 0.085, 0.096, over(band, ink), -1);
+  }
+  // One leaf, hung at its edge: k 1 the right one, which reaches from 0 to the left, -1 the other. Its outer face lies at z = 0. Steel round a narrow pane, a bar to push on one side, a handle to pull on the other
+  function leaf(g, k, service) {
+    g.zone = Z.METRO; g.span = [0, 3]; const a = k > 0 ? -0.904 : 0, b = k > 0 ? 0 : 0.904, c = (a + b) / 2, d = 0.05, tone = service ? [0.46, 0.47, 0.46] : LEAF; g.mat(T.PAINT, tone); g.block(a, 0.012, -d, b, 2.236, 0);
+    for (const [z, n] of [[0, 1], [-d, -1]]) {
+      const f = S.frame(0, z, 0, n), e = n, C = c * e, A = Math.min(a * e, b * e), B = Math.max(a * e, b * e), edge = k > 0 ? a * e : b * e, q = Math.sign(C - edge); g.mat(T.METAL, [0.60, 0.61, 0.62]); S.bar(g, f, A + 0.02, B - 0.02, 0.03, 0.27, 0, 0.003); g.fine = true; g.mat(T.PAINT, [0.16, 0.17, 0.18]); for (const u of [A + 0.05, B - 0.05]) for (const y of [0.055, 0.245]) g.disc(f.p(u, y, 0.0035), f.n, 0.006, 6); g.fine = false;
+      if (!service) { g.mat(T.PAINT, [0.020, 0.024, 0.028]); S.rect(g, f, C - 0.15, 1.18, C + 0.15, 1.98, 0.002); g.mat(T.PAINT, [0.13, 0.14, 0.15]); S.trim(g, f, [[C - 0.17, 1.16], [C + 0.17, 1.16], [C + 0.17, 2.00], [C - 0.17, 2.00]], 0.04, 0.012, true, 0); g.fine = true; g.mat(T.PAINT, [0.10, 0.11, 0.12]); for (let i = 1; i < 6; i++) S.rect(g, f, C - 0.15 + i * 0.05 - 0.0012, 1.18, C - 0.15 + i * 0.05 + 0.0012, 1.98, 0.003); for (let i = 1; i < 16; i++) S.rect(g, f, C - 0.15, 1.18 + i * 0.05 - 0.0012, C + 0.15, 1.18 + i * 0.05 + 0.0012, 0.003); g.fine = false; }
+      if (n > 0) { const h = edge + q * 0.075; g.mat(T.METAL, STEEL); S.bar(g, f, h - 0.028, h + 0.028, 0.86, 1.22, 0, 0.004); g.tube([f.p(h, 0.90, 0.004), f.p(h, 0.90, 0.055), f.p(h, 1.18, 0.055), f.p(h, 1.18, 0.004)], 0.011, 8); if (service) { g.mat(T.PAINT, [0.02, 0.02, 0.022]); g.disc(f.p(h, 0.80, 0.003), f.n, 0.013, 10); } }
+      else { g.mat(T.PAINT, [0.10, 0.105, 0.11]); for (const u of [A + 0.08, B - 0.08]) S.bar(g, f, u - 0.035, u + 0.035, 0.96, 1.08, 0, 0.045); g.mat(T.METAL, STEEL); g.tube([f.p(A + 0.08, 1.02, 0.062), f.p(B - 0.08, 1.02, 0.062)], 0.017, 8); }
     }
-    const w = service ? 1.0 : 1.55; g.mat(T.PAINT, band); S.bar(g, f, -w, w, 2.46, 2.98, 0, 0.09); g.mat(T.PAINT, [0.07, 0.07, 0.075]); S.bar(g, f, -w, w, 2.42, 2.46, 0, 0.095); M.sign(g, f, -w + 0.26, 2.72, 0.17, 0.094, ink); write(m, f, service ? 'Metrô' : name, -w + 0.55, service ? 2.66 : 2.71, service ? 0.17 : 0.155, 0.096, over(band, ink), -1, 2 * w - 0.7); if (!service) write(m, f, 'Metrô', -w + 0.55, 2.56, 0.085, 0.096, over(band, ink), -1);
+    g.fine = true; g.mat(T.METAL, STEEL); for (const y of [0.22, 1.10, 1.98]) g.tube([[0, y - 0.05, 0.004], [0, y + 0.05, 0.004]], 0.010, 7); g.fine = false;
   }
   // The black pillar with the name of the station, as in front of every one of them
   function pillar(g, m, f, name, band, green) {
@@ -108,12 +117,12 @@ BR.module(function (BR) {
     g.mat(T.DECK, [0.55, 0.54, 0.52]); g.quad(P(-H, 0, 0), P(H, 0, 0), P(H, FLOOR, 0), P(-H, FLOOR, 0), f.n, UV); for (const v of [0.9, 2.3]) for (const u of [-2.1, 0, 2.1]) { g.mat(T.PAINT, [0.95, 1.0, 0.98], 5.5, 3); lid(u - 0.75, u + 0.75, v - 0.045, v + 0.045, LID - 0.05, -1); g.mat(T.PAINT, [0.20, 0.20, 0.20]); lid(u - 0.80, u + 0.80, v - 0.09, v + 0.09, LID - 0.045, -1); }
     { const e = P(0, 0, 3.2), F = S.frame(e[0], e[2], f.nx, f.nz); g.mat(T.PAINT, O.band); S.bar(g, F, -2.6, 2.6, 2.62, 3.02, -0.03, 0.03); S.rect(g, S.frame(e[0], e[2], -f.nx, -f.nz), -2.6, 2.62, 2.6, 3.02, 0.03); write(m, F, 'Metrô ↓', 0, 2.72, 0.20, 0.034, over(O.band, O.ink)); write(m, S.frame(e[0], e[2], -f.nx, -f.nz), 'Saída ↑', 0, 2.72, 0.20, 0.034, over(O.band, O.ink)); } g.zone = keep;
   }
-  function gates(g, m, V, ox, oz) {
+  function gates(g, m, V, ox, oz, toys) {
     const L = V.block, half = SIDE / 2, zone = g.zone; for (const q of L.gates) {
       if (q.kind === 'street' || q.x < ox || q.z < oz || q.x >= ox + half || q.z >= oz + half) continue; const st = q.st === undefined ? null : M.ring().list[q.st], O = M.LOOK[st ? st.style : 0], f = S.frame(q.x - ox, q.z - oz, q.nx, q.nz), y = q.y, up = e => ({ p: (u, h, o) => e.p(u, h + y, o), v: e.v, n: e.n, nx: e.nx, nz: e.nz, ux: e.ux, uz: e.uz, x: e.x, z: e.z }); g.tall = 0; g.span = [-9, 30];
-      if (q.kind === 'wall') { g.zone = m.zone = V.rooms[V.cell[clamp(Math.floor((q.x - ox + q.nx * 0.4) / CELL), 0, 7) + clamp(Math.floor((q.z - oz + q.nz * 0.4) / CELL), 0, 7) * 8]].theme; doors(g, m, f, st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st); continue; }
-      g.zone = m.zone = q.indoors ? V.rooms[V.cell[clamp(Math.floor(f.x / CELL), 0, 7) + clamp(Math.floor(f.z / CELL), 0, 7) * 8]].theme : Z.MEADOW; const half_ = 0.40; g.mat(T.STONE, [0.64, 0.63, 0.60]); g.box(f.x, y - 0.4, f.z, q.nx ? 2 * half_ : 2.44, 3.42, q.nx ? 2.44 : 2 * half_); const F = S.frame(f.x + f.nx * half_, f.z + f.nz * half_, f.nx, f.nz); doors(g, m, up(F), st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st); if (st && !q.indoors) { const p = f.p(-1.95, 0, 0.1), e = S.frame(p[0], p[2], f.nx, f.nz); pillar(g, m, up(e), st.name, O.band, [0.05, 0.36, 0.18]); }
+      if (q.kind === 'wall') { g.zone = m.zone = V.rooms[V.cell[clamp(Math.floor((q.x - ox + q.nx * 0.4) / CELL), 0, 7) + clamp(Math.floor((q.z - oz + q.nz * 0.4) / CELL), 0, 7) * 8]].theme; doors(g, m, f, st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st, toys); continue; }
+      g.zone = m.zone = q.indoors ? V.rooms[V.cell[clamp(Math.floor(f.x / CELL), 0, 7) + clamp(Math.floor(f.z / CELL), 0, 7) * 8]].theme : Z.MEADOW; const half_ = 0.40; g.mat(T.STONE, [0.64, 0.63, 0.60]); g.box(f.x, y - 0.4, f.z, q.nx ? 2 * half_ : 2.44, 3.42, q.nx ? 2.44 : 2 * half_); const F = S.frame(f.x + f.nx * half_, f.z + f.nz * half_, f.nx, f.nz); doors(g, m, up(F), st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st, toys); if (st && !q.indoors) { const p = f.p(-1.95, 0, 0.1), e = S.frame(p[0], p[2], f.nx, f.nz); pillar(g, m, up(e), st.name, O.band, [0.05, 0.36, 0.18]); }
     } g.zone = zone; m.zone = 0;
   }
-  Object.assign(M, { FLAT, FLOOR, street, height, within, inWall, lawn, outside, before, entry, anywhere, gates, entrance, doors });
+  Object.assign(M, { FLAT, FLOOR, street, height, within, inWall, lawn, outside, before, entry, anywhere, service, SERVE, PIER, gates, entrance, doors, leaf });
 }, true);

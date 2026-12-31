@@ -446,7 +446,8 @@ BR.module(function (BR) {
         if (uWx.y > 0.) { float rim_ = mode == 5 ? max(town(bedAt(P.xz + .17, s)).x, town(bedAt(P.xz - .17, s)).x) : 0.; light += uWx.y * (mode == 5 ? vec3(2.5, 1.80, 1.00) * town(bedAt(P.xz + N.xz * .5, s)).y * (.45 + .55 * shade) * (.78 + .22 * Nb.y) * mix(1., .16, rim_) : lamps(P, Nb, reflect(V, normalize(mix(Nb, N, .8))), dist, s, gleam)); }   // rim_: the frames of windows and doors, seen from outside, only catch a little of it
         light *= mix(.035, 1., uPower); E = light; el = lum(E);   // 5: a room lit only by its windows
       } else if (mode == 8) {                               // inside a car of the metro, which brings its own lamps along
-        E = vec3(1.62, 1.66, 1.60) * mix(.10, 1., uPower); el = lum(E); light = E * shade * (.80 + .20 * Nb.y) * mix(1., .72, step(.9, -N.y)); hl = 0.;
+        float x_ = P.x - uRide.x, q_ = .92; if (uRide.w > 0. && abs(x_) < 1.7) { vec2 a_ = vec2(-.81 - x_, 2.28 - P.y), b_ = vec2(.81 - x_, a_.y); float ra = length(a_) + .10, rb = length(b_) + .10; q_ = .36 + .28 * max(-Nb.y, 0.) + .64 * (max(dot(Nb.xy, a_) / ra * .92 + .08, 0.) / ra + max(dot(Nb.xy, b_) / rb * .92 + .08, 0.) / rb); }      // two rows of lamps from end to end
+        E = vec3(1.62, 1.66, 1.60) * mix(.10, 1., uPower) * q_; el = lum(E); light = E * shade; hl = 0.;
       } else {
         float side = 1. - smoothstep(.5, .92, abs(N.y)), kw = (.66 + .86 * nl) * mix(.50, 1., 1. - exp(-ht * 1.9)), kh = N.y > 0. ? .26 + .62 * max(nl, 0.) : (.10 + .62 * l1.a) * (1. + .5 * (dot(Nb, N) - 1.) * 4.) * vEtc.y;
         k = mix(kh, kw, side); ao = mix(1., (1. - .34 * exp(-hb * 5.)) * (1. - .16 * exp(-ht * 5.)), side);
@@ -488,8 +489,8 @@ BR.module(function (BR) {
         float H = vSpan.y - base > 20. ? roofAt(P.xz, s) : vSpan.y;
         vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer == ${T.BATH} && zone == ${Z.SEA} ? .30 : layer > 15 && layer != ${T.WOOD} ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
         vec3 rc = mode == 8 ? E * mix(vec3(.20), vec3(1.15), smoothstep(-.35, .65, R.y)) : zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09) * uTone, dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
-        if (N.y > .9 && uReflOn > .5 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
-          vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. - pool * .35 + rough * 7.).rgb, mix(.85, 1., pool));
+        if (N.y > .9 && uReflOn > .001 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
+          vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. - pool * .35 + rough * 7.).rgb, mix(.85, 1., pool) * uReflOn);
         }
         if (zone == ${Z.WHITE} && layer == ${T.PAINT} && wall && !metal) { vec2 wv = texture(tNoise, vec2(P.x + P.z, P.y * .22) * .31).rb - .5; vec3 M = normalize(mix(N, Ng, .22) + vec3(N.z, 0., N.x) * (wv.x * .13 + wv.y * .035)); rc = lacquer(P, N, reflect(V, M), s, base, E); F = (.15 + 1.10 * pow(1. - clamp(dot(-V, M), .02, 1.), 2.1)) * smoothstep(.55, .12, abs(N.y)) * mix(1., .30, smoothstep(3.0, 3.8, P.y - base)) * (s * RISE + 3.9 < vSpan.y ? .72 : 1.); if (vSpan.y - base > 24.) { rc = E * vec3(.92, .90, .83); F *= .6; } }   // a parapet faces the open hall, not a wall
         if (zone == ${Z.MINT} && layer == ${T.PAINT} && N.y < -.7) {      // the varnished ceiling: long smears of whatever is bright beyond
@@ -806,7 +807,7 @@ BR.module(function (BR) {
     }`;
 
   // Shafts of daylight under the cavern's skylight, gathered along each ray at a quarter of the size
-  const farVS = COMMON + /* glsl */`out vec3 vV; void main() { vec4 e = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vV = transpose(mat3(viewMatrix)) * (e.xyz / e.w); gl_Position = vec4(position.xy, 1., 1.); }`;
+  const farVS = COMMON + /* glsl */`out vec3 vV; void main() { vec4 e = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vV = transpose(mat3(viewMatrix)) * e.xyz; gl_Position = vec4(position.xy, 1., 1.); }`;      // e.z is -1, whatever the near plane is made of (passage.js)
   const farFS = COMMON + ENDLESS + LAWN + BOLT + /* glsl */`uniform float uWide; in vec3 vV; layout(location = 0) out vec4 o;
     // Where nothing has been built any more: whatever place lies out there in this direction goes on. uWide: the ground of the neighbourhood, uOpen: the ceiling of the sea, each with its storey; uHome: 1 or 2 if one stands in the sea or in the neighbourhood
     void main() {

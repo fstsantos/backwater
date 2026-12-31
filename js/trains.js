@@ -11,23 +11,24 @@ BR.module(function (BR) {
   BR.Trains = class {
     constructor(world) { this.world = world; this.trains = []; this.R = null; this.t = 0; this.cues = []; this.near = null; this.leaving = null; this.calls = new Map(); this.sway = 0; this.aboard = null; this.passed = -1; this.next = 0; this.words = new Map(); this.shapes = new Map(); }
     get game() { return this.world.tickets.game; }
-    clear() { this.rest(); for (const g of this.words.values()) g.dispose(); this.words.clear(); }
+    clear() { this.rest(); for (const g of this.words.values()) g.dispose(); this.words.clear(); if (this.named !== BR.getSeed()) { this.named = BR.getSeed(); for (const [k, q] of this.shapes) if (/^in(k)?,/.test(k)) { q.all.dispose(); q.few.dispose(); this.shapes.delete(k); } } }      // the cars carry a plan of the line, and every maze has its own
     rest() { for (const t of this.trains) for (const u of t.units || []) for (const p of u.parts) p.m.removeFromParent(); this.trains = []; this.R = null; this.aboard = null; BR.rides = null; this.near = null; this.sway = 0; this.safe = null; }
 
     // ---- shapes, made once ---------------------------------------------------------------------
     // All of it, and what is left of it from further away
-    shape(k) { let q = this.shapes.get(k); if (q) return q; const all = BR.geometry(M.piece(k)), few = new THREE.BufferGeometry(); for (const n in all.attributes) few.setAttribute(n, all.attributes[n]); few.setIndex(all.index); all.boundingSphere.radius += 5; few.boundingSphere = all.boundingSphere; few.setDrawRange(0, all.userData.main); q = { all, few }; this.shapes.set(k, q); return q; }
-    shapes_() { const o = []; for (const k in KIND) { for (const w of ['out', 'in', 'panes', 'front', 'white', 'red', 'cab']) o.push(`${w},${k}`); for (const a of [-1, 1]) for (const b of [-1, 1]) o.push(`leaves,${k},${a},${b}`); if (!KIND[k].long) o.push('between,' + k); } return o; }
+    shape(k) { let q = this.shapes.get(k); if (q) return q; const all = BR.geometry(M.piece(k)), few = new THREE.BufferGeometry(); for (const n in all.attributes) few.setAttribute(n, all.attributes[n]); few.setIndex(all.index); all.boundingSphere.radius += 5; few.boundingSphere = all.boundingSphere; few.setDrawRange(0, all.userData.main); q = { all, few }; if (k.startsWith('in,')) { q.few = BR.geometry(M.piece('infar,' + k.slice(3))); q.few.boundingSphere.radius += 5; } this.shapes.set(k, q); return q; }
+    shapes_() { const o = []; for (const k in KIND) { for (const w of ['out', 'in', 'ink', 'panes', 'front', 'white', 'red', 'cab']) o.push(`${w},${k}`); for (const a of [-1, 1]) for (const b of [-1, 1]) o.push(`leaves,${k},${a},${b}`); if (!KIND[k].long) o.push('between,' + k); } return o; }
     prepare() { for (const k of [...this.shapes_(), 'steps,0', 'steps,1', 'stair', 'arm']) this.shape(k); }
 
     // ---- what comes with a piece of the station ------------------------------------------------
     arrive(c, list, X, Y, Q) {
-      const W = this.world, S = W.view.stage, add = (geo, mat, order, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; m.userData.reach = reach; S.add(m); c.meshes.push(m); return m; }, surface = W.view.surface, glass = W.view.glass; if (!list.length) return; const r = c.metro = { steps: [], doors: [], arms: [], lifts: [], boards: [] };
+      const W = this.world, S = W.view.stage, add = (geo, mat, order, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.userData.toy = true; m.userData.reach = reach; S.add(m); c.meshes.push(m); return m; }, surface = W.view.surface, glass = W.view.glass; if (!list.length) return; const r = c.metro = { steps: [], doors: [], arms: [], lifts: [], boards: [], leaves: [] };
       for (const t of list) {
         const x = X + t.x, z = Q + t.z;
         if (t.kind === 'steps') { const m = add(this.shape('steps,' + (t.foot ? 1 : 0) + (t.n ? ',' + t.n : '')).all, surface, 0, 95), a = t.turn || 0; m.position.set(x, Y + t.y, z); m.rotation.y = a; r.steps.push({ m, x, y: Y + t.y, z, run: t.run, dx: Math.sin(a), dz: Math.cos(a) }); }
         else if (t.kind === 'stair') { const m = add(this.shape('stair' + (t.n ? ',0,' + t.n : '')).all, surface, 0, 95); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn || 0; }
         else if (t.kind === 'psd') for (const e of [-1, 1]) { const m = add(this.row(e, t.sg, t.from, t.to, false), surface, 0, 110), g = add(this.row(e, t.sg, t.from, t.to, true), glass, 2, 80); for (const o of [m, g]) { o.position.set(x, Y, z); r.doors.push({ m: o, z, e, sg: t.sg }); } }
+        else if (t.kind === 'leaf') { const m = add(this.shape(`leaf,${t.k},${t.service ? 1 : 0}`).all, surface, 0, 60); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn; m.userData.leaf = true; r.leaves.push({ m, k: t.k, turn: t.turn, x, z }); }
         else if (t.kind === 'arm') { const m = add(this.shape('arm').all, surface, 0, 45); m.rotation.order = 'ZYX'; m.position.set(x, Y + 0.86, z); r.arms.push({ m, x, z, a: 0, v: 0 }); }
         else if (t.kind === 'lift') { const m = add(this.say([]), W.view.marks, 1, 30); m.position.set(x + t.nx * 0.053, Y + 2.375, z + t.nz * 0.053); m.rotation.y = Math.atan2(t.nx, t.nz); r.lifts.push({ m, x, z, nx: t.nx, nz: t.nz, s: c.s, no: t.no, top: t.top, id: Math.round(x) + ',' + Math.round(z) + ',' + c.s, text: null }); }
         else if (t.kind === 'nextup') { const m = add(this.say([]), W.view.marks, 1, 42); m.position.set(x, Y + t.y, z); m.rotation.y = t.turn; r.boards.push({ m, st: t.st, d: t.d, text: null }); }
@@ -38,7 +39,7 @@ BR.module(function (BR) {
       const k = ['row', e, side, from, to, glass ? 1 : 0].join(); let q = this.shapes.get(k); if (q) return q.all; const one = M.piece(glass ? `screenpane,${e}` : `screen,${e},${side}`), n = to - from + 1, V = one.p.length / 3, o = { p: new Float32Array(V * 3 * n), n: new Int8Array(V * 4 * n), t: new Float32Array(V * 2 * n), a: new Uint8Array(V * 4 * n), s: new Float32Array(V * 2 * n), c: new Uint8Array(V * 4 * n), i: new Uint32Array(one.i.length * n), main: 0, ball: [0, 1.1, (from + to) / 2 * DOOR, n * DOOR / 2 + 1.5] };
       for (let i = 0; i < n; i++) { o.p.set(one.p, i * V * 3); for (let v = 0; v < V; v++) o.p[(i * V + v) * 3 + 2] += (from + i) * DOOR; o.n.set(one.n, i * V * 4); o.t.set(one.t, i * V * 2); o.a.set(one.a, i * V * 4); o.s.set(one.s, i * V * 2); o.c.set(one.c, i * V * 4); for (let j = 0; j < one.i.length; j++) o.i[i * one.i.length + j] = one.i[j] + i * V; } o.main = o.i.length; q = { all: BR.geometry(o) }; this.shapes.set(k, q); return q.all;
     }
-    say(rows) { const k = JSON.stringify(rows); let g = this.words.get(k); if (!g) { if (this.words.size > 90) for (const [n, o] of this.words) if (!o.used) { o.dispose(); this.words.delete(n); } g = BR.geometry(M.text(rows)); this.words.set(k, g); } return g; }
+    say(rows) { const k = JSON.stringify(rows); let g = this.words.get(k); if (!g) { if (this.words.size > 900) for (const [n, o] of this.words) if (!o.used) { o.dispose(); this.words.delete(n); } g = BR.geometry(M.text(rows)); this.words.set(k, g); } return g; }
 
     // ---- the line ------------------------------------------------------------------------------
     begin(p) {
@@ -116,10 +117,11 @@ BR.module(function (BR) {
     // ---- the picture ---------------------------------------------------------------------------
     build(t) {
       const W = this.world, S = W.view.stage, K = t.K; t.units = Array.from({ length: K.cars }, (_, i) => {
-        const parts = [], add = (k, mat, order, o) => { const q = this.shape(k), m = new THREE.Mesh(q.all, mat); m.renderOrder = order; m.visible = false; S.add(m); parts.push(Object.assign({ m, q, dz: 0, dx: 0 }, o)); }, s = W.view.surface; add('out,' + t.kind, s, 0); add('in,' + t.kind, s, 0, { inner: true }); add('panes,' + t.kind, W.view.glass, 2);
+        const parts = [], add = (k, mat, order, o) => { const q = this.shape(k), m = new THREE.Mesh(q.all, mat); m.renderOrder = order; m.visible = false; S.add(m); parts.push(Object.assign({ m, q, dz: 0, dx: 0 }, o)); }, s = W.view.surface; add('out,' + t.kind, s, 0); add('in,' + t.kind, s, 0, { inner: true }); add('ink,' + t.kind, W.view.marks, 1, { inner: true, close: 15 }); add('panes,' + t.kind, W.view.glass, 2);
         for (const k of [-1, 1]) for (const e of [-1, 1]) add(`leaves,${t.kind},${k},${e}`, s, 0, { side: k, e });
-        for (const e of [-1, 1]) if (i === (e < 0 ? 0 : K.cars - 1)) { const lead = e === t.d, turn = e > 0 ? Math.PI : 0; add('front,' + t.kind, s, 0, { turn }); add((lead ? 'white,' : 'red,') + t.kind, s, 0, { turn }); add('cab,' + t.kind, s, 0, { turn, inner: true }); }
+        for (const e of [-1, 1]) if (i === (e < 0 ? 0 : K.cars - 1)) { const lead = e === t.d, turn = e > 0 ? Math.PI : 0; add('front,' + t.kind, s, 0, { turn }); add((lead ? 'white,' : 'red,') + t.kind, s, 0, { turn }); add('cab,' + t.kind, s, 0, { turn, inner: true }); { const m = new THREE.Mesh(this.say([['Linha circular', 0, -0.040, 0.092, [1.27, 0.62, 0.10, 7.9], 0, 0.88]]), W.view.marks); m.renderOrder = 1; m.visible = false; S.add(m); parts.push({ m, led: true, fixed: true, dx: 0, y: 1.828, turn: e > 0 ? 0 : Math.PI, dz: e * (M.ends(K) + 0.3055) }); } }
         if (!K.long) for (const e of [-1, 1]) if (e < 0 ? i > 0 : i < K.cars - 1) add('between,' + t.kind, s, 0, { end: e, dz: e * (M.ends(K) - 0.02), joint: e < 0 ? i : i + 1, inner: true });
+        for (const e of [-1, 1]) { const m = new THREE.Mesh(this.say([]), W.view.marks); m.renderOrder = 1; m.visible = false; S.add(m); parts.push({ m, led: true, inner: true, close: 24, dx: 0, y: K.long ? 2.143 : 2.130, turn: e > 0 ? Math.PI : 0, dz: e * (M.ends(K) - (K.long ? 0.40 + 0.0590 : 0.05 + 0.0630)) }); }      // the letters that run on over the end of every car
         return { parts, z: (i - (K.cars - 1) / 2) * CAR };
       });
     }
@@ -130,10 +132,12 @@ BR.module(function (BR) {
         const near = Math.abs(t.shown - p.z) < t.len / 2 + SEEN && p.s < 6; if (near && !t.units) this.build(t); if (!t.units) continue;
         for (const u of t.units) {
           const z = t.shown + u.z, d = Math.abs(z - p.z), cx = t.x > MID ? 1 : 0, on = near && d < SEEN && (!up || all || [-6, 6].some(e => seen.has(cx + ',' + Math.floor((z + e) / CHUNK) + ',0')));
-          for (const q of u.parts) { const m = q.m; m.visible = on && !(q.inner && d > 80); if (!m.visible) continue; const slide = q.e && t.sides[q.side > 0 ? 1 : 0] ? q.e * t.open * (OPEN - 0.05) : 0; m.position.set(t.x + (q.end ? 0.80 * (t.ends[q.joint] || 0) : 0), 0, z + q.dz + slide); if (q.turn) m.rotation.y = q.turn; m.geometry = d < (q.inner ? 26 : 34) ? q.q.all : q.q.few; }
+          for (const q of u.parts) { const m = q.m; m.visible = on && !(q.inner && d > (q.close || 80) + (q.close ? CAR / 2 : 0)); if (!m.visible) continue; if (q.led) { m.position.set(t.x, q.y, z + q.dz); m.rotation.y = q.turn; if (q.fixed) { if (d > 60) m.visible = false; } else m.geometry = this.led(t); continue; } const slide = q.e && t.sides[q.side > 0 ? 1 : 0] ? q.e * t.open * (OPEN - 0.05) : 0; m.position.set(t.x + (q.end ? 0.80 * (t.ends[q.joint] || 0) : 0), 0, z + q.dz + slide); if (q.turn) m.rotation.y = q.turn; m.geometry = d < (q.inner ? 26 : 34) ? q.q.all : q.q.few; }
         }
       }
     }
+    // What the letters in a train say just now
+    led(t) { const name = this.R.list[t.to].name, s = t.state === 'stay' ? 'Estação ' + name : Math.floor(this.t / 3.2) % 2 ? name : 'Próxima estação:'; return this.say([[s, 0, -0.030, 0.062, [1.27, 0.62, 0.10, 7.9], 0, 0.92]]); }
     // Everything in the station that moves by itself
     stand(dt, p) {
       const run = this.world.view.U.uPower.value; this.belt = mod((this.belt || 0) + dt * M.SPEED * Math.min(1, run) / 0.4, 1); const tick = this.t > this.next; if (tick) this.next = this.t + 0.5;
@@ -163,7 +167,7 @@ BR.module(function (BR) {
     reach(p) {
       if (this.leaving) return null; const look = (x, z, d) => d < 0.6 || ((x - p.x) * -Math.sin(p.yaw) + (z - p.z) * -Math.cos(p.yaw)) / d > 0.3; let best = null, bd = 1.7;
       if (BR.getLevel() === 2) for (const c of this.world.chunks.values()) if (c.metro && c.s === p.s) for (const q of c.metro.lifts) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && look(q.x, q.z, d)) { bd = d; best = { kind: 'lift', q }; } }
-      for (let bz = Math.floor((p.z - 2) / SIDE); bz <= Math.floor((p.z + 2) / SIDE); bz++) for (let bx = Math.floor((p.x - 2) / SIDE); bx <= Math.floor((p.x + 2) / SIDE); bx++) for (const g of BR.blockAt(bx, bz, p.s).gates || []) { if (g.kind === 'street') continue; const x = bx * SIDE + g.x, z = bz * SIDE + g.z, d = Math.hypot(x - p.x, z - p.z); if (Math.abs(p.y - p.s * RISE - (g.y || 0)) < 1.2 && d < bd && look(x, z, d)) { bd = d; best = { kind: 'gate', g }; } }
+      for (let bz = Math.floor((p.z - 2) / SIDE); bz <= Math.floor((p.z + 2) / SIDE); bz++) for (let bx = Math.floor((p.x - 2) / SIDE); bx <= Math.floor((p.x + 2) / SIDE); bx++) for (const g of BR.blockAt(bx, bz, p.s).gates || []) { if (g.kind === 'street' || this.world.passage.opens(bx * SIDE + g.x, bz * SIDE + g.z)) continue; const x = bx * SIDE + g.x, z = bz * SIDE + g.z, d = Math.hypot(x - p.x, z - p.z); if (Math.abs(p.y - p.s * RISE - (g.y || 0)) < 1.2 && d < bd && look(x, z, d)) { bd = d; best = { kind: 'gate', g }; } }
       return best;
     }
     label(n) { if (n.kind === 'lift') return this.calls.has(n.q.id) ? 'Press it again' : 'Call the lift'; return BR.getLevel() === 2 ? 'Go out' : 'Take the metro'; }
