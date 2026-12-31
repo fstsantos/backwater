@@ -142,13 +142,15 @@ BR.module(function (BR) {
         const mouths = r.kind === 'tunnel' ? [[wW, -1, 0], [wE, 1, 0], [wN, 0, -1], [wS, 0, 1]].filter(m => m[0] !== E.WALL && BR.roomAt(cx * N + ci + m[1], cz * N + cj + m[2], s).kind !== 'tunnel') : null, swallow = (x, z) => { let d = CELL; for (const m of mouths) d = Math.min(d, m[1] < 0 ? x : m[1] > 0 ? CELL - x : m[2] < 0 ? z : CELL - z); return 0.014 + 0.986 * Math.exp(-d / 0.98) * clamp((CELL - d) / 1.2, 0, 1); };
         for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) {
           const q = ((cj * 8 + b) * RES + ci * 8 + a) * 4;
+          // In the garage whole parts of a storey go dark by themselves (lot.js), each by its own dial: that light has faded out where the next part begins, or the floor would show the border as a line
+          const d_ = r.theme === Z.GARAGE ? Math.min(ci * CELL + NODE[a], (N - ci) * CELL - NODE[a], cj * CELL + NODE[b], (N - cj) * CELL - NODE[b]) / 5 : 1, rim = d_ >= 1 ? 1 : d_ * d_ * (3 - 2 * d_);
           let even = 0;                                     // open air in a hall, and the ceiling over it: one sample a cell, and an even passage from one to the next; towards other cells it passes into what is worked out for every point
           if (hollow) {
             const u = NODE[a] / CELL - 0.5, v = NODE[b] / CELL - 0.5, wx = Math.abs(u), wz = Math.abs(v), A = air(i, j), B_ = air(i + Math.sign(u), j), C_ = air(i, j + Math.sign(v)), D = air(i + Math.sign(u), j + Math.sign(v)); even = 1;
             for (const [e, f] of brink) { const g = Math.max(e < 0 ? NODE[a] : e > 0 ? CELL - NODE[a] : 0, f < 0 ? NODE[b] : f > 0 ? CELL - NODE[b] : 0), t = clamp(g / 1.7, 0, 1); even = Math.min(even, t * t * (3 - 2 * t)); }
             for (let c = 0; c < 8; c++) rough[c] = (A[c] * (1 - wx) + B_[c] * wx) * (1 - wz) + (C_[c] * (1 - wx) + D[c] * wx) * wz;
             let ao = 1, aos = 1; for (const p of posts) { const x = X0 + NODE[a] - p[0], z = Z0 + NODE[b] - p[1], d = Math.max(0, (p[3] ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z))) - p[2]); ao *= 1 - 0.34 * Math.exp(-d * 4); aos *= 1 - 0.16 * Math.exp(-d * 1.8); }
-            const dim = ((1 - rough[7]) * (0.35 + 0.65 * ao) + rough[7] * ao) * aos; for (let c = 0; c < 4; c++) rough[c] *= dim;
+            const dim = ((1 - rough[7]) * (0.35 + 0.65 * ao) + rough[7] * ao) * aos; for (let c = 0; c < 4; c++) rough[c] *= dim; rough[3] *= rim;
             if (even > 0.999) { for (let c = 0; c < 8; c++) if (c < 4) t0[q + c] = half(rough[c]); else t1[q + c - 4] = half(rough[c]); continue; }
           }
           const save = (T, n, v, c) => { T[n] = half(even ? v + (rough[c] - v) * even : v); };
@@ -171,7 +173,7 @@ BR.module(function (BR) {
           for (const d of near4) if (d < 9) { ao *= 1 - 0.34 * Math.exp(-d * 4.2); aos *= 1 - 0.18 * Math.exp(-d * 1.5); }
           for (const p of posts) { const d = Math.max(0, (p[3] ? Math.hypot(px - p[0], pz - p[1]) : Math.max(Math.abs(px - p[0]), Math.abs(pz - p[1]))) - p[2]); ao *= 1 - 0.34 * Math.exp(-d * 4); aos *= 1 - 0.16 * Math.exp(-d * 1.8); }
           const sum = acc[0] * 0.3 + acc[1] * 0.6 + acc[2] * 0.1 + acc[3] * 0.85 + 0.03, dark = mouths ? swallow(lx, lz) : 1; let bounced = 0, all = 0;
-          for (let c = 0; c < 4; c++) { const ind = (G[k * 4 + c] * w0 + G[nx * 4 + c] * w1 + G[nz * 4 + c] * w2 + G[nd * 4 + c] * w3) * ws * ao, t = (acc[c] * (0.35 + 0.65 * ao) + ind) * aos; save(t0, q + c, Math.min(60, t * dark), c); bounced += ind * aos; all += t; }
+          for (let c = 0; c < 4; c++) { const ind = (G[k * 4 + c] * w0 + G[nx * 4 + c] * w1 + G[nz * 4 + c] * w2 + G[nd * 4 + c] * w3) * ws * ao, t = (acc[c] * (0.35 + 0.65 * ao) + ind) * aos; save(t0, q + c, Math.min(60, t * dark) * (c === 3 ? rim : 1), c); bounced += ind * aos; all += t; }
           // nearest visible water
           let best = 9, bx = 0, bz = 0; const si = Math.floor(px / SUBM), sj = Math.floor(pz / SUBM);
           for (let z = -3; z < 4; z++) for (let x = -3; x < 4; x++) if (WET[si + x + (sj + z) * W * SUB]) {

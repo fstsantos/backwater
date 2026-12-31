@@ -127,7 +127,7 @@ BR.module(function (BR) {
 
   // A stencilled numeral on a wall
   S.digit = function (g, n, f, u0, y, h) {
-    const on = [0, 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg'][n], w = h * 0.52, t = h * 0.15, e = h * 0.018, m = (h - t) / 2, cut = n === 3 ? w * 0.35 : 0;
+    const on = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgecd', 'abc', 'abcdefg', 'abcdfg'][n], w = h * 0.52, t = h * 0.15, e = h * 0.018, m = (h - t) / 2, cut = n === 3 ? w * 0.35 : 0;
     const R = { a: [0, h - t, w, t], d: [0, 0, w, t], g: [cut, m, w - cut, t], f: [0, m + t / 2, t, m + t / 2], b: [w - t, m + t / 2, t, m + t / 2], e: [0, 0, t, m + t / 2], c: [w - t, 0, t, m + t / 2] };
     for (const k of on) { const [a, b, c, d] = R[k], i = k === 'a' || k === 'd' || k === 'g' ? e : 0, u = u0 + a - w / 2 + i, yy = y + b + (i ? 0 : e); rect(g, f, u, yy, u + c - 2 * i, yy + d - (i ? 0 : 2 * e), 0.006); }
   };

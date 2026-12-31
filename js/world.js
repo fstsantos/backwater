@@ -20,7 +20,7 @@ BR.module(function (BR) {
     constructor(view) {
       this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
       this.own = {}; this.level = 0; this.newly = 0; this.other = null; this.passage = new BR.Passage(this);
-      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.metro = new BR.Trains(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
+      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.metro = new BR.Trains(this); this.lot = new BR.Lot(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
     clear() { this.close(); this.passage.clear(); this.trolleys.clear(); this.chairs.clear(); this.tickets.clear(); this.metro.clear(); this.empty(); this.level = BR.getLevel(); this.crew.seed(BR.getSeed(), BR.getLevel()); }
     empty() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.own.gone = true; this.own = {}; }
@@ -56,7 +56,7 @@ BR.module(function (BR) {
       const toys = d.toys.filter(t => t.kind === 'ball' || t.kind === 'wheel').map(t => {
         const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, tub: t.tub ? BR.tubAt(X + t.x, Q + t.z, d.s) : null, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
       });
-      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.chairs.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'chair')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q); this.tickets.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'board'), X, Y, Q); this.tickets.fans(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'fan'), X, Y, Q); this.tickets.robots(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'robot'), X, Y, Q); if (d.toys.length && (BR.getLevel() === 2 || d.toys.some(t => t.kind === 'steps' || t.kind === 'leaf'))) this.metro.arrive(this.get(d.cx, d.cz, d.s), d.toys, X, Y, Q); { const l = d.toys.filter(t => t.kind === 'glim'); if (l.length) this.get(d.cx, d.cz, d.s).glims = l.map(t => ({ x: X + t.x, y: Y + t.y, z: Q + t.z })); }
+      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), sensor: L.lamps.some(l => l.sensor && l.on), level: 1 }); this.lot.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'boom' || t.kind === 'alarm'), X, Y, Q); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.chairs.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'chair')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q); this.tickets.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'board'), X, Y, Q); this.tickets.fans(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'fan'), X, Y, Q); this.tickets.robots(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'robot'), X, Y, Q); if (d.toys.length && (BR.getLevel() === 2 || d.toys.some(t => t.kind === 'steps' || t.kind === 'leaf'))) this.metro.arrive(this.get(d.cx, d.cz, d.s), d.toys, X, Y, Q); { const l = d.toys.filter(t => t.kind === 'glim'); if (l.length) this.get(d.cx, d.cz, d.s).glims = l.map(t => ({ x: X + t.x, y: Y + t.y, z: Q + t.z })); }
     }
     // Geometry shared by all toys of a kind
     // What moves in the offices, made while the picture is dark: the first fan or robot one ran past used to cost a frame or two
@@ -187,15 +187,15 @@ BR.module(function (BR) {
 
     animate(t, dt, player) {
       // failing ballasts
-      const f = this.view.atlas.flick, a = f.image.data; let dirty = false;
+      this.lot.turn(t); const f = this.view.atlas.flick, a = f.image.data; let dirty = false;
       for (const c of this.chunks.values()) if (c.flick) {
         const h = c.cx * 31 + c.cz * 17 + c.s * 53, seg = this.calm ? 1 : hash01(Math.floor(t * 0.9 + h * 0.37), h, 5); let v = 1;
-        if (seg < 0.3) v = hash01(Math.floor(t * 8), h, 6) > 0.34 ? 1 : 0.3; else if (seg < 0.38) v = 0.04; else if (seg < 0.5) v = 0.93 + 0.07 * Math.sin(t * 40);
+        if (seg < 0.3) v = hash01(Math.floor(t * 8), h, 6) > 0.34 ? 1 : 0.3; else if (seg < 0.38) v = 0.04; else if (seg < 0.5) v = 0.93 + 0.07 * Math.sin(t * 40); if (c.sensor) v = this.lot.level(c, t, player);
         c.level = v; const [ax, az] = this.view.atlas.spot(c.cx, c.cz, c.s), i = (ax + az * ATLAS * 4) * 4, b = Math.round(v * 255); if (a[i] !== b) { a[i] = b; dirty = true; }
       }
       if (dirty) f.needsUpdate = true;
       for (const c of this.chunks.values()) if (!c.off) for (const o of c.toys) if (o.kind === 'wheel') { o.spin += (0.10 - o.spin) * Math.min(1, dt * 0.2); const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 2.1 && player.s === o.s) o.spin += Math.hypot(player.vx, player.vz) * dt * 0.35; o.m.rotation.y += o.spin * dt; } else this.roll(o, t, dt, player);
-      this.trolleys.move(dt, player); this.chairs.move(dt, player); this.swings.move(dt, player); this.tickets.move(t, player); this.tickets.blow(dt, player); this.tickets.watch(dt, player);
+      this.lot.move(dt, player); this.trolleys.move(dt, player); this.chairs.move(dt, player); this.swings.move(dt, player); this.tickets.move(t, player); this.tickets.blow(dt, player); this.tickets.watch(dt, player);
     }
     // A ball: adrift on the water, or rolling where you kick it
     roll(o, t, dt, p) {

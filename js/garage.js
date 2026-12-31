@@ -12,13 +12,17 @@ BR.module(function (BR) {
   // ---- what stands where ------------------------------------------------------------------------
   // How well a storey is lit: some have been given up
   const lit = (r, s) => { const q = hash01(r.lot.id, s, BR.getSeed() + 4200); return q < 0.2 ? 0.55 : q < 0.45 ? 0.78 : 0.95; };
+  // Is a part of a storey, as large as a chunk, dark until somebody walks into it (lot.js)? Only the lamps in its middle are there at all, for its light must not reach the next one; and never two side by side, or between them it would stay black
+  const asleep = (cx, cz, s) => !((cx + cz + s) & 1) && hash01(cx * 3 + s, cz, BR.getSeed() + 4510) < 0.46;
   // Fluorescent tubes, two rows of them over every lane, set off against each other
   function lamps(L, rng, r) {
     const ax = r.lot.ax, k = lit(r, L.s), c = BR.PLACES[Z.GARAGE].light;
     BR.eachCell(L, r, (x, z) => {
       const u = ax ? z : x, v = (ax ? x : z) & 3, h = L.cel[x + z * N]; if (h === HIGH || (v !== 1 && v !== 2) || (u + v) % 2 === 0) return;
       const cx = x % BR.N, cz = z % BR.N, on = rng.chance(k), flick = on && cx > 1 && cx < 6 && cz > 1 && cz < 6 && rng.chance(k < 0.9 ? 0.16 : 0.05) ? 1 : 0;   // flickering light must not reach a neighbouring chunk
-      L.lamps.push({ room: r.id, kind: 'tube', x: (x + 0.5) * CELL, z: (z + 0.5) * CELL, y: h, ax, on: on ? 1 : 0, flick, buzz: flick ? Math.max(0.7, r.hum) : on && rng.chance(0.5) ? r.hum * rng.range(0.6, 1.3) : 0, hw: ax ? 0.08 : 0.6, hd: ax ? 0.6 : 0.08, show: 0.3, c, i: L.cv[x + z * N] === 1 ? 0.6 : 1.3, reach: 11.5, lofty: false });   // those over the opening of a ramp hang close to the side of the next one
+      if (asleep(L.bx * 2 + (x >> 3), L.bz * 2 + (z >> 3), L.s)) { rng.chance(0.5); const inner = cx > 1 && cx < 6 && cz > 1 && cz < 6; L.lamps.push({ room: r.id, kind: 'tube', x: (x + 0.5) * CELL, z: (z + 0.5) * CELL, y: h, ax, on: inner ? 1 : 0, flick: inner ? 1 : 0, sensor: true, buzz: 0, hw: ax ? 0.08 : 0.6, hd: ax ? 0.6 : 0.08, show: 0.3, c, i: 1.75, reach: 11.5, lofty: false }); return; }
+      const tone = hash01((L.bx * N + x) * 5 + L.s, L.bz * N + z, BR.getSeed() + 4520);      // here and there one of another make has been put in, warmer or colder than the rest
+      L.lamps.push({ room: r.id, kind: 'tube', x: (x + 0.5) * CELL, z: (z + 0.5) * CELL, y: h, ax, on: on ? 1 : 0, flick, buzz: flick ? Math.max(0.7, r.hum) : on && rng.chance(0.5) ? r.hum * rng.range(0.6, 1.3) : 0, hw: ax ? 0.08 : 0.6, hd: ax ? 0.6 : 0.08, show: 0.3, c: tone < 0.09 ? [1.10, 0.86, 0.60] : tone < 0.16 ? [0.80, 0.97, 1.16] : c, i: L.cv[x + z * N] === 1 ? 0.6 : 1.3, reach: 11.5, lofty: false });   // those over the opening of a ramp hang close to the side of the next one
     });
   }
 
@@ -64,6 +68,17 @@ BR.module(function (BR) {
     const cart = (u, v, turn) => { if (!clear(u - 0.6, v - 0.6, u + 0.6, v + 0.6) || Math.min(u, v, SIDE - u, SIDE - v) < 0.8) return; const [x, z] = ax ? [v, u] : [u, v]; G.carts.push({ x, z, turn, n: 1 }); };
     for (let i = rng.weighted([[0, 4], [1, 4], [2, 2], [3, 1]]); i > 0; i--) cart(rng.range(3, SIDE - 3), rng.int(4) * ROW + rng.range(5.2, 9.2), rng.f() * 6.28);
     if (G.lobby) { const f = G.lobby, n = 2 + rng.int(4); const [x, z] = f.at(-4.35, 0.75 + (n - 1) * NEST / 2); G.carts.push({ x, z, turn: Math.atan2(-f.nx, -f.nz), n }); }
+
+    // With dice of their own: bays with a use, the barrier before a ramp, signs over the ends of the lanes, a crossing before the shops
+    { const D = new Rng(hash(L.bx * 11 + L.s, L.bz, BR.getSeed() + 4350)), at = q => box(q.u - 0.01, q.v, q.u + 0.01, q.v + 0.01), free = G.bays.filter(q => !q.car && !q.red); G.signs = []; G.crossing = null;
+      if (G.lobby) { const f = G.lobby, d = q => { const b = at(q); return Math.hypot(b.x0 - f.wx, b.z0 - f.wz); }; for (const q of free.slice().sort((a, b) => d(a) - d(b)).slice(0, 3)) q.use = 'chair'; if (clear(...uv(f.rect(-1.9, 1.9, 3.2, 7.0)))) G.crossing = f; }
+      const run = n => { const o = free.filter(q => !q.use); if (!o.length) return []; const a = D.pick(o), l = [a]; while (l.length < n) { const b = o.find(q => q.v === a.v && q.sg === a.sg && Math.abs(q.u - l[l.length - 1].u - BAY) < 0.01); if (!b) break; l.push(b); } return l; };
+      if (D.chance(0.55)) { const l = run(4); if (l.length > 1) l.forEach((q, i) => { q.use = 'ev'; if (i % 2 === 0 && i + 1 < l.length) { q.post = true; kit.solid(L, Object.assign(box(q.u + BAY / 2 - 0.17, q.v - 0.12, q.u + BAY / 2 + 0.17, q.v + 0.12), { y1: 1.5 })); } }); }
+      if (D.chance(0.6)) for (const q of run(1)) { q.use = 'shut'; const v = q.v + q.sg * 4.1; kit.solid(L, Object.assign(box(q.u - 0.95, v - 0.10, q.u + 0.95, v + 0.10), { y1: 0.95 })); }
+      if (D.chance(0.5)) for (const q of run(1 + D.int(2))) q.use = 'moto';
+      if (r.ramp && !r.last) { const q = BR.rampOf(r, r.k), u = (q.up > 0 ? q.u0 : q.u1) * CELL - q.up * 2.0, v = (q.v0 + q.v1) / 2 * CELL; G.boom = { u, v, up: q.up, half: (q.v1 - q.v0) / 2 * CELL }; kit.solid(L, Object.assign(box(u - 0.42, v - 0.21, u + 0.42, v + 0.21), { y1: 1.15 })); }
+      for (let i = 0; i < 4; i++) if (!r.ramp || r.ramp.v !== 4 * i) for (const e of [0, 1]) { const u = (e ? 13 : 3) * CELL, v = (i + 0.5) * ROW, x = Math.floor((ax ? v : u) / CELL), z = Math.floor((ax ? u : v) / CELL), m = G.lobby ? (ax ? G.lobby.wx : G.lobby.wz) : -99, shop = Math.abs(m - v) < 3; if (L.cell[x + z * N] !== r.id || L.cel[x + z * N] === HIGH || !(shop || D.chance(0.42))) continue; G.signs.push({ u, v, shop: shop ? Math.sign((ax ? G.lobby.wz : G.lobby.wx) - u) : 0, way: D.chance(0.5) ? 1 : -1 }); }
+    }
 
     // The number of the floor, as tall as a child, on a few bare walls between the beams
     const bare = kit.runs(L, r).flatMap(f => { const o = []; for (let i = 0; i + 2 <= f.n; i++) if ((f.d < 2 ? f.z : f.x) % 2 === i % 2) o.push(kit.face(f.d, f.d < 2 ? f.x : f.x + i, f.d < 2 ? f.z + i : f.z, 2)); return o; }).filter(f => kit.free(L, f));
@@ -121,7 +136,7 @@ BR.module(function (BR) {
   S.LAMP.tube = (g, l, P, mode) => {
     const a = 0.66, y = l.y, bar = (h, c, y0, y1, skip) => (l.ax ? g.block(l.x - c, y0, l.z - h, l.x + c, y1, l.z + h, skip) : g.block(l.x - h, y0, l.z - c, l.x + h, y1, l.z + c, skip)); g.mat(T.PAINT, [0.80, 0.81, 0.79]); bar(a, 0.07, y - 0.075, y, 't');
     for (const k of [-1, 1]) { const q = k * (a - 0.02); if (l.ax) g.box(l.x, y - 0.135, l.z + q, 0.05, 0.06, 0.03); else g.box(l.x + q, y - 0.135, l.z, 0.03, 0.06, 0.05); }
-    g.mat(T.PAINT, l.on ? [1.02, 1.08, 1.03] : [0.34, 0.35, 0.34], l.on ? 7.6 : 0, mode); const e = a - 0.035; g.tube(l.ax ? [[l.x, y - 0.108, l.z - e], [l.x, y - 0.108, l.z + e]] : [[l.x - e, y - 0.108, l.z], [l.x + e, y - 0.108, l.z]], 0.02, 8);
+    g.mat(T.PAINT, l.on ? [1.02, 1.08, 1.03].map((v, i) => Math.min(1.27, v * l.c[i] / P.light[i])) : [0.34, 0.35, 0.34], l.on ? 7.6 : 0, mode); const e = a - 0.035; g.tube(l.ax ? [[l.x, y - 0.108, l.z - e], [l.x, y - 0.108, l.z + e]] : [[l.x - e, y - 0.108, l.z], [l.x + e, y - 0.108, l.z]], 0.02, 8);
   };
 
   const mark = (m, id, a, u, v, n, tint, gain) => { const q = BR.INK[id]; m.mat(0, tint, gain); m.card(a, u, v, n, [q[0] / 2048, (q[1] + q[3]) / 2048, (q[0] + q[2]) / 2048, q[1] / 2048]); };   // see build.js
@@ -232,7 +247,42 @@ BR.module(function (BR) {
       g.mat(T.PAINT, [0.16, 0.17, 0.17]); block(q.u - 0.09, y - 0.035, t - 0.06, q.u + 0.09, y, t + 0.06, 't'); g.mat(T.PAINT, q.red ? [1.27, 0.06, 0.04] : [0.10, 1.27, 0.34], 5.0); block(q.u - 0.07, y - 0.065, t - 0.045, q.u + 0.07, y - 0.035, t + 0.045, 't');
       g.mat(T.PAINT, BLACK.map(v => v * 1.6)); block(q.u - 0.84, 0, o - 0.075, q.u + 0.84, 0.10, o + 0.075, 'b'); g.fine = true; g.mat(T.PAINT, YELLOW); for (const k of [-0.62, 0, 0.62]) block(q.u + k - 0.10, 0, o - 0.079, q.u + k + 0.10, 0.104, o + 0.079, 'b'); g.fine = false;
     }
+    // What some of them are for, painted on their floor; the posts that go with it. The coat of paint takes only the middle of the ink, or its edges were a blur
+    const coat = (u, v, w, h, tint) => { const q = BR.INK.patch, X = t => (q[0] + q[2] * t) / 2048, Y = t => (q[1] + q[3] * t) / 2048, p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P(u + a * w / 2, 0.0065, v + b * h / 2)); if (ax) p.reverse(); m.mat(0, tint, 0); m.quad(...p, [0, 1, 0], [[X(0.2), Y(0.2)], [X(0.8), Y(0.2)], [X(0.8), Y(0.8)], [X(0.2), Y(0.8)]]); };
+    const lying = (u, v, dv) => { const c = P(u, 0, v), D = ax ? [dv, 0] : [0, dv], R = [-D[1], D[0]]; return { n: [0, 1, 0], p: (a, b, o) => [c[0] + R[0] * a + D[0] * b, 0.0085 + (o || 0), c[2] + R[1] * a + D[1] * b] }; }, shape = (f, tint, list, o) => { g.mat(T.PAINT, tint); for (const q of list) g.quad(...q.map(([a, b]) => f.p(a, b, o || 0)), f.n, [[0, 0], [1, 0], [1, 1], [0, 1]]); };
+    for (const q of G.bays) if (q.use && own(q.u, q.v + q.sg * 2.5)) {
+      const mid = q.v + q.sg * 2.75, f = lying(q.u, q.v + q.sg * 3.0, -q.sg), id = q.n * 13 + s; if (q.use === 'chair') { coat(q.u, mid, BAY - 0.24, DEEP - 0.5, [0.20, 0.40, 1.05]); BR.metro.wheelchair(g, f, 0.05, 0, 0.62, 0, 0, [0.86, 0.87, 0.88]); }
+      else if (q.use === 'ev') { coat(q.u, mid, BAY - 0.24, DEEP - 0.5, [0.34, 0.88, 0.48]); shape(f, [0.86, 0.88, 0.86], [[[0.10, 0.62], [0.34, 0.62], [0.02, 0.02], [-0.30, 0.02]], [[-0.02, 0.10], [0.32, 0.10], [-0.16, -0.62], [-0.16, -0.62]]]); }
+      else if (q.use === 'moto') for (const k of [-0.6, 0, 0.6]) { paint('patch', q.u + k, q.v + q.sg * 2.9, 0, 1, 0.07, 3.4, [1, 1, 0.97], 0.9); shape(lying(q.u + k - 0.3, q.v + q.sg * 3.6, -q.sg), [0.80, 0.81, 0.79], [...[-0.21, 0.21].flatMap(b => Array.from({ length: 6 }, (_, i) => { const a = i / 6 * 6.283, c = (i + 1) / 6 * 6.283, R = (t, l) => [b + Math.cos(t) * l, -0.10 + Math.sin(t) * l]; return [R(a, 0.075), R(c, 0.075), R(c, 0.115), R(a, 0.115)]; })), [[-0.20, -0.08], [-0.02, -0.10], [0.06, 0.05], [-0.16, 0.04]], [[0.02, 0.02], [0.08, 0.02], [0.24, -0.10], [0.19, -0.12]], [[-0.24, 0.05], [0.00, 0.05], [0.00, 0.09], [-0.20, 0.09]], [[0.08, 0.02], [0.12, 0.05], [0.06, 0.19], [0.02, 0.17]]]); }
+      else if (q.use === 'shut') {                         // closed off with a trestle and two cones; nobody remembers why
+        const v = q.v + q.sg * 4.1; for (const k of [-0.72, 0.72]) for (const e of [-1, 1]) { g.mat(T.PAINT, [0.70, 0.71, 0.71]); g.tube([P(q.u + k, 0.0, v + e * 0.22), P(q.u + k, 0.92, v)], 0.018, 6); } const n = 10, st = 1.9 / n; for (let i = 0; i < n; i++) { const a = q.u - 0.95 + i * st; for (const [y0, y1] of [[0.68, 0.90], [0.36, 0.52]]) { g.mat(T.PLUSH, i & 1 ? [0.90, 0.90, 0.87] : [0.78, 0.10, 0.05], 0, 4); block(a, y0, v - 0.018, a + st, y1, v + 0.018, (i ? '0' : '') + (i < n - 1 ? '1' : '')); } }
+        for (const [du, dv] of [[-1.05 + 0.2 * wear(60, id), 0.55], [0.92, 0.75 + 0.3 * wear(61, id)]]) { const c = P(q.u + du, 0, v - q.sg * dv); g.mat(T.PLUSH, [0.88, 0.26, 0.04], 0, 4); g.box(c[0], 0, c[2], 0.30, 0.03, 0.30, wear(62, id) * 1.5); g.lathe(c[0], c[2], [[0.115, 0.03], [0.090, 0.18]], 16); g.lathe(c[0], c[2], [[0.063, 0.34], [0.026, 0.56], [0.020, 0.57], [0.001, 0.57]], 16); g.mat(T.PLUSH, [0.93, 0.93, 0.90], 0, 4); g.lathe(c[0], c[2], [[0.090, 0.18], [0.063, 0.34]], 16); paint('blob', q.u + du, v - q.sg * dv, 1, 0, 0.62, 0.62, [0.55, 0.55, 0.56], 0, 0.0085); }
+      }
+      if (q.post) {                                      // a post to charge at, between two of them: nothing has ever been plugged in
+        const u = q.u + BAY / 2, v = q.v, c = P(u, 0, v), A = frame(u, v, 0, q.sg); g.mat(T.PLUSH, [0.86, 0.88, 0.87], 0, 4); S.bar(g, A, -0.15, 0.15, 0.04, 1.44, -0.09, 0.09); g.mat(T.PAINT, [0.10, 0.105, 0.11]); S.bar(g, A, -0.17, 0.17, 0, 0.04, -0.11, 0.11); S.bar(g, A, -0.155, 0.155, 1.44, 1.47, -0.095, 0.095); g.mat(T.PAINT, [0.10, 0.62, 0.26]); S.rect(g, A, -0.15, 0.94, 0.15, 1.00, 0.094); g.mat(T.PAINT, [0.02, 0.05, 0.045], 1.6, 3); S.rect(g, A, -0.10, 1.12, 0.10, 1.32, 0.094); g.mat(T.PAINT, [0.16, 1.2, 0.42], 3.2, 3); S.rect(g, A, -0.10, 1.375, 0.10, 1.395, 0.096); S.rect(g, A, -0.030, 1.175, 0.030, 1.265, 0.098);
+        for (const k of [-1, 1]) { g.mat(T.PLUSH, [0.05, 0.052, 0.058], 0, 4); S.bar(g, A, k * 0.155 - 0.035, k * 0.155 + 0.035, 0.80, 0.90, 0.03, 0.12); g.tube(Array.from({ length: 13 }, (_, i) => { const t = i / 12; return A.p(k * (0.16 + 0.12 * Math.sin(t * 3.14)), 0.84 - 0.62 * Math.sin(t * 3.14) + 0.02, 0.075 - 0.05 * t); }), 0.012, 6); } if (!c) return;
+      }
+    }
+    // Before the shops the lane has a crossing
+    if (G.crossing && mine(G.crossing)) { const f = wallAt(G.crossing); for (let i = 0; i < 7; i++) { const u = -1.65 + i * 0.55, a = f.p(u - 0.15, 0.0075, 3.3); mark(m, 'patch', a, f.v(0.30, 0, 0), [f.nx * 3.6, 0, f.nz * 3.6], [0, 1, 0], [1, 1, 0.97], 1.0 + 0.4 * wear(70 + i, s)); } }
+    // Signs hang over the ends of some lanes, lit from inside: the floor, which way to drive, which way to the shops
+    for (const q of G.signs) if (own(q.u, q.v)) {
+      const y1 = lid - BEAM - 0.10, y0 = y1 - 0.42, W = 1.25, ym = (y0 + y1) / 2; for (const k of [-1, 1]) {
+        const f = frame(q.u + k * 0.05, q.v, k, 0), dark = [0.93, 0.94, 0.92], right = ax ? k : -k; g.mat(T.PAINT, [0.10, 0.105, 0.11]); S.bar(g, f, -W - 0.03, W + 0.03, y0 - 0.03, y1 + 0.03, -0.05, 0); g.mat(T.PAINT, band, 1.25, 3); S.rect(g, f, -W, y0, W, y1, 0.012); const F = Object.assign({}, f, { p: (u, y, o) => f.p(u, y, (o || 0) + 0.016) }), I = list => { g.mat(T.PAINT, dark, 1.25, 3); for (const e of list) g.quad(...e.map(([a, b]) => F.p(a, b, 0)), f.n, [[0, 0], [1, 0], [1, 1], [0, 1]]); };
+        g.mat(T.PAINT, dark, 1.25, 3); S.digit(g, no, F, -W + 0.26, y0 + 0.07, 0.28);
+        if (q.shop) { const to = q.shop * k < 0 ? 0 : 1, cx = W - 0.26; words(F, 'shops', 0.02, ym, 1.06, 0.265, 0.004, dark.map(v => v * 1.3), 1.6); I(to ? [[[cx - 0.035, ym + 0.13], [cx + 0.035, ym + 0.13], [cx + 0.035, ym - 0.04], [cx - 0.035, ym - 0.04]], [[cx - 0.12, ym - 0.02], [cx, ym - 0.15], [cx + 0.12, ym - 0.02], [cx, ym - 0.02]]] : [[[cx - 0.035, ym - 0.13], [cx + 0.035, ym - 0.13], [cx + 0.035, ym + 0.04], [cx - 0.035, ym + 0.04]], [[cx - 0.12, ym + 0.02], [cx, ym + 0.15], [cx + 0.12, ym + 0.02], [cx, ym + 0.02]]]); }
+        else { const c = 0.02, e = W - 0.32, d = q.way * right; I([[[c - 0.26, ym - 0.10], [c + 0.26, ym - 0.10], [c + 0.24, ym + 0.02], [c - 0.24, ym + 0.02]], [[c - 0.19, ym + 0.02], [c + 0.19, ym + 0.02], [c + 0.13, ym + 0.14], [c - 0.13, ym + 0.14]], [[c - 0.22, ym - 0.14], [c - 0.13, ym - 0.14], [c - 0.13, ym - 0.09], [c - 0.22, ym - 0.09]], [[c + 0.13, ym - 0.14], [c + 0.22, ym - 0.14], [c + 0.22, ym - 0.09], [c + 0.13, ym - 0.09]], [[e - 0.17 * d, ym - 0.035], [e + 0.04 * d, ym - 0.035], [e + 0.04 * d, ym + 0.035], [e - 0.17 * d, ym + 0.035]], [[e + 0.02 * d, ym - 0.12], [e + 0.17 * d, ym], [e + 0.02 * d, ym + 0.12], [e + 0.02 * d, ym]]]); const back = band.map(v => v * 0.75); g.mat(T.PAINT, back, 1.25, 3); g.quad(F.p(c - 0.145, ym + 0.035, 0.004), F.p(c + 0.145, ym + 0.035, 0.004), F.p(c + 0.105, ym + 0.115, 0.004), F.p(c - 0.105, ym + 0.115, 0.004), f.n, [[0, 0], [1, 0], [1, 1], [0, 1]]); for (const u of [-0.17, 0.17]) g.disc(F.p(c + u, ym - 0.04, 0.004), f.n, 0.030, 10); }
+      }
+      g.mat(T.METAL, STEEL); for (const e of [-0.85, 0.85]) block(q.u - 0.012, y1 + 0.03, q.v + e - 0.012, q.u + 0.012, lid, q.v + e + 0.012, 'tb');
+    }
+    // The barrier before the ramp: an island with a post on it. The two arms move (lot.js)
+    if (G.boom && own(G.boom.u, G.boom.v)) {
+      const { u, v, up } = G.boom, c = P(u, 0, v), A = frame(u, v, -up, 0); g.mat(T.PAINT, [0.60, 0.61, 0.60]); block(u - 0.62, 0, v - 0.27, u + 0.62, 0.12, v + 0.27, 'b'); g.mat(T.PAINT, YELLOW); for (const k of [-1, 1]) block(u + k * 0.62 - (k > 0 ? 0.10 : 0), 0, v - 0.274, u + k * 0.62 + (k > 0 ? 0 : 0.10), 0.124, v + 0.274, 'b'); g.mat(T.PLUSH, [0.90, 0.62, 0.05], 0, 4); S.bar(g, A, -0.15, 0.15, 0.12, 1.06, -0.13, 0.13); g.mat(T.PAINT, [0.085, 0.087, 0.092]); S.bar(g, A, -0.17, 0.17, 1.06, 1.10, -0.15, 0.15); S.bar(g, A, -0.09, 0.09, 1.10, 1.17, -0.05, 0.05); g.fine = true; for (const k of [-1, 1]) { const e = frame(u + k * 0.13, v, k, 0); g.mat(T.PAINT, [0.30, 0.21, 0.02]); S.rect(g, e, -0.11, 0.24, 0.11, 0.245, 0.003); S.rect(g, e, -0.11, 0.74, 0.11, 0.745, 0.003); g.mat(T.PAINT, [0.05, 0.05, 0.055]); g.disc(e.p(0.08, 0.49, 0.004), e.n, 0.012, 8); } g.fine = false; paint('blob', u, v, 1, 0, 2.0, 1.2, [0.55, 0.55, 0.56], 0, 0.007);
+      toys.push({ kind: 'boom', x: c[0], z: c[2], turn: Math.atan2(A.nx, A.nz), arms: [-1, 1].map(k => (ax ? [k, 0] : [0, k])) });
+    }
     for (const [u, v, w, t, a] of G.stains) if (own(u, v)) { paint('blob', u, v, Math.cos(a), Math.sin(a), w * 2, w * 1.5, [t, t, t * 1.02], 0, 0.007); paint('blob', u + Math.cos(a * 3) * w * 1.3, v + Math.sin(a * 3) * w, 1, 0, w * 0.5, w * 0.5, [t, t, t], 0, 0.007); }
+    // Every bay has its number, where one drives into it: the floor and two figures more. Some have worn off
+    g.fine = true; for (const q of G.bays) { const id = q.n * 17 + s * 301 + K.bx * 7 + K.bz * 91; if (q.use || !own(q.u, q.v + q.sg * 2.5) || wear(80, id) < 0.16) continue; const f = lying(q.u, q.v + q.sg * 4.22, -q.sg), k = 0.52 + 0.30 * wear(81, id), n = q.n % 99 + 1, F = Object.assign({}, f, { p: (a, b, o) => f.p(a, b, 0) }); g.mat(T.PAINT, [k, k, k * 0.97]); [no, Math.floor(n / 10), n % 10].forEach((c, i) => S.digit(g, c, F, (i - 1) * 0.20 + (c === 1 ? -0.04 : 0), -0.13, 0.26)); } g.fine = false;
     for (const [u, v, d] of G.arrows) if (own(u, v)) paint('arrow', u, v, d, 0, 0.85, 1.9, [1, 1, 0.97], 1.05);
     // Here and there black tracks: someone turned into a bay too fast, or stood on the brakes in the lane. A soft band along points (u, v), fading at both ends
     const track = (pts, w, dark) => { const q = BR.INK.patch, x0 = q[0] / 2048, x1 = (q[0] + q[2]) / 2048, y = (q[1] + q[3] / 2) / 2048, L = pts.length - 1, at = i => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(L, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l * w / 2, (b[0] - a[0]) / l * w / 2]; return [P(pts[i][0] - n[0], 0.0075, pts[i][1] - n[1]), P(pts[i][0] + n[0], 0.0075, pts[i][1] + n[1])]; };
@@ -277,11 +327,21 @@ BR.module(function (BR) {
         const k = new BR.Rng(Math.round((x + ox) * 91 + (z + oz) * 57) + s); for (let i = 0; i < 9; i++) { const a = k.f() * 6.283, l = k.range(0.35, 0.95), o = k.range(0.02, 0.15), h = k.range(0.35, 1.0), X = Math.cos(a), Q = Math.sin(a); g.mat(T.PLUSH, k.pick([[0.30, 0.22, 0.12], [0.24, 0.17, 0.10], [0.36, 0.29, 0.15]])); g.tube([[x + X * o, 0.45, z + Q * o], [x + X * (o + l * 0.12), 0.47 + h * 0.55, z + Q * (o + l * 0.12)], [x + X * (o + l * 0.34), 0.47 + h * 0.82, z + Q * (o + l * 0.34)], [x + X * (o + l * 0.55), 0.47 + h * (0.82 - l * 0.35), z + Q * (o + l * 0.55)]], v => 0.010 * (1.15 - v), 5); } }   // whatever grew in them has dried up
     }
 
-    for (const o of G.cars) if (own(o.u, o.v)) { const q = P(o.u, 0, o.v); paint('patch', o.u, o.v, 0, 1, 2.3, 4.9, [0.40, 0.40, 0.41], 0, 0.008); g.span = [0, 30]; g.mat(T.PLUSH, [0.60, 0.63, 0.67]); g.put(covered(), q[0], 0, q[2], o.turn + (ax ? Math.PI / 2 : 0), 1); g.span = [-9, 30]; }
+    for (const o of G.cars) if (own(o.u, o.v)) { const q = P(o.u, 0, o.v); paint('patch', o.u, o.v, 0, 1, 2.3, 4.9, [0.40, 0.40, 0.41], 0, 0.008); g.span = [0, 30]; g.mat(T.PLUSH, [0.60, 0.63, 0.67]); g.put(covered(), q[0], 0, q[2], o.turn + (ax ? Math.PI / 2 : 0), 1); g.span = [-9, 30]; toys.push({ kind: 'alarm', x: q[0], z: q[2], turn: o.turn + (ax ? Math.PI / 2 : 0) }); }
     const inside = q => q.x >= ox && q.z >= oz && q.x < ox + side && q.z < oz + side;
     G.carts.forEach((o, i) => { if (inside(o)) toys.push({ kind: 'trolley', id: [K.bx, K.bz, s, i].join(), n: o.n, x: o.x - ox, z: o.z - oz, a: o.turn }); });
     m.zone = 0;
   }
 
-  BR.garage = { dress, lamps, build, ramp, trolleys, NEST };
+  // What moves (lot.js): an arm of the barrier, along x from its hinge; the two lights on the post; the red lamp over a bay in which somebody stands
+  function piece(k) {
+    const g = new BR.Geo(400); g.zone = Z.GARAGE; g.span = [-9, 30]; if (k === 'arm') { const n = 9, L = 2.95; for (let i = 0; i < n; i++) { const a = 0.12 + i * L / n, b = a + L / n, h = t => lerp(0.055, 0.036, t / 3.1); g.mat(T.PLUSH, i & 1 ? [0.92, 0.92, 0.89] : [0.78, 0.07, 0.05], 0, 4); for (const s of [1, -1]) { g.quad([a, -h(a), s * 0.022], [b, -h(b), s * 0.022], [b, h(b), s * 0.022], [a, h(a), s * 0.022], [0, 0, s], [[a, 0], [b, 0], [b, 0.1], [a, 0.1]]); g.quad([a, s * h(a), -0.022], [b, s * h(b), -0.022], [b, s * h(b), 0.022], [a, s * h(a), 0.022], [0, s, 0], [[a, 0], [b, 0], [b, 0.1], [a, 0.1]]); } } g.mat(T.PLUSH, [0.05, 0.05, 0.055], 0, 4); g.box(0.10 + L + 0.03, -0.045, 0, 0.05, 0.09, 0.05); g.mat(T.PAINT, [0.085, 0.087, 0.092]); g.box(0.02, -0.09, 0, 0.24, 0.18, 0.075); return g.done(); }
+    if (k === 'blink') { const c = covered(), at = (a, b) => { const i = (a * 31 + b) * 3; return [[0, 1, 2].map(j => c.p[i + j]), [0, 1, 2].map(j => c.n[i + j])]; }; for (const a of [2, 38]) for (const b of [4, 26]) { const [p, n] = at(a, b); for (let i = 0; i < 9; i++) { const k = i / 8; g.mat(T.PAINT, [lerp(0.62, 1.27, Math.min(1, k * 1.6)), lerp(0.50, 0.50, k), lerp(0.38, 0.05, Math.min(1, k * 1.6))], 0.30 * Math.pow(8.5, k), 3); g.disc(p.map((v, j) => v + n[j] * (0.012 + i * 0.0022)), n, 0.150 * (1 - 0.80 * k), 20); } } return g.done(); }      // seen through the cloth
+    if (k === 'eye') { g.mat(T.PAINT, [1.27, 0.06, 0.04], 5.0); g.box(0, -0.020, 0, 0.156, 0.040, 0.106); return g.done(); }
+    const c = k === 'go' ? [0.08, 1.1, 0.30] : [1.2, 0.06, 0.03]; for (const s of [1, -1]) { g.mat(T.PAINT, c, 5.5, 3); g.disc([k === 'go' ? 0.045 : -0.045, 0.005, s * 0.053], [0, 0, s], 0.026, 12); } return g.done();
+  }
+  // Where the lamp over a bay hangs: [along the lane, height, across]
+  const eye = (q, lid) => [q.u, lid - BEAM - 0.13 - 0.05, q.v + q.sg * (DEEP + 0.15)];
+
+  BR.garage = { dress, lamps, build, ramp, trolleys, piece, eye, NEST };
 }, true);

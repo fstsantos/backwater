@@ -139,9 +139,10 @@ BR.module(function (BR) {
     // What a shiny thing at P sees in direction R: the ceiling H up, with a lamp in the middle of each lit cell
     // Where there is no lamp it finds the walls, as brightly lit as the place the ray gets to
     vec3 overhead(vec3 P, vec3 R, float H, float s, float rough, vec3 E, vec4 lamp, vec4 wall) {
-      float there = lum(lightAt(P.xz + R.xz * min(6., 1.5 / max(abs(R.y), .16)), s, lamp.a));   // how bright it is over there, but never its colour: a wall may stand between
+      vec2 yon = P.xz + R.xz * min(6., 1.5 / max(abs(R.y), .16)); bool lot = abs(bedAt(P.xz, s).a - ${f(Z.GARAGE)}) < .5; float there = lot ? lum(E) : lum(lightAt(yon, s, lamp.a));   // how bright it is over there, but never its colour: a wall may stand between
+      // In the garage, often dark, the bright room behind a wall lay on the ducts with a jagged edge: there it takes the light of the place itself
       vec3 dim = E * (min(there / max(lum(E), .02), 1.6) * .8 + .2) * wall.rgb * mix(.62, .34, smoothstep(.05, .7, abs(R.y))); if (R.y < .03) return dim;
-      float t = (H - P.y) / R.y; if (t < 0. || t > 40.) return dim; vec2 q = P.xz + R.xz * t; float sh = floor((H - .3) / RISE); vec4 c = cellAt(q, sh); if (c.r < 1.) return dim;
+      float t = (H - P.y) / R.y; if (t < 0. || t > 40.) return dim; vec2 q = P.xz + R.xz * t; float sh = floor((H - .3) / RISE); vec4 c = cellAt(q, sh); if (c.r < 1. || lot && abs(bedAt(q, sh).a - ${f(Z.GARAGE)}) > .5) return dim;
       float half_ = c.g * .01, soft = .05 + t * rough * .7; vec2 d = abs(fract(q / ${f(CELL)}) - .5) * ${f(CELL)}; float e = mod(c.a, 200.) > 99. ? length(d) - half_ : max(d.x, d.y) - half_;
       float m = smoothstep(soft, -soft, e) * min(1., half_ / soft), fl = c.a > 199. ? flicker(q, sh) : 1.; m *= smoothstep(wall.w * 1.4, wall.w * .7, t * length(R.xz)) * smoothstep(.03, .45, lum(E) / max(uPower, .1)); return dim + lamp.rgb * (c.r * .01 * m * fl * uPower * exp(-t * .03));   // wall.w: beyond that a wall would be in the way
     }
