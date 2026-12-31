@@ -13,7 +13,7 @@
    nothing that lies between itself and the line. The leaves belong to the level outside and swing out of the metro. */
 'use strict';
 BR.module(function (BR) {
-  const { CELL, CHUNK, RISE, SIDE, HALF, Z, clamp, mod } = BR, M = BR.metro, NEAR = 58, FAR = 78, GATE = 2.75;      // from how far away the other level is built, and from where on it is let go of; half the width of the opening
+  const { CELL, CHUNK, RISE, SIDE, HALF, Z, clamp, mod } = BR, M = BR.metro, NEAR = 58, FAR = 78, GATE = 2.75, HEADS = 1.56;      // from how far away the other level is built, and from where on it is let go of; half the width of the opening; how far the ends of the escalators stand out of it (platforms.js, end)
   const DOOR = 0.905, HIGH = 2.24, BUILD = 21, DROP = 32, R = 0.27, WIDE = Math.PI * 0.53;                            // the same for a pair of doors, how high they are, how far the leaves turn
 
   BR.Passage = class {
@@ -101,6 +101,12 @@ BR.module(function (BR) {
     // Which part of the picture the opening takes up: [x0, y0, x1, y1] from 0 to 1. Nothing if it lies outside, all of it from close by
     bounds(cam, up) {
       const a = this.at, v = this.v_ || (this.v_ = new THREE.Vector3()), B = [1, 1, 0, 0]; if (Math.abs(this.out(cam.position)) < 0.7) return [0, 0, 1, 1]; cam.updateMatrixWorld(); for (const u of [-a.w, a.w]) for (const h of [a.lo, a.hi]) { if (up) v.set(a.mx + u * a.mnz, a.my + h, a.mz - u * a.mnx); else v.set(a.x + u * a.nz, a.y + h, a.z - u * a.nx); v.applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.06) return [0, 0, 1, 1]; v.applyMatrix4(cam.projectionMatrix); const x = v.x * 0.5 + 0.5, y = v.y * 0.5 + 0.5; B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.max(B[2], x); B[3] = Math.max(B[3], y); }
+      // Going down, the ends of the escalators stand out of the opening towards whoever comes: rails, skirting and the plate one steps on. Cut off at its edges they looked sawn through. The box they fill counts too, as much of it as lies before the eyes
+      if (!up && !a.door) {
+        const V = []; for (const u of [-a.w, a.w]) for (const h of [a.lo - 0.05, 1.08]) for (const o of [0, HEADS]) V.push(new THREE.Vector3(a.x + u * a.nz + o * a.nx, a.y + h, a.z - u * a.nx + o * a.nz).applyMatrix4(cam.matrixWorldInverse));
+        const put = q => { const p = q.clone().applyMatrix4(cam.projectionMatrix), x = p.x * 0.5 + 0.5, y = p.y * 0.5 + 0.5; B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.max(B[2], x); B[3] = Math.max(B[3], y); }, NEAR = -0.06;
+        for (let i = 0; i < 8; i++) { if (V[i].z < NEAR) put(V[i]); for (const b of [1, 2, 4]) if (!(i & b)) { const p = V[i], q = V[i | b]; if ((p.z < NEAR) !== (q.z < NEAR)) put(p.clone().lerp(q, (NEAR - p.z) / (q.z - p.z))); } }
+      }
       return B.map((q, i) => clamp(q + (i < 2 ? -0.004 : 0.004), 0, 1));
     }
 

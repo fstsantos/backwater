@@ -110,13 +110,13 @@ BR.module(function (BR) {
     push(nx, nz, s, r, y0, y1) {
       if (!this.R || s !== 0) return [nx, nz];
       for (const t of this.trains) {
-        const zi = t.shown === undefined ? t.z : t.shown; let x = nx - t.x, z = nz - zi; const H = t.len / 2; if (Math.abs(z) > H + r || Math.abs(x) > BODY + r || y0 > 2.4) continue; const dc = clamp(this.doorAt(z), -H + DOOR / 2, H - DOOR / 2), side = x > 0 ? 1 : 0, gap = t.state === 'stay' && t.open > 0.6 && t.sides[side] && Math.abs(z - dc) < OPEN - 0.05 && y0 > -0.5, w = OPEN - r;
-        if (Math.abs(x) < IN - 0.02 && y0 > -0.6) {        // in it
+        const zi = t.shown === undefined ? t.z : t.shown; let x = nx - t.x, z = nz - zi; const H = t.len / 2 + M.snout(t.K); if (Math.abs(z) > H + r || Math.abs(x) > BODY + r || y0 > 2.4) continue; const dc = clamp(this.doorAt(z), -t.len / 2 + DOOR / 2, t.len / 2 - DOOR / 2), cab = t.len / 2 - NOSE - (CAR / 2 - M.ends(t.K)) - r, side = x > 0 ? 1 : 0, gap = t.state === 'stay' && t.open > 0.6 && t.sides[side] && Math.abs(z - dc) < OPEN - 0.05 && y0 > -0.5, w = OPEN - r;
+        if (Math.abs(x) < IN - 0.02 && y0 > -0.6 && Math.abs(z) < (cab + H + r) / 2) {        // in it; who comes nearer to the tip than to the driver's wall comes from outside, jumping or climbing up from the track
           if (gap && Math.abs(x) > IN - r) { z = dc + clamp(z - dc, -w, w); } else {
             const lim = IN - r, dz = Math.abs(z - dc), by = 0.88 - r; if (Math.abs(x) > lim) x = Math.sign(x) * lim; const px = Math.abs(x) - (AISLE - r), pz = dz - by; if (px > 0 && pz > 0) { if (pz < px) z = dc + Math.sign(z - dc) * by; else x = Math.sign(x) * (AISLE - r); }
             if (!t.K.long) { const j = Math.round(z / CAR + t.K.cars / 2), q = (j - t.K.cars / 2) * CAR, e = z - q; if (j > 0 && j < t.K.cars && Math.abs(e) < 0.30 + r) { const shut = (t.ends[j] || 0) < 0.6, px = Math.abs(x) - (0.42 - r), pz = 0.30 + r - Math.abs(e); if (shut || (px > 0 && pz < px)) z = q + (e < 0 ? -1 : 1) * (0.30 + r); else if (px > 0) x = Math.sign(x) * (0.42 - r); } }
           }
-          { const e = H - NOSE - (CAR / 2 - M.ends(t.K)) - r; z = clamp(z, -e, e); }      // the wall before the driver's place: a short car ends a little earlier than its length says
+          z = clamp(z, -cab, cab);      // the wall before the driver's place: a short car ends a little earlier than its length says
         } else if (gap) z = dc + clamp(z - dc, -w, w); else { const px = BODY + r - Math.abs(x), pz = H + r - Math.abs(z); if (px < pz) x = (x < 0 ? -1 : 1) * (BODY + r); else z = (z < 0 ? -1 : 1) * (H + r); }
         nx = t.x + x; nz = zi + z;
       }

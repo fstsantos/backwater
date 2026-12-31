@@ -56,7 +56,7 @@ BR.module(function (BR) {
     if (!type || type === E.RAIL) return; if (fa === VOID) fa = 0; if (fb === VOID) fb = 0;
     const va = fa === 0 && A.k > 0, vb = fb === 0 && Bq.k > 0, solid = type === E.WALL || type === E.HALF_A || type === E.HALF_B, ends = [s0 + HALF, s0 + CELL - HALF], ceil = Math.min(A.ceil, Bq.ceil), gap = GAP[type], base = Math.max(fa, fb), P = solid ? null : outline(type, ceil, base);
     for (const [r, sg, fl, upper, top, low] of [[A, -1, fa, va, ca, la], [Bq, 1, fb, vb, cb, lb]]) {
-      if (r.shell) continue;                               // the metro draws those itself
+      if (r.shell || A.part === 'tunnel' || Bq.part === 'tunnel') continue;                               // the metro draws those itself, and round the mouths of its tunnels too (platforms.js)
       if (r.kind === 'tunnel') {                             // the channel (S.TRIM.tunnel) is a little wider than the door of a stairwell: what is left on both sides of the door
         if (P && gap[0] > 1.05) for (const [a, b, u, v] of [[1.05, gap[0], 0, 0.022], [gap[1], 2.55, 0.022, 0]]) { extent(g, r, 0, r.ceil); finish(g, r, axis, line + sg * HALF, sg, -0.02, r.ceil + 0.02, s0 + a, s0 + b); skirting(g, r, axis, line + sg * HALF, sg, 0, s0 + a - u, s0 + b + v); }
         continue;
@@ -220,7 +220,7 @@ BR.module(function (BR) {
       if (!r.decks && postAt(gx, gz, s)) { const own = Wt === E.RAIL || Nt === E.RAIL ? r : BR.roomAt(gx - 1, gz - 1, s); g.zone = own.theme; g.tall = own.last ? 0 : 1; g.span = [-9, 30]; S.post(g, X, Q, dress(own), [BR.edgeN(gx - 1, gz, s) === E.RAIL, Nt === E.RAIL, BR.edgeW(gx, gz - 1, s) === E.RAIL, Wt === E.RAIL], [bare(-1, -1), bare(0, -1), bare(-1, 0), bare(0, 0)]); }
       // Post where walls meet
       const tn = BR.edgeW(gx, gz - 1, s), tw = BR.edgeN(gx - 1, gz, s), wall = t => t && t !== E.RAIL, n = wall(tn) && tn !== E.HALF_A, so = wall(Wt) && Wt !== E.HALF_B, w = wall(tw) && tw !== E.HALF_A, e = wall(Nt) && Nt !== E.HALF_B; if (!(n || so || w || e)) continue;
-      const NW = BR.roomAt(gx - 1, gz - 1, s), h = HALF, f = (q, axis, at, sg, a, b, du, dv) => { if (q.kind === 'tunnel' || q.shell) return; q = bald(outdoors(q, NW, north, west, r), gx + du, gz + dv); const y = BR.subH(sx0 + u + du, sz0 + v + dv, s), fl = y === VOID ? 0 : y; extent(g, q, fl, BR.ceilAt(gx + du, gz + dv, s)); finish(g, q, axis, at, sg, q.k > 0 ? 0 : Math.min(fl, q.sea) - 0.03, q.ceil, a, b); skirting(g, q, axis, at, sg, fl, a - 0.02, b + 0.02); };
+      const NW = BR.roomAt(gx - 1, gz - 1, s), h = HALF, mouth = [NW, north, west, r].some(q => q.part === 'tunnel'), f = (q, axis, at, sg, a, b, du, dv) => { if (q.kind === 'tunnel' || q.shell || mouth) return; q = bald(outdoors(q, NW, north, west, r), gx + du, gz + dv); const y = BR.subH(sx0 + u + du, sz0 + v + dv, s), fl = y === VOID ? 0 : y; extent(g, q, fl, BR.ceilAt(gx + du, gz + dv, s)); finish(g, q, axis, at, sg, q.k > 0 ? 0 : Math.min(fl, q.sea) - 0.03, q.ceil, a, b); skirting(g, q, axis, at, sg, fl, a - 0.02, b + 0.02); };
       if (!n) { f(NW, 1, Q - h, -1, X - h, X, -1, -1); f(north, 1, Q - h, -1, X, X + h, 0, -1); } if (!so) { f(west, 1, Q + h, 1, X - h, X, -1, 0); f(r, 1, Q + h, 1, X, X + h, 0, 0); }
       if (!w) { f(NW, 0, X - h, -1, Q - h, Q, -1, -1); f(west, 0, X - h, -1, Q, Q + h, -1, 0); } if (!e) { f(north, 0, X + h, 1, Q - h, Q, 0, -1); f(r, 0, X + h, 1, Q, Q + h, 0, 0); }
     }

@@ -112,7 +112,8 @@ BR.module(function (BR) {
           // from outside, a doorway shows little of what is above
         for (let q = r.s0; q < r.s0 + r.n; q++) {
           if (q === s || Math.abs(q - s) > span) continue;
-          for (let cz = Math.floor((Z0 - 1) / N); cz <= Math.floor(Z1 / N); cz++) for (let cx = Math.floor((X0 - 1) / N); cx <= Math.floor(X1 / N); cx++) if (far(cx, cz) < (metro ? 130 : 68)) put(cx, cz, q, (metro && near > 22 ? 30 : 5) + 5 * Math.abs(q - s));
+          for (let cz = Math.floor((Z0 - 1) / N); cz <= Math.floor(Z1 / N); cz++) for (let cx = Math.floor((X0 - 1) / N); cx <= Math.floor(X1 / N); cx++) if (far(cx, cz) < (metro ? 130 : near < 9 && cx * N >= X0 && cz * N >= Z0 ? 104 : 68)) put(cx, cz, q, (metro && near > 22 ? 30 : 5) + 5 * Math.abs(q - s));      // 104: a wall belongs to the piece east or south of it, and from the opposite corner of a hall that one lies far off; its galleries had no back wall there
+         
           if (Math.abs(q - s) === 1 && near < 1 && (r.well || r.steps)) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) put(pcx + a, pcz + b, q, 14);   // you may be about to climb there
         }
       }
