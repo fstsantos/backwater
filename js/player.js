@@ -138,6 +138,7 @@ BR.module(function (BR) {
 
     update(dt, t) {
       const f = (this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0) + this.move[1], s = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0) + this.move[0];
+      if (this.seat) { BR.seats.rest(this, dt, f || s || this.down('Space')); return; }
       const l = Math.max(1, Math.hypot(f, s)), run = this.down('ShiftLeft', 'ShiftRight') || Math.hypot(...this.move) > 0.95, dive = this.down('KeyC'), up = this.down('Space');
       this.settle(); let here = this.ground(this.x, this.z, this.here), sea = this.sea(here.y);
       const ground = here.y, depth = sea - ground, wasSwim = this.swim;

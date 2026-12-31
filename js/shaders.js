@@ -428,7 +428,7 @@ BR.module(function (BR) {
             float n3 = textureLod(tNoise, P.zx * .11 + s * .29 + .5, 1.).b - .48, b = a + n3 * .9, f_ = texture(tNoise, P.xz * 1.7).r - .5; vec3 m_ = vec3(a, b, a - n3 * 1.3) - vec3(1., .74, .47), z_ = smoothstep(vec3(.03), vec3(-.03), m_ + f_ * .035) * exp(min(m_, 0.) * vec3(5.5, 7., 9.));
             float k = dot(z_, vec3(.50, .38, .34)) * (.75 + f_ * .9) + .13 * smoothstep(1., .6, a) + .10 * smoothstep(1.5, .98, a) * step(1., a); alb *= mix(vec3(1.), vec3(.50, .385, .25), clamp(k, 0., .85)); alb = mix(alb, vec3(.80, .79, .74), smoothstep(.20, .07, a + f_ * .10) * .65); }
           else {
-            pool = smoothstep(1.02, .97, a); alb *= mix(1., .56, smoothstep(1.40, 1.04, a)) * mix(1., .66, pool); rough = mix(rough, .02, pool); Ng = normalize(mix(Ng, N, pool));
+            pool = smoothstep(1.02, .97, a); alb *= mix(1., .56, smoothstep(1.40, 1.04, a)) * mix(1., .66, pool); rough = mix(rough, .02, min(pool * 5., 1.)); Ng = normalize(mix(Ng, N, pool));
             if (e.z < .55 && l < 1.3 && dist < 18.) {      // a ring that runs outwards from each drop
               float age = fract(uTime * mix(.18, .55, h.y) + h.z) / mix(.18, .55, h.y), r = age * .46; Ng = normalize(Ng + vec3(d.x, 0., d.y) / l * sin((l - r) * 58.) * exp(-abs(l - r) * 9. - age * 1.3) * .17 * pool * smoothstep(1.3, .8, l));
             }
@@ -492,7 +492,7 @@ BR.module(function (BR) {
         float H = vSpan.y - base > 20. ? roofAt(P.xz, s) : vSpan.y;
         vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer == ${T.BATH} && zone == ${Z.SEA} ? .30 : layer > 15 && layer != ${T.WOOD} ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
         vec3 rc = mode == 8 ? E * mix(vec3(.20), vec3(1.15), smoothstep(-.35, .65, R.y)) : zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09) * uTone, dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
-        if (N.y > .9 && uReflOn > .001 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
+        if (N.y > .9 && uReflOn > .001 && P.y > uMirY && P.y < uMirY + (zone > 9 ? .03 : .3)) {               // floors beside the water mirror the room in the same image. In the garage, the offices and the metro the floor itself and nothing that lies on it
           vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. - pool * .35 + rough * 7.).rgb, mix(.85, 1., pool) * uReflOn);
         }
         if (zone == ${Z.WHITE} && layer == ${T.PAINT} && wall && !metal) { vec2 wv = texture(tNoise, vec2(P.x + P.z, P.y * .22) * .31).rb - .5; vec3 M = normalize(mix(N, Ng, .22) + vec3(N.z, 0., N.x) * (wv.x * .13 + wv.y * .035)); rc = lacquer(P, N, reflect(V, M), s, base, E); F = (.15 + 1.10 * pow(1. - clamp(dot(-V, M), .02, 1.), 2.1)) * smoothstep(.55, .12, abs(N.y)) * mix(1., .30, smoothstep(3.0, 3.8, P.y - base)) * (s * RISE + 3.9 < vSpan.y ? .72 : 1.); if (vSpan.y - base > 24.) { rc = E * vec3(.92, .90, .83); F *= .6; } }   // a parapet faces the open hall, not a wall
@@ -520,6 +520,7 @@ BR.module(function (BR) {
       }
       if (mode == 4 && zone == ${Z.MEADOW}) { float g = max(dot(reflect(V, Nb), uSun), 0.); col += (alb * .12 * uTone + (vec3(9., 8.5, 7.4) * pow(g, 300.) + vec3(1., .96, .86) * .34 * pow(g, 20.)) * uBeam * step(0., dot(N, uSun))) * mix(.02, 1., uPower); }   // wet-looking paint: the sun itself, and its sheen
       if (mode == 7) col += vec3(10., 6.4, 2.9) * uWx.y * uPower;     // the pane of a street lamp
+      if (mode == 9) col += alb * 1.15 * uWx.y * uPower;              // a sign with lamps behind it, lit after dark
       // ---- rain: what lies in the open is wet, darker and like a mirror where one looks along it, with puddles, and a ring wherever a drop falls. By night the lamps stand in it on their heads
       if (uWx.z > .01 && zone == ${Z.MEADOW} && mode != 5 && uPass == 0) { float open_ = town(bedAt(P.xz, s)).x, flat_ = smoothstep(.45, .85, N.y) * open_, w = uWx.z;
         if (layer == ${T.TURF}) col *= 1. - .16 * w * open_;

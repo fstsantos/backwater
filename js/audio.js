@@ -116,6 +116,14 @@ BR.module(function (BR) {
       if (!n) { if (this.glides) { this.glides = false; this.set(this.gGlide.gain, 0, 0.09); } return; } this.glides = true;
       const v = Math.min(n.v, 5) / 2.55; this.set(this.gGlide.gain, 0.52 * Math.pow(v, 0.7) / (1 + n.d * 0.17), 0.07); this.set(this.gGlide.src.playbackRate, 0.42 + 0.58 * Math.min(v, 1.6), 0.09); this.set(this.glideLow.frequency, 6500 * Math.exp(-n.d / 20) * clamp(0.45 + 0.55 * v, 0.4, 1.3), 0.08); this.move(this.glidePan, n.x, 0.35, n.z);
     }
+    // Somebody's guitar out of a small amplifier: a string is a breath of noise that goes round and round and gets softer and duller with every turn. n: how far the tune has got
+    guitar(out, t, n) {
+      const c = this.ctx, sr = 24000, box = this.filt('lowpass', 2300, 0.5, this.filt('highpass', 130, 0.5, out)), TUNE = [[45, 52, 57, 60, 64, 60, 57], [41, 48, 57, 60, 65, 60, 57], [48, 55, 60, 64, 67, 64, 60], [40, 47, 56, 59, 64, 59, 56]][(n || 0) % 4], hum = this.gain(0, box); this.tone(hum, t, { f: 100, v: 0.004, a: 0.4, hold: 3.4, tau: 0.4 }); hum.gain.value = 1;
+      TUNE.forEach((m, i) => {
+        const f = 440 * Math.pow(2, (m - 69) / 12), D = sr / f - 0.5, k = Math.floor(D), fr = D - k, len = Math.floor(sr * 2.8), b = c.createBuffer(1, len, sr), y = b.getChannelData(0), g = Math.pow(0.001, 1 / (f * (4.2 - i * 0.12))); let w = 0, was = 0; for (let j = 0; j < len; j++) { if (j <= k) { w += ((Math.random() * 2 - 1) - w) * 0.42; y[j] = w * (j < k * 0.14 ? 0.3 : 1); } else { const a = y[j - k] * (1 - fr) + (y[j - k - 1] || 0) * fr; y[j] = g * 0.5 * (a + was); was = a; } }
+        const s = c.createBufferSource(), v = this.gain(0, box), u = t + i * 0.36 + Math.random() * 0.025, p = (i ? 0.031 : 0.043) * (0.85 + Math.random() * 0.3); s.buffer = b; s.connect(v); v.gain.setValueAtTime(p, u); v.gain.setTargetAtTime(0, u + 2.1, 0.22); s.start(u); s.stop(u + 2.75);
+      });
+    }
     thump(x, z, p) {                                       // a dull blow of rubber and cushion, the foot plates that clap once after it, and a spoke that hums a moment
       const L = this.ear3, d = L ? Math.hypot(x - L[0], z - L[1]) : 1, t = this.ctx.currentTime + 0.005, r = this.rng, out = this.at(x, z, d, 0.9 * Math.pow(p, 0.8));
       this.burst(out, t, { type: 'lowpass', f: 420, v: 0.26, tau: 0.032 }); this.tone(out, t, { f: 104, f2: 64, v: 0.060, tau: 0.050 });
@@ -161,6 +169,9 @@ BR.module(function (BR) {
         else if (o.kind === 'wink') { this.burst(out, t, { f: o.off ? 1500 : 2100, q: 1.6, v: 0.030, tau: 0.006 }); this.burst(out, t, { type: 'lowpass', f: 500, v: 0.035, tau: 0.010 }); }
         else if (o.kind === 'flash') { this.burst(out, t, { type: 'lowpass', f: 620, v: 0.10, tau: 0.018 }); this.burst(out, t, { type: 'highpass', f: 3800, v: 0.030, tau: 0.012 }); }
         else if (o.kind === 'slip') { for (let i = 0; i < 16; i++) this.burst(out, t + 0.35 + i * 0.042, { f: 1500 + 260 * (i & 1), q: 1.6, v: 0.016, tau: 0.010 }); this.burst(out, t + 1.08, { type: 'highpass', f: 3000, v: 0.030, tau: 0.015 }); }      // a machine thinks it over and prints something
+        else if (o.kind === 'coin') { for (const [u, k] of [[0, 1], [0.11, 0.55], [0.17, 0.32], [0.205, 0.18]]) { for (const f of [3150, 5230, 7440]) this.tone(out, t + u, { f: f * (0.98 + r.f() * 0.04), v: 0.0075 * k * (f < 4000 ? 1 : 0.6), tau: 0.045 }); this.burst(out, t + u, { f: 4200, q: 1.2, v: 0.028 * k, tau: 0.006 }); } }      // a coin, and how it comes to rest
+        else if (o.kind === 'bell') { for (const [k, a, tau] of [[1, 1, 0.55], [2.74, 0.55, 0.24], [5.35, 0.22, 0.09]]) this.tone(out, t, { f: 1980 * k * (0.998 + r.f() * 0.004), v: 0.0055 * a, a: 0.002, tau }); this.burst(out, t, { f: 3300, q: 1, v: 0.013, tau: 0.005 }); }
+        else if (o.kind === 'pluck') this.guitar(out, t + 0.7, o.n);
         else if (o.kind === 'rustle') for (let i = 0, u = t; i < 7; i++) { this.burst(out, u, { type: 'highpass', f: 2600 + r.f() * 1800, v: 0.010 + r.f() * 0.014, tau: 0.02 + r.f() * 0.03, a: 0.012 }); u += 0.07 + r.f() * 0.13; }      // paper
         else if (o.kind === 'relay') { this.burst(out, t, { type: 'lowpass', f: 900, v: 0.10, tau: 0.012 }); this.burst(out, t + 0.012, { f: 1700, q: 1.2, v: 0.035, tau: 0.006 }); if (o.near) for (const u of [0.23, 0.55, 0.82]) this.burst(out, t + u + r.f() * 0.03, { f: 4300, q: 2.4, v: 0.020, tau: 0.007 }); }      // a relay in some cupboard, and the tubes that catch
         else if (o.kind === 'boom') { this.burst(out, t, { type: 'lowpass', f: 700, v: 0.05, tau: 0.014 }); if (!o.shut) { this.tone(out, t + 0.05, { f: 96, f2: 118, glide: 0.9, v: 0.016, a: 0.08, hold: 0.9, tau: 0.10 }); this.burst(out, t + 0.05, { f: 520, q: 0.8, v: 0.014, a: 0.08, hold: 0.9, tau: 0.10 }); } else this.burst(out, t, { type: 'lowpass', f: 380, v: 0.07, tau: 0.03 }); }      // the motor of a barrier
