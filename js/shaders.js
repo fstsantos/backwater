@@ -463,7 +463,7 @@ BR.module(function (BR) {
         if (uRide.w > 0. && zone == ${Z.METRO} && s < .5) {  // what falls out of the windows of the nearest train and runs along the walls with it. uRide: its middle (x, z), half its length, how strong
           float a = abs(P.x - uRide.x) - 1.45, b = uRide.z - abs(P.z - uRide.y); if (a > -.05 && a < 6. && b > -2.) light += vec3(.95, .98, .92) * uRide.w * smoothstep(-2., 1., b) * exp(-a * .50) * smoothstep(-1.25, .8, P.y) * (1. - .85 * smoothstep(1.8, 3.2, P.y)) * (.16 + .84 * max(-sign(P.x - uRide.x) * Nb.x, 0.)) * (.66 + .34 * cos((P.z - uRide.y) * 2.618)) * shade; }
         if (uLead.z > 0. && zone == ${Z.METRO} && s < .5) {
-          vec3 q = vec3(uLead.w, .40, uLead.x) - P; float f = -q.z * uLead.y; if (f > .3 && f < 75. && abs(q.x) < 6.) { float r = length(q); light += vec3(1., .96, .86) * uLead.z * (.12 + .88 * max(dot(Nb, q) / r, 0.)) * smoothstep(.55, .97, f / r) / (.10 + r * r * .0055) * smoothstep(75., 45., f) * shade; } }      // and what the lamps of a train throw ahead of it. uLead: where its front is, which way it goes, how bright, on which track
+          vec3 q = vec3(uLead.w, .40, uLead.x) - P; float f = -q.z * uLead.y; if (f > .3 && f < 75. && abs(q.x) < 6.) { float r = length(q); light += vec3(1., .96, .86) * uLead.z * (.12 + .88 * max(dot(Nb, q) / r, 0.)) * smoothstep(.55, .97, f / r) / (.10 + r * r * .0055) * smoothstep(75., 45., f) * smoothstep(6., 2.6, abs(q.x)) * shade; } }      // and what the lamps of a train throw ahead of it. uLead: where its front is, which way it goes, how bright, on which track
         if (zone == ${Z.WELL}) { vec4 q = wellLight(P, Nb, N, s); if (q.a > 0.) light = light * .30 + q.rgb * uPower * shade; }
       }
 

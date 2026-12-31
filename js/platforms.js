@@ -3,7 +3,7 @@
    once for each half, with u the distance from the middle. Where the rooms are is decided in metro.js. */
 'use strict';
 BR.module(function (BR) {
-  const { CELL, RISE, SLAB, HALF, T, Z, Rng, hash, hash01, clamp, lerp } = BR, N = BR.BLOCK, SIDE = BR.SIDE, S = BR.shapes, M = BR.metro, { MID, TRACK, HALFCAR, PIT, DOOR, CAR, EDGE, LIP, WALL, LANE, LOOK, FOOT } = M, TAU = 6.283185307, HALL = 48 * CELL;
+  const { CHUNK, CELL, RISE, SLAB, HALF, T, Z, Rng, hash, hash01, clamp, lerp } = BR, N = BR.BLOCK, SIDE = BR.SIDE, S = BR.shapes, M = BR.metro, { MID, TRACK, HALFCAR, PIT, DOOR, CAR, EDGE, LIP, WALL, LANE, LOOK, FOOT } = M, TAU = 6.283185307, HALL = 48 * CELL;
   const { write, width, pad, bend, flat, slab, mark, unit, set } = BR.bureau.tools, over = BR.bureau.over;
   const STEEL = [0.74, 0.76, 0.77], DARK = [0.045, 0.045, 0.05], WHITE = [0.92, 0.92, 0.90], WARN = [0.93, 0.66, 0.04], UV = [[0, 0], [1, 0], [1, 1], [0, 1]], UP = [0, 1, 0];
   const PAINTED = [[0.62, 0.115, 0.06], [0.088, 0.16, 0.50], [0.80, 0.30, 0.05]];   // the sides of the escalators
@@ -63,7 +63,10 @@ BR.module(function (BR) {
 
   function dress(L, rng) {
     const Q = L.metro; if (!Q) return; const { st, z0 } = Q, s = L.s, off = z0 * CELL, room = part => L.rooms.find(r => r.part === part);
-    const lamp = (r, x, z, y, o) => r && L.lamps.push(Object.assign({ room: r.id, on: 1, flick: 0, buzz: 0, hw: 0.6, hd: 0.6, c: LOOK[r.style].glow, i: 1, reach: 9, lofty: false, kind: 'none', x, z, y, ax: 1 }, o));
+    const lamp = (r, x, z, y, o) => {
+      if (!r) return; const l = Object.assign({ room: r.id, on: 1, flick: 0, buzz: 0, hw: 0.6, hd: 0.6, c: LOOK[r.style].glow, i: 1, reach: 9, lofty: false, kind: 'none', x, z, y, ax: 1 }, o); L.lamps.push(l); if (!st || !st.dim || l.tube || l.day) return;
+      const luck = hash01(Math.round(x * 10) + s * 977, Math.round((z + L.bz * SIDE) * 10), BR.getSeed() + 6130), rim = Math.min(...[x, z].map(v => Math.min(BR.mod(v, CHUNK), CHUNK - BR.mod(v, CHUNK)))); if (luck > 0.36) l.on = l.buzz = 0; else { l.i *= 1.12; if (luck < 0.10 && rim > l.reach * 0.8) { l.flick = 1; l.buzz = 0.7; } }      // a failing one only where its light does not get into the next chunk
+    };
     if (!st) { for (const k of [-1, 1]) for (let z = 3.6; z < SIDE; z += 7.2) lamp(k < 0 ? L.rooms[1] : L.rooms[2], MID + k * (TRACK + 1.75), z, 1.6, { i: 0.80, reach: 8.5, hw: 0.1, hd: 0.3, c: [1.0, 0.93, 0.80], tunnel: k }); return; }
     for (const q of L.solids0) L.solids.push(q);
     const here = things(st).filter(q => q.s === s && q.z >= off && q.z < off + SIDE); Q.items = here.map(q => Object.assign({}, q, { z: q.z - off }));
@@ -145,7 +148,7 @@ BR.module(function (BR) {
 
   // Whatever lies on whatever else keeps a few millimetres off it: from across the hall the depth of the picture cannot tell less apart
   // A sign with lamps behind it: a flat case of grey metal, and in it a pane that shines by itself in colour c. d: how far it stands out
-  const LIT = 1.3;
+  let LIT = 1.3;                                          // how brightly the signs burn; less where most lamps are out and the eye is used to the dark (build)
   function lit(g, f, u0, u1, y0, y1, d, c, k = LIT, o0 = 0) { g.mat(T.METAL, [0.44, 0.45, 0.46]); S.bar(g, f, u0 - 0.028, u1 + 0.028, y0 - 0.028, y1 + 0.028, o0, d - 0.012); g.mat(T.PAINT, c, k, 3); S.rect(g, f, u0, y0, u1, y1, d + 0.003); }
   // Small pictures of flat strokes, r high to either side of the middle: a train from the front, somebody on a staircase
   function trainicon(g, f, u, y, r, o, c, back, k = LIT) {
@@ -163,7 +166,7 @@ BR.module(function (BR) {
   function build(g, m, V, ox, oz, toys) {
     const K = V.block, { P, st, z0 } = K.metro, H = half(ox), s = V.s, len = SIDE / 2; g.zone = m.zone = Z.METRO; g.tall = 0; g.fine = false; m.tall = 0;
     if (!st) { if (!s) tunnel(g, m, V, H, z0 * CELL + oz, toys); return; }
-    const at = z0 * CELL + oz, o = { g, m, V, K, st, H, ox, oz, at, s, len, toys, O: LOOK[st.style] };        // at: how far from the north end of the station this piece begins
+    const at = z0 * CELL + oz, o = { g, m, V, K, st, H, ox, oz, at, s, len, toys, O: LOOK[st.style] }; LIT = st.dim ? 0.75 : 1.3;        // at: how far from the north end of the station this piece begins
     if (!s) platform(o); if (s === st.C) concourse(o); if (s < st.C) shaft(o); escalators(o); slats(o); if (st.E && s >= st.C) exit(o);
     for (const q of K.metro.items || []) if (q.x >= ox && q.x < ox + len && q.z >= oz && q.z < oz + len && THING[q.kind]) { g.tall = 0; g.span = [-9, 30]; THING[q.kind](o, q, q.x - ox, q.z - oz, S.frame(q.x - ox, q.z - oz, q.n[0], q.n[1])); const X = q.x - ox, Q = q.z - oz, h = !q.flat && SHADE[q.kind], u = UNDER[q.kind]; if (h) contact(m, X, Q, h.length && q.n[0] ? [h[1], h[0]] : h, /gate|palm|bin/.test(q.kind) ? 0.34 : 0.62, 0.42); if (u) { const w = q.n[0] ? u[1] : u[0], d = q.n[0] ? u[0] : u[1]; mark(m, 'blob', [X - w / 2, 0.012, Q - d / 2], [w, 0, 0], [0, 0, d], UP, [u[2], u[2], u[2]], 0); } }
     fittings(o); g.tall = 0; g.fine = false; m.zone = 0;
@@ -355,13 +358,13 @@ BR.module(function (BR) {
   }
   function fittings(o) {
     const { g, V, st, O, s, ox } = o; g.tall = 0; for (const l of V.lamps) {
-      const x = l.x, z = l.z, y = l.y, glow = (x0, x1, z0, z1, y_, k = 6.8) => { g.mat(T.PAINT, O.glow, k); g.flat(x0, z0, x1, z1, y_, -1); }; g.span = [0, 40];
+      const x = l.x, z = l.z, y = l.y, burn = k => (l.on ? g.mat(T.PAINT, O.glow, k, l.flick ? 1 : 0) : g.mat(T.PAINT, [0.30, 0.31, 0.30])), glow = (x0, x1, z0, z1, y_, k = 6.8) => { burn(k); g.flat(x0, z0, x1, z1, y_, -1); }; g.span = [0, 40];
       if (l.day) continue; if (l.row && st.style === 0) {                                // a tray along the vault with lamps on both sides of it, as long as the platform
         g.mat(T.PAINT, [0.62, 0.63, 0.63]); g.block(x - 0.19, y + 0.02, z - 1.8, x + 0.19, y + 0.10, z + 1.8, 'ns'); for (const k of [-1, 1]) { g.mat(T.PAINT, [0.80, 0.80, 0.79]); g.block(x + k * 0.42 - 0.15, y - 0.03, z - 0.95, x + k * 0.42 + 0.15, y + 0.06, z + 0.95); glow(x + k * 0.42 - 0.125, x + k * 0.42 + 0.125, z - 0.92, z + 0.92, y - 0.035); }
         g.mat(T.PAINT, [0.10, 0.10, 0.10]); for (const k of [-0.15, 0.15]) g.box(x + k, y + 0.10, z, 0.018, 1.0, 0.018, 0, 'tb');
       } else if (l.row) { g.mat(T.PAINT, [0.12, 0.12, 0.12]); g.block(x - 0.10, y, z - 1.25, x + 0.10, y + 0.09, z + 1.25); glow(x - 0.075, x + 0.075, z - 1.2, z + 1.2, y - 0.004, 7.2); if (st.style === 2) for (const k of [-0.9, 0.9]) g.box(x, y + 0.09, z + k, 0.02, 0.8, 0.02, 0, 'tb'); }
       else if (l.strip) { if (st.style === 0) { g.mat(T.PAINT, [0.10, 0.10, 0.10]); const u = o.H.x(EDGE - 0.24); g.block(u - 0.07, 2.76, z - 1.75, u + 0.07, 2.86, z + 1.75); glow(u - 0.055, u + 0.055, z - 1.7, z + 1.7, 2.755, 6.8); } }
-      else if (l.side) { const k = -l.side; g.mat(T.PAINT, [0.14, 0.14, 0.15]); g.block(x - 0.10, y - 0.05, z - 1.0, x + 0.16 * -k * 0 + 0.10, y + 0.14, z + 1.0); g.mat(T.PAINT, O.glow, 6.8); g.wall(0, x + k * 0.103, k, y - 0.02, y + 0.10, z - 0.95, z + 0.95); g.flat(x - 0.08, z - 0.95, x + 0.08, z + 0.95, y - 0.054, -1); }
+      else if (l.side) { const k = -l.side; g.mat(T.PAINT, [0.14, 0.14, 0.15]); g.block(x - 0.10, y - 0.05, z - 1.0, x + 0.16 * -k * 0 + 0.10, y + 0.14, z + 1.0); burn(6.8); g.wall(0, x + k * 0.103, k, y - 0.02, y + 0.10, z - 0.95, z + 0.95); g.flat(x - 0.08, z - 0.95, x + 0.08, z + 0.95, y - 0.054, -1); }
       else if (l.wash) { const q = o.len - HALF; g.mat(T.PAINT, [0.14, 0.14, 0.15]); g.block(x - 1.5, y, q - 0.62, x + 1.5, y + 0.07, q - 0.42); for (const k of [-1.2, 1.2]) g.block(x + k - 0.02, y + 0.02, q - 0.44, x + k + 0.02, y + 0.05, q, 's'); glow(x - 1.46, x + 1.46, q - 0.60, q - 0.44, y - 0.004, 7.0); }
       else if (l.tube) { const Y = y - 0; g.mat(T.PAINT, O.glow, 6.4); const top = clamp((z - (40 * CELL - o.at)) / 2, 0, st.E * RISE) - (s - st.C) * RISE; if (s - st.C < st.E && top >= -0.1 && top < RISE) g.quad([x - 0.05, top + 2.32, z - 0.8], [x + 0.05, top + 2.32, z - 0.8], [x + 0.05, top + 3.12, z + 0.8], [x - 0.05, top + 3.12, z + 0.8], unit([0, -1, 0.5]), UV); }
       else if (l.under) { g.mat(T.PAINT, [0.16, 0.16, 0.165]); g.block(x - 0.10, y, z - 1.25, x + 0.10, y + 0.08, z + 1.25); glow(x - 0.08, x + 0.08, z - 1.21, z + 1.21, y - 0.004, 6.8); g.mat(T.PAINT, [0.16, 0.16, 0.165]); for (const k of [-0.9, 0.9]) g.box(x, y + 0.08, z + k, 0.018, 0.55, 0.018, 0, 'tb'); }

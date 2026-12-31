@@ -9,10 +9,10 @@ BR.module(function (BR) {
   const three = v => String(v).padStart(2, '0');
 
   BR.Trains = class {
-    constructor(world) { this.world = world; this.trains = []; this.R = null; this.t = 0; this.cues = []; this.near = null; this.leaving = null; this.calls = new Map(); this.sway = 0; this.aboard = null; this.passed = -1; this.next = 0; this.words = new Map(); this.shapes = new Map(); }
+    constructor(world) { this.world = world; this.trains = []; this.R = null; this.t = 0; this.cues = []; this.near = null; this.leaving = null; this.calls = new Map(); this.sway = 0; this.aboard = null; this.passed = -1; this.next = 0; this.words = new Map(); this.shapes = new Map(); this.papers = new BR.Papers(this); }
     get game() { return this.world.tickets.game; }
     clear() { this.rest(); for (const g of this.words.values()) g.dispose(); this.words.clear(); if (this.named !== BR.getSeed()) { this.named = BR.getSeed(); for (const [k, q] of this.shapes) if (/^in(k)?,/.test(k)) { q.all.dispose(); q.few.dispose(); this.shapes.delete(k); } } }      // the cars carry a plan of the line, and every maze has its own
-    rest() { for (const t of this.trains) for (const u of t.units || []) for (const p of u.parts) p.m.removeFromParent(); for (const t of this.trains) for (const o of t.lost || []) if (o.m) { o.m.removeFromParent(); if (o.blot) o.blot.removeFromParent(); } this.trains = []; this.R = null; this.aboard = null; BR.rides = null; this.near = null; this.sway = 0; this.safe = null; }
+    rest() { for (const t of this.trains) for (const u of t.units || []) for (const p of u.parts) p.m.removeFromParent(); for (const t of this.trains) for (const o of t.lost || []) if (o.m) { o.m.removeFromParent(); if (o.blot) o.blot.removeFromParent(); } this.papers.rest(); this.trains = []; this.R = null; this.aboard = null; BR.rides = null; this.near = null; this.sway = 0; this.safe = null; }
 
     // ---- shapes, made once ---------------------------------------------------------------------
     // All of it, and what is left of it from further away
@@ -156,6 +156,7 @@ BR.module(function (BR) {
     led(t) { const name = this.R.list[t.to].name, s = t.state === 'stay' ? 'Estação ' + name : Math.floor(this.t / 3.2) % 2 ? name : 'Próxima estação:'; return this.say([[s, 0, -0.030, 0.062, [1.27, 0.62, 0.10, 7.9], 0, 0.92]]); }
     // Everything in the station that moves by itself
     stand(dt, p) {
+      if (this.R && BR.getLevel() === 2) this.papers.step(dt, p);
       const run = this.world.view.U.uPower.value; this.belt = mod((this.belt || 0) + dt * M.SPEED * Math.min(1, run) / 0.4, 1); const tick = this.t > this.next; if (tick) this.next = this.t + 0.5;
       for (const c of this.world.chunks.values()) {
         const r = c.metro; if (!r || c.off) continue; for (const q of r.steps) if (q.run) { const f = q.run > 0 ? this.belt : 1 - this.belt; q.m.position.set(q.x + q.dx * f * 0.4, q.y + f * 0.2, q.z + q.dz * f * 0.4); }

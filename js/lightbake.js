@@ -142,8 +142,8 @@ BR.module(function (BR) {
         const mouths = r.kind === 'tunnel' ? [[wW, -1, 0], [wE, 1, 0], [wN, 0, -1], [wS, 0, 1]].filter(m => m[0] !== E.WALL && BR.roomAt(cx * N + ci + m[1], cz * N + cj + m[2], s).kind !== 'tunnel') : null, swallow = (x, z) => { let d = CELL; for (const m of mouths) d = Math.min(d, m[1] < 0 ? x : m[1] > 0 ? CELL - x : m[2] < 0 ? z : CELL - z); return 0.014 + 0.986 * Math.exp(-d / 0.98) * clamp((CELL - d) / 1.2, 0, 1); };
         for (let b = 0; b < 8; b++) for (let a = 0; a < 8; a++) {
           const q = ((cj * 8 + b) * RES + ci * 8 + a) * 4;
-          // In the garage whole parts of a storey go dark by themselves (lot.js), each by its own dial: that light has faded out where the next part begins, or the floor would show the border as a line
-          const d_ = r.theme === Z.GARAGE ? Math.min(ci * CELL + NODE[a], (N - ci) * CELL - NODE[a], cj * CELL + NODE[b], (N - cj) * CELL - NODE[b]) / 5 : 1, rim = d_ >= 1 ? 1 : d_ * d_ * (3 - 2 * d_);
+          // In the garage whole parts of a storey go dark by themselves (lot.js), and in the metro single lamps fail, each chunk by its own dial: that light has faded out where the next part begins, or the floor would show the border as a line
+          const d_ = r.theme === Z.GARAGE || r.theme === Z.METRO ? Math.min(ci * CELL + NODE[a], (N - ci) * CELL - NODE[a], cj * CELL + NODE[b], (N - cj) * CELL - NODE[b]) / 5 : 1, rim = d_ >= 1 ? 1 : d_ * d_ * (3 - 2 * d_);
           let even = 0;                                     // open air in a hall, and the ceiling over it: one sample a cell, and an even passage from one to the next; towards other cells it passes into what is worked out for every point
           if (hollow) {
             const u = NODE[a] / CELL - 0.5, v = NODE[b] / CELL - 0.5, wx = Math.abs(u), wz = Math.abs(v), A = air(i, j), B_ = air(i + Math.sign(u), j), C_ = air(i, j + Math.sign(v)), D = air(i + Math.sign(u), j + Math.sign(v)); even = 1;

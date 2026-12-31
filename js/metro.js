@@ -51,6 +51,8 @@ BR.module(function (BR) {
       q.C = q.style === 0 ? (i === 0 ? 3 : 3 + r.int(2)) : q.style === 1 ? 1 : 2; q.E = q.kind === 'street' ? (q.C < 4 && r.chance(0.5) ? 2 : 1) : 0; q.up = q.C + q.E; q.no = 1 + i;
       q.lanes = q.style === 0 ? (i === 0 || r.chance(0.5) ? 5 : 4) : 3; q.dead = r.chance(0.35) ? r.int(q.lanes) : -1; q.long = 1 + r.int(5);      // dead: one of the escalators stands still
     });
+    // Somewhere further along they save electricity: most of the lamps are out. Never where one gets in first, nor at the next stop
+    if (all.length > 4) { const k = 2 + hash(seed, 6120, 3) % (all.length - 3); all[k].dim = true; const j = k + (all.length >> 1); if (all.length > 9 && j < all.length - 1) all[j].dim = true; }
     return { seed, list: all, blocks: at, length: at * SIDE };
   }
   // What lies in block bz of the line: station st and which of its three blocks, or the tunnel after st
