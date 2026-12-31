@@ -75,6 +75,20 @@
         for (let t0 = 0.05; t0 < T - 0.4; t0 += 1 / (6.3 + 0.7 * r.f())) { let hit = 0.35 + 0.65 * r.f() * r.f(); rung(t0, [310, 540], [3.2, 3], 0.85, () => { const q = (r.f() * 2 - 1) * hit; hit *= 0.985; return q; }); }
         const rms = x => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / n) + 1e-9; }, kt = 0.0190 / rms(tyre), km = 0.0125 / rms(more); for (let i = 0; i < n; i++) d[i] = tyre[i] * kt + 0.09 * Math.tanh(more[i] * km / 0.09);
       });
+      // A train at full speed: the weight of it that rolls on the rails, the air it pushes along, and the joints of the rails, over which every bogie goes with two dull blows
+      o.rails = loop(9, (d, sr) => {
+        const r = new Rng(71), n = d.length, T = n / sr, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(120), k2 = lp(38), k3 = lp(1250), k4 = lp(300), k5 = lp(3200); let a = 0, b = 0, h = 0, e = 0, g = 0, y = 0, w = 0.5, m = 0.5, u = 0.5, v = 0.5;
+        for (let i = 0; i < n; i++) { const x = r.f() * 2 - 1; a += (x - a) * k1; b += (a - b) * k1; h += (b - h) * k2; e += (x - e) * k3; g += (e - g) * k4; y += (x - y) * k5; if (i % 3000 === 0) { w = r.f(); u = r.f(); } m += (w - m) * 0.0005; v += (u - v) * 0.0004; d[i] = (b - h) * (0.75 + 0.5 * m) * 1.55 + (e - g) * (0.17 + 0.20 * v) + (y - e) * 0.020 * (0.5 + v); }
+        const thud = (t0, q) => { const s = Math.floor(t0 * sr), l = Math.min(n - s, Math.floor(0.22 * sr)); let p = 0, z = 0, c = 0; if (s >= 0) for (let i = 0; i < l; i++) { const t = i / sr, x = r.f() * 2 - 1; p += 6.283 * (74 - 60 * Math.min(t, 0.2)) / sr; z += (x - z) * 0.10; c += (z - c) * 0.02; d[s + i] += q * (Math.sin(p) * 0.105 * Math.min(1, i / 50) * Math.exp(-t / 0.045) + (z - c) * 0.23 * Math.exp(-t / 0.020)); } };
+        for (let t = 0.2; t < T - 0.6; t += 0.98) { const q = 0.6 + 0.4 * r.f(); thud(t, q); thud(t + 0.115, q * 0.85); thud(t + 0.52, q * 0.5); thud(t + 0.635, q * 0.42); }
+        let s = 0; for (const x of d) s += x * x; s = 0.040 / Math.sqrt(s / n); for (let i = 0; i < n; i++) d[i] = 0.16 * Math.tanh(d[i] * s / 0.16);
+      });
+      // An escalator: a gearbox somewhere under the floor, and the steps that run over their rollers, two and a half a second, none quite like the next
+      o.stairs = loop(8, (d, sr) => {
+        const r = new Rng(73), n = d.length, T = n / sr, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(210), k2 = lp(75), k3 = lp(900), k4 = lp(380); let a = 0, b = 0, h = 0, e = 0, g = 0, p = 0; for (let i = 0; i < n; i++) { const x = r.f() * 2 - 1, t = i / sr; a += (x - a) * k1; b += (a - b) * k1; h += (b - h) * k2; e += (x - e) * k3; g += (e - g) * k4; p += 6.283 * (58 + 0.5 * Math.sin(t * 1.7)) / sr; d[i] = (b - h) * 0.55 * (1 + 0.22 * Math.sin(6.283 * 1.55 * t)) + (e - g) * 0.055 + 0.0045 * Math.sin(p) + 0.0022 * Math.sin(2 * p + 0.7); }
+        for (let t = 0.05; t < T - 0.3; t += 0.645) { const s = Math.floor((t + r.f() * 0.02) * sr), q = 0.4 + 0.6 * r.f(), l = Math.floor(0.09 * sr); let z = 0, c = 0; for (let i = 0; i < l; i++) { const x = r.f() * 2 - 1, u = i / sr; z += (x - z) * 0.16; c += (z - c) * 0.04; d[s + i] += q * (z - c) * 0.085 * Math.min(1, u / 0.004) * Math.exp(-u / 0.018); } }
+        let s = 0; for (const x of d) s += x * x; s = 0.020 / Math.sqrt(s / n); for (let i = 0; i < n; i++) d[i] *= s;
+      });
       // Water, from its bubbles: each rings like a small bell that goes flat, the bigger the deeper, a little sharper as it nears the surface
       { const r = new Rng(43), bubbles = (d, sr, count, when, lo, hi, v) => {
           for (let j = 0; j < count; j++) {

@@ -32,6 +32,7 @@ BR.module(function (BR) {
         } }
       }
     }
+    if (BR.rides) [nx, nz] = BR.rides.push(nx, nz, s, r, y0, y1);   // the trains of the metro, and what else moves there
     out[0] = nx; out[1] = nz; return out;
   };
 
@@ -155,6 +156,7 @@ BR.module(function (BR) {
         if (Math.abs(mz) > 0.4) grab(this.x, b + Math.sign(mz) * R); if (ok(this.x, b, this.x, b + db)) this.z = b; else if (!hauling) this.vz = 0;
         here = this.ground(this.x, this.z, this.here);
       }
+      const belt = here.w && here.w.run && this.onGround && !leap ? here.w.run * BR.metro.SPEED * 0.894 * Math.min(1, this.world.view.U.uPower.value) * dt : 0; if (belt) { const w = here.w, x = this.x + belt * (w.dx || 0), z = this.z + belt * (w.dz === undefined ? 1 : w.dz), q = this.ground(x, z); if (Math.abs(q.y - this.y) < 0.5) { this.x = x; this.z = z; this.y = q.y; } }   // on an escalator
       this.hauling = hauling; if (!hauling && !leap) this.aside(dt, fits); const moved = Math.hypot(this.x - ox, this.z - oz); this.walked += moved; this.stuck = moved < 0.6 * Math.hypot(mx, mz) * dt;
 
       this.settle(); here = this.ground(this.x, this.z, this.here); const g = here.y; sea = this.sea(g); const heave = sea > -1e5 ? this.lift(this.x, this.z, t) : 0;
@@ -203,7 +205,7 @@ BR.module(function (BR) {
       const idle = Math.sin(t * 0.9) * 0.006, x = this.x + Math.cos(this.yaw) * (this.bobX || 0), z = this.z - Math.sin(this.yaw) * (this.bobX || 0), still = this.sea(this.here.y === undefined ? this.y : this.here.y), sea = still > -1e5 ? still + this.lift(x, z, t) : -1e6;
       let ey = this.y + EYE + this.duck + (this.bobY || 0) + this.dip + idle;
       if (Math.abs(ey - sea) < 0.10) ey = sea + (ey > sea ? 0.10 : -0.10);   // never let the near plane straddle the surface
-      cam.position.set(x, ey, z); cam.rotation.set(this.pitch, this.yaw, this.tilt + Math.sin(t * 0.37) * 0.0025); this.under = ey < sea; this.surface = still;
+      cam.position.set(x, ey, z); cam.rotation.set(this.pitch, this.yaw, this.tilt + Math.sin(t * 0.37) * 0.0025); const ride = BR.rides; if (ride && ride.aboard) { cam.position.x += ride.sway * 1.6; cam.position.y += ride.lift; cam.rotation.z += ride.sway + (ride.lean || 0) * Math.cos(this.yaw); } this.under = ey < sea; this.surface = still;
     }
   };
 });

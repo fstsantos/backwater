@@ -21,7 +21,7 @@ BR.module(function (BR) {
     idle(dt, p) { const at = p.x + p.z * 7 + p.yaw * 31 + p.pitch * 57; this.rest = at === this.at ? (this.rest || 0) + dt : 0; this.at = at; this.waited = (this.waited || 0) + (this.game.playing ? dt : 0); return this.rest > 0.5 || !this.game.playing || this.sudden || this.waited > 90; }
     step(dt, player, room, view) {
       if (!this.able) { this.able = !!this.game.loaded && view.stormy(this.idle(dt, player)); if (this.able && this.sudden) this.set(this.kind, this.fixed); else if (!this.able) this.rain = this.night = this.wet = 0; }   // the card is not ready for it in the first seconds
-      const out = !!room.town, near = out || view.grass >= 0; if (out && this.game.playing && !this.fixed) { this.left -= dt; if (this.left < 0) { const was = this.kind; do this.kind = this.rng.weighted(OFTEN); while (this.kind === was); this.left = this.kind === 'clear' ? this.rng.range(120, 260) : this.rng.range(80, 170); } }
+      const door = this.game.world.passage.outdoors, out = !!room.town, near = out || view.grass >= 0 || !!door; if (out && this.game.playing && !this.fixed) { this.left -= dt; if (this.left < 0) { const was = this.kind; do this.kind = this.rng.weighted(OFTEN); while (this.kind === was); this.left = this.kind === 'clear' ? this.rng.range(120, 260) : this.rng.range(80, 170); } }
       const here = out || (near && room.theme !== Z.MEADOW), [r, n] = here && this.able ? KINDS[this.kind] : [0, 0], go = (v, to, up, down) => v + clamp(to - v, -dt / down, dt / up);   // seconds from none to all
       this.rain = go(this.rain, r, here ? 14 : 2, here ? 18 : 2); this.night = go(this.night, n, here ? 26 : 2, here ? 26 : 2); this.wet = this.rain > this.wet ? go(this.wet, this.rain, 16, 1) : go(this.wet, 0, 1, here ? 70 : 2);
 
@@ -34,8 +34,8 @@ BR.module(function (BR) {
 
       // The twelve nearest street lamps, the shader works them out one by one. Each has faded out by the time the thirteenth is as near, so that none ever goes on or off at once
       if (N > 0 && (this.next -= dt) < 0) {
-        this.next = 0.05; const list = [], bx = Math.floor(player.x / SIDE), bz = Math.floor(player.z / SIDE), s = view.grass >= 0 ? view.grass : player.s;
-        for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const M = BR.town(bx + i, bz + j, s) && BR.blockAt(bx + i, bz + j, s).meadow; if (M && M.posts) for (const p of M.posts) { const x = (bx + i) * SIDE + p.x + p.nx * 1.38, z = (bz + j) * SIDE + p.z + p.nz * 1.38; list.push([x, s * RISE + 4.5, z, Math.hypot(x - player.x, z - player.z)]); } }
+        this.next = 0.05; const me = door || player, list = [], bx = Math.floor(me.x / SIDE), bz = Math.floor(me.z / SIDE), s = door ? door.st.s : view.grass >= 0 ? view.grass : player.s;
+        BR.inLevel(door ? 0 : BR.getLevel(), () => { for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const M = BR.town(bx + i, bz + j, s) && BR.blockAt(bx + i, bz + j, s).meadow; if (M && M.posts) for (const p of M.posts) { const x = (bx + i) * SIDE + p.x + p.nx * 1.38, z = (bz + j) * SIDE + p.z + p.nz * 1.38; list.push([x, s * RISE + 4.5, z, Math.hypot(x - me.x, z - me.z)]); } } });
         list.sort((a, b) => a[3] - b[3]); const far = Math.min(46, list.length > 12 ? list[12][3] : 46); U.uLamps.value.forEach((v, i) => (list[i] && list[i][3] < far ? v.set(list[i][0], list[i][1], list[i][2], 1 - BR.smooth(far - 10, far, list[i][3])) : v.set(0, -999, 0, 0)));
       }
     }

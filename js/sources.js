@@ -12,7 +12,7 @@ BR.module(function (BR) {
   const WET = [['speaker', 'tide', 4], ['speaker', 'muzak', 2], ['speaker', 'mall', 3], ['speaker', 'gymno', 2]];
 
   function find(dx, dz, s) {
-    const k = (dx * 100003 + dz) * FLOORS + s;
+    const k = ((dx * 100003 + dz) * FLOORS + s) * 3 + BR.getLevel();
     if (cache.has(k)) return cache.get(k);
     const rng = new Rng(hash(dx, dz, seed + 900 + s)), home = dx === 0 && dz === 0 && s === START;
     let src = null;
@@ -21,7 +21,7 @@ BR.module(function (BR) {
       const L = BR.layout(cx, cz, s), r = L.rooms[L.cell[x + z * N]], K = L.block, bx = L.ox + x, bz = L.oz + z, i0 = bx + bz * B; if (r.well || r.saturn || r.kind === 'tunnel' || L.cv[x + z * N] || (K.bins[i0] && K.bins[i0].some(w => !w.perch))) continue;
       if (home) { const d = Math.hypot(gx - 3, gz - 3); if (d < 4 || d > 10) continue; }
       const pick = list => { const o = rng.weighted(list.map(e => [e, e[2]])); return { prop: o[0], song: o[1] }; };
-      if (r.pool || r.decks || r.theme === Z.BUREAU) {                                      // a loudspeaker high on a bare stretch of wall
+      if (r.shell) continue; if (r.pool || r.decks || r.theme === Z.BUREAU || r.theme === Z.METRO) {                                      // a loudspeaker high on a bare stretch of wall
         const free = [[0, 0, 0.5, 1, 0], [1, 1, 0.5, -1, 0], [2, 0.5, 0, 0, 1], [3, 0.5, 1, 0, -1]].filter(q => BR.edgeOf(K, bx, bz, q[0]) === E.WALL && !K.busy.has(i0 + q[0] * B * B)); if (!free.length) continue;
         const [, u, v, nx, nz] = rng.pick(free); src = Object.assign(pick(r.pool ? WET : HALL), { x: (gx + u) * CELL + nx * HALF, z: (gz + v) * CELL + nz * HALF, nx, nz, y: 2.45 });
       } else {

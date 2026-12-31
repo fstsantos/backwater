@@ -4,10 +4,10 @@ const OPENING = (() => {
   const $ = id => document.getElementById(id), store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
 
   // ---- the picture ------------------------------------------------------------------------------
-  // start/KIND-NUMBER.webp, forty-one of them: what kind of place each kind is called, and the floor every picture was taken on
+  // start/KIND-NUMBER.webp, forty-seven of them: what kind of place each kind is called, and the floor every picture was taken on
   const SHOW = {
     yellow: ['Level 0', 6, 2, 8, 2, 6, 2], flood: ['Flooded halls', 4, 3, 3, 3], sea: ['The sea', 1, 1, 1], cave: ['The cavern', 7, 7, 2, 3], mint: ['Mint baths', 6, 4],
-    violet: ['Violet baths', 6, 8, 4], night: ['Night pool', 7, 8], white: ['White corridors', 4, 7], meadow: ['The playground', 2], street: ['The neighbourhood', 5, 5, 1], garage: ['The parking garage', 4, 5], bureau: ['The public offices', 4, 3, 5, 1, 4, 1, 2, 4, 4],
+    violet: ['Violet baths', 6, 8, 4], night: ['Night pool', 7, 8], white: ['White corridors', 4, 7], meadow: ['The playground', 2], street: ['The neighbourhood', 5, 5, 1], garage: ['The parking garage', 4, 5], bureau: ['The public offices', 4, 3, 5, 1, 4, 1, 2, 4, 4], metro: ['The metro', 1, 1, 1, 5, 2, 1],
   };
   const img = $('photo'), note = $('scene');
   // Any of them, or one of the kind of place asked for; never the same twice in a row

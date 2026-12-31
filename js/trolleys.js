@@ -19,7 +19,7 @@ BR.module(function (BR) {
     arrive(c, list) {
       for (const t of list) if (!this.all.has(t.id)) this.all.set(t.id, { id: t.id, n: t.n, ext: (t.n - 1) * NEST / 2, x: c.cx * CHUNK + t.x, y: c.s * RISE, z: c.cz * CHUNK + t.z, a: t.a, tip: 0, s: c.s, vx: 0, vz: 0, w: 0, c: null, parts: [] });
       for (const o of this.all.values()) if (!o.c && o.s === c.s && Math.floor(o.x / CHUNK) === c.cx && Math.floor(o.z / CHUNK) === c.cz) {
-        const { surface, marks, scene } = this.world.view;
+        const { surface, marks, stage: scene } = this.world.view;
         for (const [k, mat, reach] of [['frame', surface, 120], ['wires', surface, 26], ['shade', marks, 45]]) { const m = new THREE.Mesh(this.world.shape(`trolley,${k},${o.n},0`), mat); m.renderOrder = mat === marks ? 1 : 0; m.rotation.order = 'YXZ'; m.userData.toy = true; m.userData.part = k; m.userData.reach = reach; m.userData.lift = mat === marks ? 0.007 : 0; scene.add(m); o.parts.push(m); }
         o.ramp = 0; this.enter(o, c); this.show(o);
       }
@@ -105,7 +105,7 @@ BR.module(function (BR) {
     arrive(c, list) {
       for (const t of list) if (!this.all.has(t.id)) { const h = BR.hash01(Math.round(t.x * 50), Math.round(t.z * 50), 4720); this.all.set(t.id, { id: t.id, n: 1, ext: 0, x: c.cx * CHUNK + t.x, y: c.s * RISE, z: c.cz * CHUNK + t.z, a: t.a, tip: 0, s: c.s, vx: 0, vz: 0, w: 0, c: null, parts: [], lean: (h < 0.5 ? -1 : 1) * (0.05 + 0.13 * h), roll: [h * 6.28, h * 2.9], swing: [h * 2.4 - 1.2, 0.9 - h * 1.8], t: 0 }); }
       for (const o of this.all.values()) if (!o.c && o.s === c.s && Math.floor(o.x / CHUNK) === c.cx && Math.floor(o.z / CHUNK) === c.cz) {
-        const { surface, marks, scene } = this.world.view; for (const [k, side, reach] of [['frame', 0, 120], ['wheel', -1, 90], ['wheel', 1, 90], ['castor', -1, 40], ['castor', 1, 40], ['shade', 0, 45]]) { const m = new THREE.Mesh(this.world.shape('chair' + k), k === 'shade' ? marks : surface); m.renderOrder = k === 'shade' ? 1 : 0; m.rotation.order = 'YXZ'; Object.assign(m.userData, { toy: true, part: k, side, reach }); scene.add(m); o.parts.push(m); }
+        const { surface, marks, stage: scene } = this.world.view; for (const [k, side, reach] of [['frame', 0, 120], ['wheel', -1, 90], ['wheel', 1, 90], ['castor', -1, 40], ['castor', 1, 40], ['shade', 0, 45]]) { const m = new THREE.Mesh(this.world.shape('chair' + k), k === 'shade' ? marks : surface); m.renderOrder = k === 'shade' ? 1 : 0; m.rotation.order = 'YXZ'; Object.assign(m.userData, { toy: true, part: k, side, reach }); scene.add(m); o.parts.push(m); }
         this.enter(o, c); this.show(o);
       }
     }

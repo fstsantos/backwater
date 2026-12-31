@@ -4,7 +4,7 @@
 'use strict';
 BR.module(function (BR) {
   const { T, Z, Rng, hash01, clamp, lerp, smooth, CELL } = BR, SIDE = BR.SIDE, U = 1.8, K = 32, S = BR.shapes, W1 = [1, 1, 1];
-  const LAWN = 0, ROAD = 1, PAVE = 2, HOUSE = 3, DRIVE = 4, PATH = 5, WELL = 6, STAIRS = 7;
+  const LAWN = 0, ROAD = 1, PAVE = 2, HOUSE = 3, DRIVE = 4, PATH = 5, WELL = 6, STAIRS = 7, STATION = 8;      // STATION: a way down to the metro (gates.js)
   const KERB = 0.12, FLOOR = 0.15, WALL = 2.6, CEIL = 2.5, EAVE = 0.45, OUT = 0.2, IN = 0.12;   // the road lies a kerb lower than the lawn, the floor of a house a step higher
   const PIER = 0.5;                                        // half the width of what a fireplace stands on in the cellar
   const BREAST = 0.56, DEEP = 0.38, MOUTH = 0.38, ARCH = 0.74;                                 // a chimney breast: half its width and how far it stands out; half the width and the height of its opening
@@ -74,6 +74,7 @@ BR.module(function (BR) {
       { const u = (drive[0] < a ? drive[1] + 0.3 : drive[0] - 0.3) * U, c = (kerb + sg * 0.25) * U, q = v ? [c, u] : [u, c]; M.letters.push({ x: q[0], z: q[1], d, c: H.leaf, no });   /* every house of a district has the same number */  kit.round(L, q[0], q[1], 0.09, -1, 1.15); }
       return true;
     };
+    BR.metro.street(L, M, [[1, G.X - 1], [0, G.X + 5]].concat(G.Z >= 0 ? [[3, G.Z - 1], [2, G.Z + 5]] : []), { free, fill, block: (...q) => cells(...q, i => { busy[i] = 1; }) });
     if (!park) for (const [d, kerb, len] of [[1, G.X - 1, 0], [0, G.X + 5, 0]].concat(G.Z >= 0 ? [[3, G.Z - 1, 1], [2, G.Z + 5, 1]] : [])) for (let a = 2 + rng.int(2); a < K - wide;) { if (rng.chance(0.9) && lot(d, kerb, a, wide)) a += wide + 3; else a++; }
     else {                                                 // or a green with the playground on it
       const spots = []; for (let i = 0; i < 60; i++) { const x = rng.range(9, SIDE - 9), z = rng.range(9, SIDE - 9); spots.push([x, z]); }
@@ -141,14 +142,14 @@ BR.module(function (BR) {
   }
   const tile = (M, x, z) => M.map[clamp(Math.floor(x / U), 0, K - 1) + clamp(Math.floor(z / U), 0, K - 1) * K];
   // Height of whatever is underfoot
-  function height(M, x, z) { const t = tile(M, x, z); return t === LAWN ? lawn(M, x, z) : t === ROAD ? -KERB : t === HOUSE ? FLOOR : t === STAIRS ? ramp(M, x, z) : 0; }
+  function height(M, x, z) { const t = tile(M, x, z); return t === LAWN ? lawn(M, x, z) : t === ROAD ? -KERB : t === HOUSE ? FLOOR : t === STAIRS ? ramp(M, x, z) : t === STATION ? BR.metro.height(M, x, z) : 0; }
   const within = (q, x, z) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1;
   function ramp(M, x, z) { for (const h of M.houses) { const c = h.cellar; if (c && within(c, x, z)) return -DEPTH * (1 - clamp(Math.abs((c.along ? x : z) - c.wall) / RUN, 0, 1)); } return 0; }
   const below = (M, x, z) => M.houses.some(h => h.cellar && within(h, x, z));
   // The same for somebody dy above the lawn: whoever is well below it is in a cellar
   // The paddling pools: one can jump over the rim, which gives a little under the feet, and stands on their floor. [the pool, how far from its middle]
   const TUB = 0.79, FULL = 0.30; function tub(M, x, z) { if (M.tubs) for (const y of M.tubs) { const d = Math.hypot(x - y.x, z - y.z); if (d < 0.97) return [y, d]; } return null; }
-  function stand(M, x, z, dy, Y, out) { const q = tub(M, x, z); if (q) return q[0].y + (q[1] < TUB ? 0.02 : 0.44); if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } return height(M, x, z); }
+  function stand(M, x, z, dy, Y, out) { const q = tub(M, x, z); if (q) return q[0].y + (q[1] < TUB ? 0.02 : 0.44); if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } if (M.station && tile(M, x, z) === STATION) return BR.metro.height(M, x, z); return height(M, x, z); }
   const tread = (M, x, z, dy) => { const t = tile(M, x, z); if (t === LAWN) return tub(M, x, z) ? 'rubber' : null; if (t !== HOUSE || dy <= -0.5) return 'stone'; const H = M.houses.find(h => within(h, x, z)); return H && dy < 1 && boards(H) ? 'stone' : 'carpet'; };
   // Half of the houses have floorboards on the ground floor, shown by texture coordinates 100 m off (see surfFS): of which wood
   function boards(H) { const r = H.rnd * 41.7 % 1; return r < 0.22 ? [0.70, 0.46, 0.27] : r < 0.38 ? [0.44, 0.27, 0.16] : r < 0.50 ? [0.80, 0.64, 0.46] : null; }
@@ -227,6 +228,7 @@ BR.module(function (BR) {
   function shadow(M, x, y, z) {
     const D = BR.SUN; let s = 0;
     const box = (x0, y0, z0, x1, y1, z1) => { let a = 0, b = 1e9; for (const [p, d, l, h] of [[x, D[0], x0, x1], [y, D[1], y0, y1], [z, D[2], z0, z1]]) { const t0 = (l - p) / d, t1 = (h - p) / d; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); } return b > a + 0.02; };
+    if (M.station && x < M.station.x1 && z < M.station.z1 && x > M.station.x0 - 4 && z > M.station.z0 - 4 && box(M.station.x0, -1, M.station.z0, M.station.x1, 4.2, M.station.z1)) return 1;
     for (const h of M.houses) {
       if (x > h.x1 + 1 || z > h.z1 + 1 || x < h.x0 - 5 || z < h.z0 - 5) continue; if (box(h.x0, -1, h.z0, h.x1, h.top - 0.2, h.z1)) return 1; const v = h.d < 2, d = v ? h.x1 - h.x0 : h.z1 - h.z0;
       for (const [k, e, o] of [[-0.06, -0.25, 0.3], [0.13, 0.3, 1.0], [0.33, 1.0, PEAK]]) { const y0 = h.top + e, y1 = h.top + o; const a = k * d; if (v ? box(h.x0 + a, y0, h.z0 - 0.3, h.x1 - a, y1, h.z1 + 0.3) : box(h.x0 - 0.3, y0, h.z0 + a, h.x1 + 0.3, y1, h.z1 - a)) return 1; }
@@ -246,7 +248,7 @@ BR.module(function (BR) {
     const q = new Float32Array(16), h = new Float32Array(16), done = new Map();
     // Heights and shadows of a tile, sixteen of each; plain: one square is enough for it
     const look = (a, b) => {
-      const X = a * U, Q = b * U, t = M.map[i0 + a + (j0 + b) * K]; if (t === HOUSE || t === WELL || t === STAIRS) return null; const y0 = t === ROAD ? -KERB : 0; let plain = true;
+      const X = a * U, Q = b * U, t = M.map[i0 + a + (j0 + b) * K]; if (t === HOUSE || t === WELL || t === STAIRS || t === STATION) return null; const y0 = t === ROAD ? -KERB : 0; let plain = true;
       for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = ox + X + i * 0.6, z = oz + Q + j * 0.6, w = t === LAWN ? lawn(M, x, z) : y0, y = Math.abs(w - y0) > 0.002 ? w : y0, k = i + j * 4; h[k] = y; q[k] = 1 - 0.74 * BR.shaded(M, x, y + 0.03, z); if (y !== y0 || Math.abs(q[k] - q[0]) > 0.01) plain = false; } return { t, y0, plain, q: q[0] };
     };
     const cut = (a, b) => {                                // does the tile there have points along its edges? Beyond the block nobody knows, and both sides put them
@@ -695,6 +697,7 @@ BR.module(function (BR) {
   // Everything that belongs to one chunk, by where its middle is
   function build(g, m, M, ox, oz, toys) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
+    if (M.station && own((M.station.x0 + M.station.x1) / 2, (M.station.z0 + M.station.z1) / 2)) { BR.metro.entrance(g, m, M.station, ox, oz, toys); g.zone = m.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; }
     for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz, M.posts.map(p => [p.x + p.nx * 1.38 - ox, p.z + p.nz * 1.38 - oz])); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
     for (const [x, z, v] of M.lines) if (own(x, z)) { const a = v ? [x - ox - 0.95, -KERB + 0.006, z - oz - 0.065] : [x - ox - 0.065, -KERB + 0.006, z - oz - 0.95]; mark(m, 'patch', a, v ? [1.9, 0, 0] : [0.13, 0, 0], v ? [0, 0, 0.13] : [0, 0, 1.9], [0, 1, 0], [1.0, 0.96, 0.80], 4.2); }
     g.zone = Z.MEADOW;
@@ -726,7 +729,7 @@ BR.module(function (BR) {
       for (let i = 0; i + 1 < G.length; i++) {
         const [A, B] = [G[i], G[i + 1]], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1e-3, n = Math.ceil(l / 0.3), at = k => [...[0, 1].map(j => lerp(A[j], B[j], k / n)), ...[0, 1].map(j => lerp(side[i][j] * A[2], side[i + 1][j] * B[2], k / n))];
         for (let k = 0; k < n; k++) {
-          const a = at(k), b = at(k + 1), cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, on = tile(M, cx, cz); if (on === HOUSE || on === WELL || on === STAIRS || cx < 0 || cz < 0 || cx > SIDE || cz > SIDE) return; if (shadow(M, cx, 0.05, cz) > 0.4) continue;
+          const a = at(k), b = at(k + 1), cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, on = tile(M, cx, cz); if (on === HOUSE || on === WELL || on === STAIRS || on === STATION || cx < 0 || cz < 0 || cx > SIDE || cz > SIDE) return; if (shadow(M, cx, 0.05, cz) > 0.4) continue;
           const y = 0.016 + (on === ROAD ? -KERB : on === LAWN ? lawn(M, cx, cz) : rim(cx, cz) || rim(a[0], a[1]) || rim(b[0], b[1]) ? 0.010 : 0), V = (e, s) => [e[0] + e[2] * s - ox, y, e[1] + e[3] * s - oz]; m.quad(V(a, -1), V(a, 1), V(b, 1), V(b, -1), [0, 1, 0], [[q[0] / 2048, v], [(q[0] + q[2]) / 2048, v], [(q[0] + q[2]) / 2048, v], [q[0] / 2048, v]]);
         }
       }
@@ -814,8 +817,8 @@ BR.module(function (BR) {
   // Out in the open or under a roof, and how much light of the street lamps gets there at night; in a house: whether its lamps are on. For the map of the ground (build.js, town() in shaders.js). posts: those of the blocks round about too
   const lamplit = H => hash01(Math.floor(H.rnd * 1e6), 5, 990) < 0.36;
   function sheltered(M, x, z, posts) {
-    const t = tile(M, x, z); if (t === HOUSE) { const H = M.houses.find(h => within(h, x, z)); return [0, H && lamplit(H) ? 1 : 0]; } if (t === WELL) return [0, 0];
+    const t = tile(M, x, z); if (t === HOUSE) { const H = M.houses.find(h => within(h, x, z)); return [0, H && lamplit(H) ? 1 : 0]; } if (t === WELL) return [0, 0]; if (t === STATION) return [0, 0.6];
     let l = 0; for (const p of posts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < 200) l += 92 / Math.pow(d + 20.4, 1.5) * smooth(200, 90, d); } return [1, Math.min(1, l)];
   }
-  BR.streets = { sheltered, lamplit: (M, x, z) => { const H = M.houses.find(h => within(h, x, z)); return !!H && lamplit(H); }, tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE };
+  BR.streets = { sheltered, lamplit: (M, x, z) => { const H = M.houses.find(h => within(h, x, z)); return !!H && lamplit(H); }, tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE || tile(M, x, z) === STATION };
 }, true);

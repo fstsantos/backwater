@@ -13,13 +13,28 @@ BR.module(function (BR) {
 
   BR.geometry = geometry;
 
+  // What a level keeps to itself: see World.swap
+  const SIDE = ['level', 'radius', 'chunks', 'lit', 'list', 'listFor', 'names', 'pending', 'ready', 'part', 'own', 'turn', 'job', 'jobFor', 'here', 'seen', 'past', 'notes', 'notesFrom', 'seenFrom', 'stay', 'looks', 'looked', 'aheadFor', 'plans', 'sea', 'seaS', 'wide', 'wideS'];
+
   BR.World = class {
     constructor(view) {
       this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
-      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
+      this.own = {}; this.level = 0; this.other = null; this.passage = new BR.Passage(this);
+      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.metro = new BR.Trains(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
-    clear() { for (const c of this.chunks.values()) this.drop(c); this.trolleys.clear(); this.chairs.clear(); this.tickets.clear(); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.crew.seed(BR.getSeed(), BR.getLevel()); }
-    drop(c) { this.trolleys.leave(c); this.chairs.leave(c); for (const m of c.meshes) { this.view.scene.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
+    clear() { this.close(); this.passage.clear(); this.trolleys.clear(); this.chairs.clear(); this.tickets.clear(); this.metro.clear(); this.empty(); this.level = BR.getLevel(); this.crew.seed(BR.getSeed(), BR.getLevel()); }
+    empty() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.own.gone = true; this.own = {}; }
+
+    // ---- a second level beside the one we are in (passage.js) ------------------------------------
+    // Everything that is kept about the chunks of a level lies either here or, for the other one, in `other`. swap() exchanges the two, within() does it for as long as something is asked
+    open(level, radius) { const V = this.view; this.other = { level, radius, chunks: new Map(), lit: new Map(), list: [], listFor: '', names: new Set(), pending: new Set(), ready: [], part: new Map(), own: {}, turn: 0, job: null, jobFor: '', here: 0, seen: null, past: null, notes: null, notesFrom: '', seenFrom: '', stay: 0, looks: 0, looked: false, aheadFor: '', plans: [], sea: 0, seaS: 0, wide: -1e6, wideS: 0, carts: new Map(), seats: new Map(), stage: new THREE.Group(), atlas: V.spare }; V.spare = null; V.back.add(this.other.stage); }
+    swap() { const o = this.other, V = this.view, T = this.trolleys, C = this.chairs; for (const k of SIDE) { const v = this[k]; this[k] = o[k]; o[k] = v; } [T.all, o.carts] = [o.carts, T.all]; [C.all, o.seats] = [o.seats, C.all]; [V.stage, o.stage] = [o.stage, V.stage]; [V.atlas, o.atlas] = [o.atlas, V.atlas]; BR.setLevel(this.level); }
+    within(f) { this.swap(); try { return f(); } finally { this.swap(); } }
+    // The other one takes the place of this one for good
+    change() { const V = this.view; this.swap(); V.scene.add(V.stage); V.back.add(this.other.stage); V.bind(V.atlas); }
+    close() { const o = this.other; if (!o) return; const l = BR.getLevel(); this.swap(); this.empty(); this.swap(); BR.setLevel(l); this.view.spare = o.atlas; this.view.back.remove(o.stage); this.view.annex = null; this.other = null; }
+
+    drop(c) { this.trolleys.leave(c); this.chairs.leave(c); for (const m of c.meshes) { this.view.stage.remove(m); if (m.userData.own) m.geometry.dispose(); } this.view.atlas.ground(c.cx, c.cz, c.s, null, null); }
     get(cx, cz, s) { return this.chunks.get(name(cx, cz, s)); }
 
     // Baked light still in the textures need not be made again
@@ -27,9 +42,9 @@ BR.module(function (BR) {
     keep(cx, cz, s, d) { this.view.atlas.light(cx, cz, s, d); this.lit.set(this.view.atlas.spot(cx, cz, s).join(), { k: name(cx, cz, s), d }); }
 
     finish(d) {
-      const { scene, surface, marks, glass } = this.view, meshes = [], X = d.cx * CHUNK, Y = d.s * RISE, Q = d.cz * CHUNK, L = BR.layout(d.cx, d.cz, d.s);
+      const { stage: scene, surface, marks, glass } = this.view, meshes = [], X = d.cx * CHUNK, Y = d.s * RISE, Q = d.cz * CHUNK, L = BR.layout(d.cx, d.cz, d.s);
       if (d.light) this.keep(d.cx, d.cz, d.s, d.light); if (d.up) this.keep(d.cx, d.cz, d.s + 1, d.up); this.view.atlas.ground(d.cx, d.cz, d.s, d.bed, d.cells);
-      const add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.position.set(X, Y, Q); m.renderOrder = order; m.userData.own = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(m.matrix); scene.add(m); meshes.push(m); return m; };
+      const add = (geo, mat, order) => { if (L.block.metro) geo.boundingSphere.radius += 7; const m = new THREE.Mesh(geo, mat); m.position.set(X, Y, Q); m.renderOrder = order; m.userData.own = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(m.matrix); scene.add(m); meshes.push(m); return m; };
       if (d.mesh.p.length) add(geometry(d.mesh), surface, 0).userData.heavy = d.mesh.i.length - d.mesh.main > 90000; if (d.marks) {                                        // the panes of the windows are the last of its triangles, drawn with a material of their own
         const { main, i } = d.marks, all = i.length, g = geometry(d.marks); if (main) { g.setDrawRange(0, main); add(g, marks, 1).userData.mark = true; }
         if (all > main) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.boundingSphere = g.boundingSphere; h.setDrawRange(main, all - main); add(h, glass, 2).userData.mark = true; }
@@ -41,11 +56,11 @@ BR.module(function (BR) {
       const toys = d.toys.filter(t => t.kind === 'ball' || t.kind === 'wheel').map(t => {
         const m = loose(this.shape(t.kind === 'wheel' ? (t.ringed ? 'wheel1' : 'wheel') : t.c + ',' + t.zone), surface, 0), o = { kind: t.kind, m, x: X + t.x, y: Y + t.y, z: Q + t.z, vx: 0, vy: 0, vz: 0, r: t.r || 1, ringed: t.c === 5, hit: (t.r || 1) * (t.c === 5 ? 1.7 : 1), s: d.s, seed: t.s || (t.x + t.z) * 1.7, afloat: t.afloat, tub: t.tub ? BR.tubAt(X + t.x, Q + t.z, d.s) : null, zone: t.zone, spin: 0.16 }; if (t.kind === 'ball') { m.scale.setScalar(t.r); if (!t.afloat) o.blot = loose(this.shape(t.zone === BR.Z.MEADOW ? 'sun' : 'blot'), marks, 1); } this.show(o); return o;
       });
-      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.chairs.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'chair')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q); this.tickets.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'board'), X, Y, Q); this.tickets.fans(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'fan'), X, Y, Q); this.tickets.robots(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'robot'), X, Y, Q); { const l = d.toys.filter(t => t.kind === 'glim'); if (l.length) this.get(d.cx, d.cz, d.s).glims = l.map(t => ({ x: X + t.x, y: Y + t.y, z: Q + t.z })); }
+      const pl = PLACES[L.rooms[0].theme]; this.chunks.set(name(d.cx, d.cz, d.s), { cx: d.cx, cz: d.cz, s: d.s, meshes, toys, L, water: d.water ? Y + (L.rooms.find(r => r.pool && r.k === 0) || { sea: pl.sea }).sea : null, flick: L.lamps.some(l => l.flick), level: 1 }); this.stats.built++; this.trolleys.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'trolley')); this.chairs.arrive(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'chair')); this.swings.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'swing'), X, Y, Q); this.tickets.hang(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'board'), X, Y, Q); this.tickets.fans(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'fan'), X, Y, Q); this.tickets.robots(this.get(d.cx, d.cz, d.s), d.toys.filter(t => t.kind === 'robot'), X, Y, Q); if (d.toys.length && (BR.getLevel() === 2 || d.toys.some(t => t.kind === 'steps'))) this.metro.arrive(this.get(d.cx, d.cz, d.s), d.toys, X, Y, Q); { const l = d.toys.filter(t => t.kind === 'glim'); if (l.length) this.get(d.cx, d.cz, d.s).glims = l.map(t => ({ x: X + t.x, y: Y + t.y, z: Q + t.z })); }
     }
     // Geometry shared by all toys of a kind
     // What moves in the offices, made while the picture is dark: the first fan or robot one ran past used to cost a frame or two
-    prepare() { for (const k of ['fanhead', 'fanblades', 'chairframe', 'chairwheel', 'chaircastor', 'chairshade', 'robothead', 'roboteyes', 'robothead-', 'roboteyes-']) this.shape(k); }
+    prepare() { for (const k of ['fanhead', 'fanblades', 'chairframe', 'chairwheel', 'chaircastor', 'chairshade', 'robothead', 'roboteyes', 'robothead-', 'roboteyes-']) this.shape(k); if (BR.getLevel() === 2) this.metro.prepare(); }
     shape(k) {
       let g = this.geo.get(k); if (g) return g;
       if (k.startsWith('trolley')) { const [, part, n, ramp] = k.split(','); g = geometry(BR.garage.trolleys(part, +n, ramp === '1')); }
@@ -79,7 +94,7 @@ BR.module(function (BR) {
     wanted(x, z, s) {
       const R = this.radius, pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK), k = name(pcx, pcz, s) + R + (BR.mod(x, CHUNK) > CHUNK / 2) + (BR.mod(z, CHUNK) > CHUNK / 2); if (k === this.listFor) return this.list;
       const seen = new Map(), far = (cx, cz) => Math.hypot((cx + 0.5) * CHUNK - x, (cz + 0.5) * CHUNK - z);
-      const put = (cx, cz, q, more) => { if (q < 0 || q >= FLOORS || Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > R) return; const n = name(cx, cz, q), d = far(cx, cz) + more, o = seen.get(n); if (!o) seen.set(n, [cx, cz, q, d]); else if (d < o[3]) o[3] = d; };
+      const put = (cx, cz, q, more) => { if (q < 0 || q >= FLOORS || Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) > R || BR.vacant(cx, cz, q)) return; const n = name(cx, cz, q), d = far(cx, cz) + more, o = seen.get(n); if (!o) seen.set(n, [cx, cz, q, d]); else if (d < o[3]) o[3] = d; };
       for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) put(pcx + a, pcz + b, s, 0);
       const B = BR.BLOCK;
       for (let bz = (pcz - R) >> 1; bz <= (pcz + R) >> 1; bz++) for (let bx = (pcx - R) >> 1; bx <= (pcx + R) >> 1; bx++) for (const r of BR.layout(bx * 2, bz * 2, s).rooms) {
@@ -130,8 +145,8 @@ BR.module(function (BR) {
       }
       const need = e => ({ light: !this.has(e[0], e[1], e[2]), up: e[2] < FLOORS - 1 && !this.has(e[0], e[1], e[2] + 1) }), open = e => { const k = name(e[0], e[1], e[2]); return !this.chunks.has(k) && !this.pending.has(k); };
       for (const e of list) {
-        if (!open(e)) continue; if (!this.crew.room) break; const k = name(e[0], e[1], e[2]), turn = this.turn; this.pending.add(k);
-        this.crew.run(e[0], e[1], e[2], need(e), d => { if (turn !== this.turn) return; this.ready.push(d); }, () => { if (turn === this.turn) this.pending.delete(k); }, f => { if (turn === this.turn) this.part.set(k, f); });
+        if (!open(e)) continue; if (!this.crew.room) break; const k = name(e[0], e[1], e[2]), { own, ready, pending, part } = this; pending.add(k);      // the answer goes to the level that asked, whichever is in front by then
+        this.crew.run(e[0], e[1], e[2], need(e), d => { if (!own.gone) ready.push(d); }, () => { if (!own.gone) pending.delete(k); }, f => { if (!own.gone) part.set(k, f); });
       }
       if (budget >= 0) do {
         const d = this.ready.shift();
@@ -256,7 +271,7 @@ BR.module(function (BR) {
         if (G.w && !this.calm) { const t = this.view.U.uTime.value, k = Math.floor(t * 0.7), n = hash01(k, 3, 91); G.w = n < 0.10 && hash01(Math.floor(t * 9), k, 92) < 0.45 ? 0.25 : 0.96 + 0.04 * Math.sin(t * 37); }
       }
       for (const c of this.chunks.values()) {
-        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !(dive && c.s < this.here) && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
+        const dx = Math.max(c.cx * CHUNK - cam.x, 0, cam.x - (c.cx + 1) * CHUNK), dz = Math.max(c.cz * CHUNK - cam.z, 0, cam.z - (c.cz + 1) * CHUNK), dy = Math.max(c.s * RISE - cam.y, 0, cam.y - (c.s + 1) * RISE), d = Math.hypot(dx, dy, dz), open = seen(name(c.cx, c.cz, c.s)), show = !c.off && !this.passage.hides(c) && !(dive && c.s < this.here) && !(reflection && (c.s < deep || d > (this.radius > 3 ? 74 : 44)));
         for (const m of c.meshes) { const u = m.userData; if (u.toy) m.visible = show && (open || seen(at(m)) || (u.reach && beside(m))) && Math.hypot(m.position.x - cam.x, m.position.y - cam.y, m.position.z - cam.z) < (u.reach ? Math.min(u.reach, reflection ? (u.reach < 40 ? 7 : 24) : 1e3) : toys); else { m.visible = show && open && !(u.mark && reflection && d > 20) && (!u.pit || (u.pit === 2) === (dive && c.s === this.here)); if (!u.mark && !u.pit) m.geometry.setDrawRange(0, d > (u.heavy ? near : far) ? m.geometry.userData.main : Infinity); } }
       }
     }

@@ -11,7 +11,7 @@ BR.module(function (BR) {
     hang(c, list, X, Y, Z) {
       c.swings = list.map(t => {
         const o = { x: X + t.x, y: Y + t.y, z: Z + t.z, s: c.s, turn: t.turn, len: t.len, th: t.tilt, w: 0, nudge: t.nudge, free: false, loose: false, side: 0, stir: 0, own: BR.hash01(Math.round((X + t.x) * 10), Math.round((Z + t.z) * 10), 4711) * 6.28, parts: [] };
-        for (const [part, reach] of [['seat', 120], ['ropes', 26]]) { const m = new THREE.Mesh(this.world.shape(`hung,${t.look},${part}`), this.world.view.surface); m.rotation.order = 'YXZ'; m.position.set(o.x, o.y, o.z); m.userData.toy = true; m.userData.reach = reach; this.world.view.scene.add(m); c.meshes.push(m); o.parts.push(m); }
+        for (const [part, reach] of [['seat', 120], ['ropes', 26]]) { const m = new THREE.Mesh(this.world.shape(`hung,${t.look},${part}`), this.world.view.surface); m.rotation.order = 'YXZ'; m.position.set(o.x, o.y, o.z); m.userData.toy = true; m.userData.reach = reach; this.world.view.stage.add(m); c.meshes.push(m); o.parts.push(m); }
         this.show(o); return o;
       });
     }

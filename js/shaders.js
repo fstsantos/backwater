@@ -151,6 +151,9 @@ BR.module(function (BR) {
   const REP = Array.from({ length: 32 }, (_, i) => (BR.REP && BR.REP[i]) || 1), MAT = { [T.TILE]: [0.20, 0.30, 0.034, 0.07], [T.POOL]: [0.25, 0.25, 0.012, 0.06], [T.BIG]: [0.06, 0.42, 0.020, 0.04], [T.DECK]: [0.055, 0.30, 0.012, 0.05], [T.MOSAIC]: [0.30, 0.45, 0.070, 0.30], [T.BATH]: [0.20, 0.35, 0.016, 0.07], [T.CHECK]: [0.22, 0.25, 0.010, 0.06], [T.BLOCK]: [0.80, 0.42, 0.0, 0.34] }, GROUT = { [T.TILE]: 0.135, [T.POOL]: 0.20, [T.BIG]: 0.34, [T.DECK]: 0.16, [T.MOSAIC]: 0.42, [T.BATH]: 0.26, [T.CHECK]: 1.0, [T.BLOCK]: 0.42 };
   const surfVS = /* glsl */`
     in vec4 aux; in vec2 span; in vec4 tint; uniform highp sampler2D tZone;
+    // The line of the metro is laid out straight, but between two stations one sees it bend. uBend: where the curve begins and ends, seen from the camera, how long it takes to get there, how sharp it is; uBow: what the curve has done up to the camera
+    uniform vec4 uBend; uniform vec3 uBow; float cube(float t) { t = max(t, 0.); return t * t * t / 6.; }
+    float bow(float s) { return uBend.w * (cube(s - uBend.x) - cube(s - uBend.x - uBend.z) - cube(s - uBend.y + uBend.z) + cube(s - uBend.y)) - uBow.x - uBow.y * s; }
     // centroid: on mouldings thinner than a pixel the shade is taken from inside them, not worked out for a point beyond their edge, where it would be black
     centroid out vec3 vP; centroid out vec3 vN; out vec2 vUV, vSpan; centroid out vec4 vTint; flat out float vSight; flat out vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat out vec2 vS;
     const float REP[32] = float[32](${REP.map(v => f(v)).join(', ')});
@@ -161,7 +164,7 @@ BR.module(function (BR) {
       vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vUV = uv; vAux = aux; float s = floor(modelMatrix[3].y / ${f(RISE)} + (aux.z > 15.5 && aux.z < 31.5 ? .02 : .5)); vSpan = span + s * ${f(RISE)}; vTint = vec4(tint.rgb * 1.275, tint.a);
       int z = int(aux.w + .5), l = int(aux.x + .5); vFog = texelFetch(tZone, ivec2(z, 0), 0); vAbs = texelFetch(tZone, ivec2(z, 1), 0); vSca = texelFetch(tZone, ivec2(z, 2), 0); vLamp = texelFetch(tZone, ivec2(z, 3), 0); vEtc = texelFetch(tZone, ivec2(z, 4), 0); vWal = texelFetch(tZone, ivec2(z, 6), 0); vSight = texelFetch(tZone, ivec2(z, 7), 0).z;
       vTile = l > 15 && l < 24 ? TIL[l - 16] : vec4(1.); vMat = l > 15 && l < 24 ? MAT[l - 16] : vec4(0.); vS = vec2(s, l > 15 && l < 24 ? GROUT[l - 16] : REP[l]);
-      gl_Position = projectionMatrix * viewMatrix * w;
+      if (uBend.w != 0.) w.x += bow(w.z - uBow.z); gl_Position = projectionMatrix * viewMatrix * w;
       // Marks lie on their wall as if they were a four-hundredth of the way nearer, from whatever side. (The card's own offset grows with the slant: seen edge on, a patch of sun came through the wall before it as a bright line)
       #ifdef MARK
       gl_Position.z += projectionMatrix[3][2] * .0025;
@@ -286,7 +289,7 @@ BR.module(function (BR) {
     }
   `;
   const surfFS = COMMON + ENDLESS + LAWN + WELL + LACQUER + ATRIUM + LAMPS + BOLT + /* glsl */`
-    uniform float uGlare; uniform vec4 uGlim; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
+    uniform vec4 uRide; uniform float uGlare; uniform vec4 uGlim; uniform sampler2DArray tNrm; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uReflOn, uWide; uniform int uPass;
     centroid in vec3 vP; centroid in vec3 vN; in vec2 vUV, vSpan; centroid in vec4 vTint; flat in float vSight; flat in vec4 vAux, vFog, vAbs, vSca, vLamp, vEtc, vTile, vMat, vWal; flat in vec2 vS;
     layout(location = 0) out vec4 outC;
     // The light that the water between the eye and a point len metres along V throws back from the lamp on the bottom of a pit
@@ -308,7 +311,7 @@ BR.module(function (BR) {
 
     void main() {
       vec3 P = vP, N = normalize(vN), V = P - uCam; float dist = length(V); V /= dist; if (!gl_FrontFacing) N = -N;
-      int layer = int(vAux.x + .5), code = int(vAux.z + .5), mode = code & 15, tall = code >> 4, zone = int(vAux.w + .5); float glow = vAux.y / 32., s = vS.x, base = s * RISE, W = base + vEtc.w;
+      int layer = int(vAux.x + .5), code = int(vAux.z + .5), mode = code & 15, tall = code >> 4, zone = int(vAux.w + .5); bool office = zone == ${Z.BUREAU} || zone == ${Z.METRO}; float glow = vAux.y / 32., s = vS.x, base = s * RISE, W = base + vEtc.w;
       if (uPass == 1 && P.y < uMirY - (abs(N.y) < .5 ? .09 + dist * .03 : .012)) discard;   // walls go on a little way below the water, or the ripples would find the room behind them
       if (mode == 2) { float g = gapAt(P.xz, s); if (g < -.45 || (g < .45 && gapFine(P.xz, s) < -.025)) discard; }
       bool deep = uCamW > uCam.y, sunk = tall != 2 && P.y < W - .001 + (deep ? swell(P.xz).y * vEtc.x + .03 + min(dist * .010, .34) : 0.), wall = abs(N.y) < .7;   // deep: the camera is under water. Far off the sheet of water is coarser than the swell itself, so there a little more of a wall counts as wet
@@ -351,7 +354,7 @@ BR.module(function (BR) {
           vec3 e1 = dFdx(P), e2 = dFdy(P); vec2 t1 = dFdx(uv), t2 = dFdy(uv); float det = t1.x * t2.y - t2.x * t1.y; if (abs(det) > 1e-12) { float more = exp2(clamp(floor(log2(max(length((e1 * t2.y - e2 * t1.y) / det), 1.)) + .5), 0., 3.)); uv.x *= more; wide.x *= more; }
         }
         vec2 q = uv / vTile.xy, w = max(wide / vTile.xy, 1e-5); q.x += vTile.w * mod(floor(q.y), 2.);
-        vec2 id = floor(q), c = q - id - .5, k = vTile.z * (zone == ${Z.BUREAU} && lum(hue) < .8 ? 1. : 2.) / vTile.xy, g = q + .5 * k, a = g + .5 * w, b = g - .5 * w, cov = clamp((floor(a) * k + min(fract(a), k) - floor(b) * k - min(fract(b), k)) / w, 0., 1.);
+        vec2 id = floor(q), c = q - id - .5, k = vTile.z * (office && lum(hue) < .8 ? 1. : 2.) / vTile.xy, g = q + .5 * k, a = g + .5 * w, b = g - .5 * w, cov = clamp((floor(a) * k + min(fract(a), k) - floor(b) * k - min(fract(b), k)) / w, 0., 1.);
         joint = 1. - (1. - cov.x) * (1. - cov.y); near = 1. - smoothstep(.12, .7, max(w.x, w.y)); vec3 r = h3(id + float(layer) * 17.3);
         alb = vec3(1. + (r.x - .5) * vMat.w * near); rough = vMat.x; vec2 e = 2. * c; nm = e * e * e * vMat.y + (r.yz - .5) * vMat.z * 2.;
         if (layer == ${T.BATH} && zone == ${Z.SEA}) { rough = .02; vec2 z = uv * 1.25 + r.xy * 9.; gz = (texture(tWater, z * .31).xy + texture(tWater, z.yx * .67 + r.z).xy - 1.) * vec2(.55, 1.05) + (r.yz - .5) * vec2(.16, .26); }   // the wall with the eyes: hardly one of its tiles is flat or straight, so the lamps lie on it in dashes
@@ -360,8 +363,8 @@ BR.module(function (BR) {
         else if (layer == ${T.CHECK}) alb *= mix(patches(id, c, max(w.x, w.y) * .7 + .09), vec3(.060, .140, .30), 1. - near);
         else if (layer == ${T.MOSAIC}) alb = mix(vec3(1.), alb * mix(vec3(.90, .98, 1.04), vec3(1.08, 1.02, .96), r.y), near);
         else if (layer == ${T.BLOCK}) { vec2 z = uv / 1.8 + r.xy * 5. * near; vec4 n = texture(tNrm, vec3(z, ${f(T.STONE, 1)})); alb *= texture(tAlb, vec3(z, ${f(T.STONE, 1)})).rgb; nm = nm * .6 + (n.xy * 2. - 1.) * .7; rough = .72; }
-        alb *= mix(1., layer == ${T.DECK} && sunk ? mix(vS.y, 1., zone == ${Z.SEA} ? .12 : .55) : layer == ${T.TILE} && zone == ${Z.MEADOW} ? .62 : vS.y, joint); if (layer != ${T.BLOCK}) { gz += nm * .8 + (texture(tWater, uv * .9 + r.yz * 3.).xy - .5) * vMat.z * 3.; nm *= .45; } nm *= near * (1. - joint * .5); gz *= near; rough = mix(rough, .85, joint * near);   // in the houses the small tiles have pale joints
-        if (layer == ${T.DECK} && zone == ${Z.BUREAU}) {     // glazed tiles that lie flat, with a soft shine; or slabs of polished granite (the darker ones), pale, full of black and rusty grains, a few of them darker than the others
+        alb *= mix(1., layer == ${T.DECK} && sunk ? mix(vS.y, 1., zone == ${Z.SEA} ? .12 : .55) : layer == ${T.TILE} && zone == ${Z.MEADOW} || layer == ${T.DECK} && zone == ${Z.METRO} && lum(hue) > .8 ? .62 : vS.y, joint); if (layer != ${T.BLOCK}) { gz += nm * .8 + (texture(tWater, uv * .9 + r.yz * 3.).xy - .5) * vMat.z * 3.; nm *= .45; } nm *= near * (1. - joint * .5); gz *= near; rough = mix(rough, .85, joint * near);   // in the houses the small tiles have pale joints
+        if (layer == ${T.DECK} && office) {     // glazed tiles that lie flat, with a soft shine; or slabs of polished granite (the darker ones), pale, full of black and rusty grains, a few of them darker than the others
           nm *= lum(hue) < .8 ? .06 : .22; gz = (r.yz - .5) * (lum(hue) < .8 ? .005 : .016); rough = mix(.15, .85, joint * near);
           if (lum(hue) < .8) { float k_ = .25 + .75 * near; vec2 z = uv + r.xy * 7.; float g1 = texture(tAlb, vec3(z * 1.9, ${f(T.ASPHALT, 1)}), -.7).g, g2 = texture(tAlb, vec3(z.yx * 1.1 + .37, ${f(T.ASPHALT, 1)}), -.7).g; alb = (1.10 - .20 * step(.93, r.x) * near) * mix(vec3(.60, .59, .59), vec3(1.), mix(.62, smoothstep(.100, .165, g1), k_)) * mix(vec3(.80, .74, .64), vec3(1.02, 1.01, .99), mix(.62, smoothstep(.104, .150, g2), k_)) * mix(1., .42, joint); rough = .13; }
         }
@@ -442,6 +445,8 @@ BR.module(function (BR) {
         if (mode == 4) light = vec3(5.3, 4.9, 4.1) * uBeam * clamp((dot(Nb, uSun) + .06) / 1.06, 0., 1.) + vec3(.78, .92, 1.16) * uDome * (.58 + .42 * Nb.y) + vec3(.36, .52, .15) * uTone * (.5 - .5 * Nb.y); else if (mode == 5) light = mix(vec3(3.95, 3.62, 3.05), vec3(3.40, 3.55, 3.65), smoothstep(.15, .7, shade)) * shade * (.80 + .20 * Nb.y) * mix(uTone, uDome * .8, uWx.x);
         if (uWx.y > 0.) { float rim_ = mode == 5 ? max(town(bedAt(P.xz + .17, s)).x, town(bedAt(P.xz - .17, s)).x) : 0.; light += uWx.y * (mode == 5 ? vec3(2.5, 1.80, 1.00) * town(bedAt(P.xz + N.xz * .5, s)).y * (.45 + .55 * shade) * (.78 + .22 * Nb.y) * mix(1., .16, rim_) : lamps(P, Nb, reflect(V, normalize(mix(Nb, N, .8))), dist, s, gleam)); }   // rim_: the frames of windows and doors, seen from outside, only catch a little of it
         light *= mix(.035, 1., uPower); E = light; el = lum(E);   // 5: a room lit only by its windows
+      } else if (mode == 8) {                               // inside a car of the metro, which brings its own lamps along
+        E = vec3(1.62, 1.66, 1.60) * mix(.10, 1., uPower); el = lum(E); light = E * shade * (.80 + .20 * Nb.y) * mix(1., .72, step(.9, -N.y)); hl = 0.;
       } else {
         float side = 1. - smoothstep(.5, .92, abs(N.y)), kw = (.66 + .86 * nl) * mix(.50, 1., 1. - exp(-ht * 1.9)), kh = N.y > 0. ? .26 + .62 * max(nl, 0.) : (.10 + .62 * l1.a) * (1. + .5 * (dot(Nb, N) - 1.) * 4.) * vEtc.y;
         k = mix(kh, kw, side); ao = mix(1., (1. - .34 * exp(-hb * 5.)) * (1. - .16 * exp(-ht * 5.)), side);
@@ -453,6 +458,8 @@ BR.module(function (BR) {
             vec3 u = 1. / ((near_ + l2) * (near_ + l2)), d = 1. / ((far_ + l2) * (far_ + l2)); light *= mix(1., dot(lamps, u) / dot(lamps, d) * near_ * near_ / (far_ * far_), (1. - l1.a) * .9);
           }
         }
+        if (uRide.w > 0. && zone == ${Z.METRO} && s < .5) {  // what falls out of the windows of the nearest train and runs along the walls with it. uRide: its middle (x, z), half its length, how strong
+          float a = abs(P.x - uRide.x) - 1.45, b = uRide.z - abs(P.z - uRide.y); if (a > -.05 && a < 6. && b > -2.) light += vec3(.95, .98, .92) * uRide.w * smoothstep(-2., 1., b) * exp(-a * .50) * smoothstep(-1.25, .8, P.y) * (1. - .85 * smoothstep(1.8, 3.2, P.y)) * (.16 + .84 * max(-sign(P.x - uRide.x) * Nb.x, 0.)) * (.66 + .34 * cos((P.z - uRide.y) * 2.618)) * shade; }
         if (zone == ${Z.WELL}) { vec4 q = wellLight(P, Nb, N, s); if (q.a > 0.) light = light * .30 + q.rgb * uPower * shade; }
       }
 
@@ -480,7 +487,7 @@ BR.module(function (BR) {
       if (uPass == 0 && !sunk && shine > .15) {
         float H = vSpan.y - base > 20. ? roofAt(P.xz, s) : vSpan.y;
         vec3 R = reflect(V, Ng); float nv = clamp(max(dot(-V, Ng), .02), 0., 1.), F = (layer == ${T.DECK} ? .20 : layer == ${T.BATH} && zone == ${Z.SEA} ? .30 : layer > 15 && layer != ${T.WOOD} ? .115 : mode == 4 ? .085 : .04) + (mode == 4 ? (zone == ${Z.MEADOW} ? .22 : .38) : .90) * pow(1. - nv, 5.); bool metal = layer == ${T.METAL};
-        vec3 rc = zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09) * uTone, dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
+        vec3 rc = mode == 8 ? E * mix(vec3(.20), vec3(1.15), smoothstep(-.35, .65, R.y)) : zone == ${Z.MEADOW} ? mix(vec3(.30, .44, .09) * uTone, dome(R, 4.5).rgb, smoothstep(-.10, .10, R.y)) * mix(.05, 1., uPower) : overhead(P + N * .05, R, H, s, rough, E, vLamp, vec4(vWal.rgb, vSight));
         if (N.y > .9 && uReflOn > .5 && P.y > uMirY && P.y < uMirY + .3) {               // floors beside the water mirror the room in the same image
           vec4 q = uReflM * vec4(P.x, uMirY, P.z, 1.); vec2 r = q.xy / q.w + (Ng.xz - N.xz) * vec2(.35, .5); rc = mix(rc, textureLod(tRefl, r, 1. - pool * .35 + rough * 7.).rgb, mix(.85, 1., pool));
         }
@@ -681,7 +688,8 @@ BR.module(function (BR) {
     void main() {
       if (uPass == 1 && vP.y < uMirY) discard; vec3 V = vP - uCam, N = normalize(vN), up = vec3(0., 1., 0.), T = cross(up, N); float d = length(V); V /= d; bool outside = dot(V, N) < 0.;
       if (int(vAux.x + .5) == ${T.SPACE}) { outC = vec4(space(V) * uKeep, 1.); return; }   // the one window on Saturn
-      int kind = int(vAux.z + .5) & 15; if (kind > 5) { outC = vec4(kind == 12 ? paddle(vUV, vP, V, d, vTint.rgb, vTint.a) : kind == 6 ? mall(vUV, V, N, d, floor(vP.y / ${f(RISE)})) : kind == 7 ? backroom(vUV, V, N, d, vTint.rg) : kind == 8 ? foliage(vUV, V, N, vTint.rgb) : kind == 9 ? niche(vUV, V, N, d, vTint.r, vTint.g * 4.) : kind == 10 ? dazzle(vUV, V, N, d, vTint.rg) : landing(vUV, V, N, d, vTint.rg), 1.); return; }   // the doors to the shops, those of the violet baths and the arched windows over them; the water of a paddling pool
+      int kind = int(vAux.z + .5) & 15; if (kind == 13) { float f13 = .05 + .95 * pow(1. - abs(dot(V, N)), 4.); vec3 l13 = lightAt(uCam.xz, floor(uCam.y / RISE), 0.); outC = vec4(l13 * vec3(.10, .11, .115) * f13 + vec3(.0015, .002, .002), min(.10 + f13 * .42, .6)); return; }      // the metro: clear, a little grey, brighter where one looks along it
+      if (kind > 5) { outC = vec4(kind == 12 ? paddle(vUV, vP, V, d, vTint.rgb, vTint.a) : kind == 6 ? mall(vUV, V, N, d, floor(vP.y / ${f(RISE)})) : kind == 7 ? backroom(vUV, V, N, d, vTint.rg) : kind == 8 ? foliage(vUV, V, N, vTint.rgb) : kind == 9 ? niche(vUV, V, N, d, vTint.r, vTint.g * 4.) : kind == 10 ? dazzle(vUV, V, N, d, vTint.rg) : landing(vUV, V, N, d, vTint.rg), 1.); return; }   // the doors to the shops, those of the violet baths and the arched windows over them; the water of a paddling pool
       vec2 pane = step(.5, vUV), k = fract(vTint.rg * 7.31 + pane * vec2(.37, .61) + pane.yx * vec2(.23, .47)) - .5, w = texture(tNoise, vUV * .11 + vTint.rg * 3.).rb - .5, q = abs(fract(vUV * 2.) - .5) * 2.;
       N = normalize(N + T * (k.x * .05 + w.x * .05) + up * (k.y * .03 + w.y * .05)); float F = .07 + .93 * pow(1. - abs(dot(V, N)), 5.); F = 2. * F / (1. + F);
       float dust = smoothstep(.42, 1.1, texture(tNoise, vUV * .43 + vTint.gr * 5.).r * .55 + pow(max(q.x, 1. - fract(vUV.y * 2.)), 9.) * .6) * .14; vec3 lit = vec3(1.25, 1.3, 1.35) * uTone * mix(.04, 1., uPower), see = vec3(.20, .195, .18) * uTone * mix(.1, 1., uPower);

@@ -454,6 +454,7 @@ contempt: [0, 2680, 336, 420, 0.56, 0.70, [0.92, 0.91, 0.87], [0.62, 0.05, 0.04,
     tower(L, M, r); M.lone = []; lone(L, M, far);
     for (let z = 0; z < N; z++) for (const [x, d] of [[0, 0], [N - 1, 1]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });      // daylight reaches a little way into the doors
     for (let x = 0; x < N; x++) for (const [z, d] of [[0, 2], [N - 1, 3]]) if (PASS[edge(L, x, z, d)]) glow(L, r, face(d, x, z, 1), 0, 2.4, { c: [1.0, 1.0, 0.96], i: 2.6, reach: 11 });
+    BR.metro.lawn(L, M, (x, z) => far(x, z, 7) && Math.hypot(x - tx, z - tz) > 13 && Math.hypot(x - wx, z - wz) > 8 && wellGap(M, x, z) > 5 && M.lone.every(q => Math.hypot(x - q.x, z - q.z) > 7), (x, z) => BR.hill(M, x, z));
     for (let i = 0; i < 5; i++) { const x = rng.range(8, SIDE - 8), z = rng.range(8, SIDE - 8); if (Math.hypot(x - tx, z - tz) > 6 && Math.hypot(x - wx, z - wz) > 3 && wellGap(M, x, z) > 1 && M.lone.every(q => Math.hypot(x - q.x, z - q.z) > 3.2)) ball(L, x, z, i % 5, 0.22, 0.22 + BR.hill(M, x, z)); }
   }
   // One to three things to play on that stand by themselves in the rest of the lawn, where nothing disturbs the view of the tower. Drawn by S.lone
@@ -532,11 +533,13 @@ contempt: [0, 2680, 336, 420, 0.56, 0.70, [0.92, 0.91, 0.87], [0.62, 0.05, 0.04,
 
   // ---- all rooms of a storey -------------------------------------------------------------------
   BR.dress = function (L, rng) {
+    if (BR.getLevel() > 1) { L.busy = new Set(); L.lids = new Map(); L.trunk = null; L.saturn = null; for (const r of L.rooms) r.bays = null; BR.metro.dress(L, rng); return; }
     L.busy = new Set(); L.lids = new Map(); L.trunk = null; const S = BR.saturn(); L.saturn = S && S.bx === L.bx && S.bz === L.bz && S.s === L.s ? S : null; if (L.saturn) { const r = L.rooms[S.room]; r.saturn = true; r.light = 'black'; r.hum = 0; }
     for (const r of L.rooms) { r.sky = skyOf(r); r.bays = r.theme === Z.VIOLET ? baysOf(r) : null; }
     for (const r of L.rooms) if (r.well) { well(L, rng, r); wear(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1810 + L.s)), r); } else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
     steps(L);
     for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); code(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1710 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
     BR.bureau.stray(L);                                    // last of all, so that nothing else changes its place
+    if (BR.getLevel() || L.rooms[0].theme === Z.GARAGE) BR.metro.inWall(L);
   };
 }, true);

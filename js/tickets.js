@@ -24,14 +24,14 @@ BR.module(function (BR) {
     forget() { this.slip = null; this.been = []; this.served = 0; this.leaving = null; this.ran.clear(); this.draw(); }
 
     // ---- the screens ---------------------------------------------------------------------------
-    hang(c, list, X, Y, Z) { c.boards = list.map(t => { const m = new THREE.Mesh(this.face('-' + BR.bureau.sector(...t.sec.split(',').map(Number)).lang, null), this.world.view.marks), sec = t.sec.split(',').map(Number); m.position.set(X + t.x, Y + t.y, Z + t.z); m.rotation.y = t.turn; m.renderOrder = 1; m.userData.toy = true; m.userData.reach = SEE; this.world.view.scene.add(m); c.meshes.push(m); return { m, sec: BR.bureau.sector(...sec), text: '' }; }); if (list.length) this.next = 0; }
+    hang(c, list, X, Y, Z) { c.boards = list.map(t => { const m = new THREE.Mesh(this.face('-' + BR.bureau.sector(...t.sec.split(',').map(Number)).lang, null), this.world.view.marks), sec = t.sec.split(',').map(Number); m.position.set(X + t.x, Y + t.y, Z + t.z); m.rotation.y = t.turn; m.renderOrder = 1; m.userData.toy = true; m.userData.reach = SEE; this.world.view.stage.add(m); c.meshes.push(m); return { m, sec: BR.bureau.sector(...sec), text: '' }; }); if (list.length) this.next = 0; }
     // Fans that still run: the head looks from one side to the other, slowly, and stops with the power
     fans(c, list, X, Y, Z) {
-      if (list.length) c.fans = list.map(t => { const parts = ['fanhead', 'fanblades'].map((k, i) => { const m = new THREE.Mesh(this.world.shape(k), this.world.view.surface); m.rotation.order = 'YXZ'; m.userData.toy = true; m.userData.reach = i ? 60 : 30; this.world.view.scene.add(m); c.meshes.push(m); return m; }), o = { x: X + t.x, y: Y + t.y, z: Z + t.z, turn: t.turn, own: t.own, a: t.own, w: 11 + t.own, v: 11 + t.own, parts }; this.aim(o, 0); return o; });
+      if (list.length) c.fans = list.map(t => { const parts = ['fanhead', 'fanblades'].map((k, i) => { const m = new THREE.Mesh(this.world.shape(k), this.world.view.surface); m.rotation.order = 'YXZ'; m.userData.toy = true; m.userData.reach = i ? 60 : 30; this.world.view.stage.add(m); c.meshes.push(m); return m; }), o = { x: X + t.x, y: Y + t.y, z: Z + t.z, turn: t.turn, own: t.own, a: t.own, w: 11 + t.own, v: 11 + t.own, parts }; this.aim(o, 0); return o; });
     }
     // The heads of the robots. One that somebody comes near turns to them, slowly, and looks after them; else it looks about a little. It blinks. Where the system is down, or the power, it hangs its head and has no eyes
     robots(c, list, X, Y, Z) {
-      if (list.length) c.robots = list.map(t => { const parts = ['robothead', 'roboteyes'].map((k, i) => { const m = new THREE.Mesh(this.world.shape(k + (t.night ? '-' : '')), this.world.view.surface); m.rotation.order = 'YXZ'; m.userData.toy = true; m.userData.reach = i ? 45 : 90; this.world.view.scene.add(m); c.meshes.push(m); return m; }), o = { x: X + t.x + Math.sin(t.turn) * -0.020, y: Y + 1.385, z: Z + t.z + Math.cos(t.turn) * -0.020, turn: t.turn, own: t.own, down: t.down, yaw: 0, nod: t.down ? 0.30 : 0, eyes: 1, parts }; this.face_(o); return o; });
+      if (list.length) c.robots = list.map(t => { const parts = ['robothead', 'roboteyes'].map((k, i) => { const m = new THREE.Mesh(this.world.shape(k + (t.night ? '-' : '')), this.world.view.surface); m.rotation.order = 'YXZ'; m.userData.toy = true; m.userData.reach = i ? 45 : 90; this.world.view.stage.add(m); c.meshes.push(m); return m; }), o = { x: X + t.x + Math.sin(t.turn) * -0.020, y: Y + 1.385, z: Z + t.z + Math.cos(t.turn) * -0.020, turn: t.turn, own: t.own, down: t.down, yaw: 0, nod: t.down ? 0.30 : 0, eyes: 1, parts }; this.face_(o); return o; });
     }
     face_(o) {
       const yaw = o.turn + o.yaw, [head, eyes] = o.parts; for (const m of o.parts) { m.position.set(o.x, o.y, o.z); m.rotation.set(o.nod, yaw, 0); }
@@ -81,8 +81,8 @@ BR.module(function (BR) {
         for (const v of seen.values()) if (v.rang) this.calls.push({ kind: 'call', x: v.at.x, z: v.at.z, mine: v.mine });
       }
       // The slip is read in the language of the hall one stands in, so that the two never meet in one picture
-      const lang = BR.getLevel() ? BR.tongue(Math.floor(player.x / SIDE), Math.floor(player.z / SIDE)) : 0; if (lang !== this.lang) { this.lang = lang; this.draw(); }
-      this.near = this.reach(player); this.prompt();
+      const lang = BR.getLevel() === 1 ? BR.tongue(Math.floor(player.x / SIDE), Math.floor(player.z / SIDE)) : 0; if (lang !== this.lang) { this.lang = lang; this.draw(); }
+      this.near = this.reach(player) || this.world.metro.reach(player); this.prompt();
     }
 
     // What stands within reach and could be used: a machine, the counter that has called, or once all is granted any counter
@@ -98,7 +98,7 @@ BR.module(function (BR) {
 
     // ---- E -------------------------------------------------------------------------------------
     act() {
-      const n = this.near; if (!n) return; const q = this.slip, at = { x: n.L.bx * SIDE + n.o.x, z: n.L.bz * SIDE + n.o.z };
+      const n = this.near; if (!n) return; if (!n.L) { this.world.metro.act(n); return; } const q = this.slip, at = { x: n.L.bx * SIDE + n.o.x, z: n.L.bz * SIDE + n.o.z };
       if (n.kind === 'desk') { if (q.stage === 'granted') this.leave(); else this.serve(at); return; }
       if (n.o.stray) { this.calls.push(Object.assign({ kind: 'print' }, at)); this.enter(n); return; }
       const sec = n.L.bureau.sector; if (sec.down) { this.hint('It is out of order.'); return; }
@@ -131,11 +131,11 @@ BR.module(function (BR) {
     // ---- the slip in the corner ----------------------------------------------------------------
     hint(s) { if (this.game) this.game.hint(s); }
     prompt() {
-      const n = this.near, q = this.slip, idle = n && n.kind === 'machine' && !n.o.stray && (n.o.down || (q && (q.stage === 'sent' ? q.to.key !== n.L.bureau.sector.key : q.stage !== 'granted'))), s = !n || idle ? '' : n.kind === 'desk' ? (q.stage === 'granted' ? 'Leave' : 'Hand in your ticket') : 'Take a ticket'; if (s === this.asks) return; this.asks = s; $('act').hidden = !s; $('actText').textContent = s;
+      const n = this.near, q = this.slip, idle = n && n.L && n.kind === 'machine' && !n.o.stray && (n.o.down || (q && (q.stage === 'sent' ? q.to.key !== n.L.bureau.sector.key : q.stage !== 'granted'))), s = !n || idle ? '' : !n.L ? this.world.metro.label(n) : n.kind === 'desk' ? (q.stage === 'granted' ? 'Leave' : 'Hand in your ticket') : 'Take a ticket'; if (s === this.asks) return; this.asks = s; $('act').hidden = !s; $('actText').textContent = s;
     }
     // Where the arrow at the top of the picture leads
     errand() {
-      const q = this.slip; if (!q || !BR.getLevel()) return null; if (q.stage === 'called') return { x: q.sec.bx * SIDE + q.desk.x, z: q.sec.bz * SIDE + q.desk.z, s: q.sec.s, name: `Counter ${q.desk.no}` };
+      const q = this.slip; if (!q || BR.getLevel() !== 1) return null; if (q.stage === 'called') return { x: q.sec.bx * SIDE + q.desk.x, z: q.sec.bz * SIDE + q.desk.z, s: q.sec.s, name: `Counter ${q.desk.no}` };
       if (q.stage === 'sent') { const t = BR.blockAt(q.to.bx, q.to.bz, q.to.s).totems[0]; return { x: q.to.bx * SIDE + t.x, z: q.to.bz * SIDE + t.z, s: q.to.s, name: `Sector ${q.to.code}` }; } return null;
     }
     draw() {

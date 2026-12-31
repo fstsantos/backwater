@@ -42,7 +42,7 @@ BR.module(function (BR) {
       };
     }
     // The address that leads back here
-    link(d) { return 'seed=' + encodeURIComponent(d.seed) + (d.level ? '&place=bureau' : '') + '&at=' + d.at.join(','); }
+    link(d) { return 'seed=' + encodeURIComponent(d.seed) + (d.level ? '&place=' + ['', 'bureau', 'metro'][d.level] : '') + '&at=' + d.at.join(','); }
 
     // Called right after every frame is drawn, while the picture can still be read
     frame(t, dt) {
@@ -102,7 +102,7 @@ ${film ? `<img id="f" src="${urls[0]}" alt="Recording"><input id="r" type="range
 
     // ---- back to where a report was made --------------------------------------------------------
     open(text) { const m = String(text).match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/), d = JSON.parse(m ? m[1] : text); if (d.app !== 'Backwater') throw new Error('not a report'); this.visit(d); return d; }
-    visit(d) { this.film = null; this.game.spawn(d.seed, d.level ? 'bureau' : '', d.at); if (d.weather) this.game.weather.set(d.weather.kind, false); this.game.started = true; if (d.film && d.film.length > 1) this.film = { rows: d.film, i: 0, t: d.film[0][0] }; this.game.hint(d.note || 'Here it is.'); }
+    visit(d) { this.film = null; this.game.spawn(d.seed, ['', 'bureau', 'metro'][d.level || 0], d.at); if (d.weather) this.game.weather.set(d.weather.kind, false); this.game.started = true; if (d.film && d.film.length > 1) this.film = { rows: d.film, i: 0, t: d.film[0][0] }; this.game.hint(d.note || 'Here it is.'); }
     // Moves the player along a recording. Physics stays out of it: this is what was, not what would be
     play(dt) { const f = this.film, R = f.rows; f.t += dt; while (f.i + 1 < R.length && R[f.i + 1][0] <= f.t) f.i++; this.pose(R[f.i]); if (f.i + 1 >= R.length) { f.i = 0; f.t = R[0][0]; } }
     pose(q) { const p = this.game.player; p.x = q[2]; p.y = q[3]; p.z = q[4]; p.s = q[5]; p.yaw = q[6]; p.pitch = q[7]; p.vx = p.vy = p.vz = 0; p.ground(p.x, p.z, p.here); }

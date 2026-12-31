@@ -6,14 +6,14 @@ BR.module(function (BR) {
   // ---- what the shaders know about the building, by position -----------------------------------
   // Every texture holds ATLAS x ATLAS chunks of each storey, side by side, and wraps around as you walk
   BR.Atlas = class {
-    constructor(renderer) {
+    constructor(renderer, bit) {                            // bit: made bit by bit, one with every call of more()
       this.r = renderer; const RES = BR.LMRES, W = ATLAS * 4, H = ATLAS * Math.ceil(FLOORS / 4), half = THREE.HalfFloatType, byte = THREE.UnsignedByteType;
       const mk = (Type, n, m, type, filter, fill) => { const a = new Type(n * m * 4); if (fill) for (let i = 0; i < a.length; i += 4) a.set(fill, i); const t = new THREE.DataTexture(a, n, m, THREE.RGBAFormat, type); t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
       const pair = (Type, k, type, filter, fill) => { const t = mk(Type, W * k, H * k, type, filter, fill), s = mk(Type, k, k, type, filter); renderer.initTexture(t); t.image = { data: null, width: W * k, height: H * k }; return { t, s, k }; };
-      this.light0 = pair(Uint16Array, RES, half, THREE.LinearFilter); this.light1 = pair(Uint16Array, RES, half, THREE.LinearFilter);
-      this.beds = pair(Uint16Array, N * SUB, half, THREE.LinearFilter, [BR.half(-20), BR.half(-99), BR.half(9), 0]); this.cells = pair(Uint8Array, N, byte, THREE.NearestFilter);
+      this.left = [() => { this.light0 = pair(Uint16Array, RES, half, THREE.LinearFilter); }, () => { this.light1 = pair(Uint16Array, RES, half, THREE.LinearFilter); }, () => { this.beds = pair(Uint16Array, N * SUB, half, THREE.LinearFilter, [BR.half(-20), BR.half(-99), BR.half(9), 0]); }, () => { this.cells = pair(Uint8Array, N, byte, THREE.NearestFilter); }]; if (!bit) while (this.more());
       this.flick = mk(Uint8Array, W, H, byte, THREE.NearestFilter, [255, 255, 255, 255]); this.pos = new THREE.Vector2(); this.dry = new Uint16Array(N * SUB * N * SUB * 4); for (let i = 0; i < this.dry.length; i += 4) this.dry.set([BR.half(-20), BR.half(-99), BR.half(9), 0], i);
     }
+    more() { const f = this.left.shift(); if (f) f(); return !!f; }
     spot(cx, cz, s) { return [BR.mod(cx, ATLAS) + (s % 4) * ATLAS, BR.mod(cz, ATLAS) + (s >> 2) * ATLAS]; }
     put(p, x, y, data) { p.s.image.data = data; p.s.needsUpdate = true; this.pos.set(x * p.k, y * p.k); this.r.copyTextureToTexture(p.s, p.t, null, this.pos); }
     light(cx, cz, s, d) { const [x, y] = this.spot(cx, cz, s); this.put(this.light0, x, y, d.t0); this.put(this.light1, x, y, d.t1); }
@@ -38,7 +38,8 @@ BR.module(function (BR) {
     constructor(canvas) {
       const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
       r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.info.autoReset = false;
-      this.scene = new THREE.Scene(); this.wet = new THREE.Scene();
+      this.scene = new THREE.Scene(); this.wet = new THREE.Scene(); this.stage = new THREE.Group(); this.scene.add(this.stage);      // stage: what belongs to the chunks
+      this.back = new THREE.Scene(); this.eye = new THREE.PerspectiveCamera(); this.eye.rotation.order = 'YXZ'; this.annex = null;      // another level, seen through an opening (passage.js)
       this.camera = new THREE.PerspectiveCamera(86, 1, 0.05, 170); this.camera.rotation.order = 'YXZ'; this.mirror = new THREE.PerspectiveCamera();
       Object.assign(this, { scale: 1, samples: 4, tape: 0.75, fade: 1, exposure: 0.3, under: 0, vig: 1, halo: 0.21, glitch: 0, sole: -1e6, still: false, mirrorOn: false, mirrorY: 0, levels: [], camW: -1e6, edge: 80, fogCol: new THREE.Color(0.2, 0.18, 0.06), farCol: new THREE.Color(0.2, 0.18, 0.06), yaw: 0, pitch: 0 });
       const tex = {}; for (const k of ['tLM0', 'tLM1', 'tNoise', 'tWater', 'tFlick', 'tCell', 'tBed', 'tSky', 'tFault', 'tAlb', 'tNrm', 'tInk', 'tRefl', 'tScene', 'tDepth']) tex[k] = V(null);
@@ -47,7 +48,7 @@ BR.module(function (BR) {
       this.beside = r.extensions.has('KHR_parallel_shader_compile'); this.storm = this.beside ? null : true; this.surface = mk(G.surfVS, G.surfFS, this.U, { defines: this.beside ? { FAIR: 1 } : {} }); const pane = more => mk(G.surfVS, G.glassFS, this.U, Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, more)); this.another = () => [mk(G.surfVS, G.surfFS, this.U), pane()]; this.marks = mk(G.surfVS, G.markFS, this.U, { defines: { MARK: 1 }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor });
       this.glass = pane({ defines: this.beside ? { FAIR: 1 } : {} });
       this.water = mk(G.waterVS, G.waterFS, this.U, { defines: { FAIR: 1 }, side: THREE.DoubleSide }); const sheet = waterSheet(); this.sheets = [0, 1, 2].map(() => { const m = new THREE.Mesh(sheet, this.water); m.frustumCulled = false; m.visible = false; this.wet.add(m); return m; });
-      this.U.uGlim = V(new THREE.Vector4()); this.U.uHere = V(new THREE.Vector3(-9, -9, 1)); this.U.uOpen = V(0); this.U.uWide = V(-1e6); this.wide = -1e6; this.seaCol = new THREE.Color(1, 1, 1); this.U.uSeaFar = V(this.seaCol); this.U.uOpenS = V(0); this.U.uWideS = V(0); this.U.uHome = V(0); this.openS = this.wideS = this.home = 0; this.U.uLawn = V(0); this.U.uGlare = V(0); this.U.uEye = V(new THREE.Vector4(1e6, 1e6, 1e6, 1e6)); this.U.uStep = V(new THREE.Vector4()); this.U.uChute = V(new THREE.Vector4()); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
+      this.U.uRide = V(new THREE.Vector4()); this.U.uBend = V(new THREE.Vector4()); this.U.uBow = V(new THREE.Vector3()); this.U.uGlim = V(new THREE.Vector4()); this.U.uHere = V(new THREE.Vector3(-9, -9, 1)); this.U.uOpen = V(0); this.U.uWide = V(-1e6); this.wide = -1e6; this.seaCol = new THREE.Color(1, 1, 1); this.U.uSeaFar = V(this.seaCol); this.U.uOpenS = V(0); this.U.uWideS = V(0); this.U.uHome = V(0); this.openS = this.wideS = this.home = 0; this.U.uLawn = V(0); this.U.uGlare = V(0); this.U.uEye = V(new THREE.Vector4(1e6, 1e6, 1e6, 1e6)); this.U.uStep = V(new THREE.Vector4()); this.U.uChute = V(new THREE.Vector4()); this.U.uTurf = V(24); this.U.tBlade = V(null); this.U.uCut = V(0.06); this.grass = -1;
       this.lawns = [[102, 0.14, 0, 7.1, 2], [134, 0.36, 5.0, 24, 1]].map(([n, sp, from, to, parts]) => {
         const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= parts; i++) p.push(-1, i / parts, 0, 1, i / parts, 0); for (let i = 0; i < parts; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); g.instanceCount = n * n;
         const m = new THREE.Mesh(g, mk(G.grassVS, G.grassFS, Object.assign({}, this.U, { uTuft: V(new THREE.Vector4(n, sp, from || -9, to)) }), { side: THREE.DoubleSide, alphaToCoverage: true })); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m;
@@ -66,7 +67,7 @@ BR.module(function (BR) {
       this.down = fs(G.downFS, { tSrc: V(null), uPx: V(new THREE.Vector2()), uFirst: V(0) }); this.up = fs(G.upFS, { tSrc: V(null), tAdd: V(null), uPx: V(new THREE.Vector2()), uMix: V(1) });
       this.lens = fs(G.lensFS, { tSrc: V(null), tBloom: V(null), tWater: V(null), tNoise: V(null), tRays: V(null), uRays: V(0), uHalo: V(.21), uVig: V(1), uTime: V(0), uExp: V(1), uUnder: V(0), uTape: V(0), uFade: V(1), uAspect: V(1), uGlitch: V(0), uCrisp: V(0), uRes: V(new THREE.Vector2()), uTurn: V(new THREE.Vector2()) });
       this.U.uRoof = V(0); this.U.uRayS = V(0); this.shafts = fs(G.raysFS, this.U); this.sunny = null;   // sunny: { roof, s } under a skylight
-      this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0;   // open: how high the ceiling of the sea hangs, if that is where we are
+      this.beyond = new THREE.Mesh(tri, mk(G.farVS, G.farFS, this.U, { depthWrite: false })); this.beyond.frustumCulled = false; this.beyond.renderOrder = 5; this.beyond.visible = false; this.scene.add(this.beyond); this.open = 0; this.more = [...this.lawns, this.beyond, this.rain].map(m => { const o = new THREE.Mesh(m.geometry, m.material); o.frustumCulled = false; o.renderOrder = m.renderOrder; o.visible = false; this.back.add(o); return o; });      // more: the lawns, the sky and the rain once again, for the other level   // open: how high the ceiling of the sea hangs, if that is where we are
       this.size = new THREE.Vector2(); this.targets = null; this.heaven = fs(G.skyFS, { uSun: this.U.uSun });
     }
 
@@ -76,10 +77,12 @@ BR.module(function (BR) {
       const r = this.renderer, U = this.U, s = new THREE.Scene(), all = [this.surface, this.marks, this.glass, this.water, this.copy.material, this.dust.material, this.rain.material, this.beyond.material, ...this.lawns.map(l => l.material), this.heaven, this.down, this.up, this.lens, this.shafts];
       const room = this.room = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 4], ['uv', 2]]) room.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));   // three.js makes another program for things with other attributes than these
       for (const m of all) s.add(new THREE.Mesh(m === this.surface || m === this.marks || m === this.glass ? room : this.quad.geometry, m)); r.compile(s, this.camera); this.making = all.map(m => ({ p: r.properties.get(m).currentProgram, n: m.fragmentShader.length }));
-      const a = this.atlas = new BR.Atlas(r); U.tLM0.value = a.light0.t; U.tLM1.value = a.light1.t; U.tFlick.value = a.flick; U.tCell.value = a.cells.t; U.tBed.value = a.beds.t;
+      this.bind(this.atlas = new BR.Atlas(r));
       // Firefox cannot say how far it is, and any question put to the card stops the page until all programs are done. So it is left alone for as long as they took the last time (guess), and asked only then. Showing the canvas is such a question too
       this.patient = this.beside ? 0 : guess; this.asked = performance.now(); if (this.patient) r.domElement.style.visibility = 'hidden';
     }
+    // Whose light the shaders read
+    bind(a) { const U = this.U; U.tLM0.value = a.light0.t; U.tLM1.value = a.light1.t; U.tFlick.value = a.flick; U.tCell.value = a.cells.t; U.tBed.value = a.beds.t; }
     // How much of that is there, 0 to 1
     prepared() {
       if (this.patient) {
@@ -143,6 +146,12 @@ BR.module(function (BR) {
       if (this.thin) this.thin(p, false, 0); this.dust.visible = true; this.rain.visible = U.uWx.value.x > 0.01 && this.grass >= 0 && !this.under; this.beyond.visible = this.open > 0 || this.wide > -1e4; r.setClearColor(this.farCol, 1); this.lawns.forEach((l, i) => { l.visible = this.grass >= 0; });
       U.uCamW.value = this.camW; U.uPass.value = 0; U.uReflOn.value = useMirror ? 1 : 0; U.uCam.value.copy(p); U.tScene.value = U.tDepth.value = null; this.touch();
       r.setRenderTarget(t.main); r.clear(); r.render(this.scene, cam);
+      // The other level behind an opening: the same picture goes on, with a second pair of eyes that stands there as this one stands here. Whatever is nearer hides it as ever
+      if (this.annex) {
+        const A = this.annex, keep = [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w]; this.bind(A.atlas); U.uCam.value.copy(this.eye.position); U.uReflOn.value = 0; U.uMirY.value = -1e6; U.uEdge.value = A.edge; U.uOpen.value = 0; U.uWide.value = A.wide; U.uWideS.value = A.wideS; U.uHome.value = A.home; U.uLawn.value = A.grass; U.uBend.value.w = 0; U.uRide.value.w = 0;
+        this.more.forEach((m, i) => { m.visible = A.grass >= 0 && (i !== 3 || U.uWx.value.x > 0.01); m.material.uniformsNeedUpdate = true; }); this.touch(); this.eye.updateMatrixWorld(); r.render(this.back, this.eye);
+        this.bind(this.atlas); U.uCam.value.copy(p); U.uReflOn.value = useMirror ? 1 : 0; U.uMirY.value = plane; [U.uEdge.value, U.uOpen.value, U.uWide.value, U.uHome.value, U.uWideS.value, U.uLawn.value, U.uBend.value.w, U.uRide.value.w] = keep; for (const m of this.more) m.material.uniformsNeedUpdate = true; this.touch();
+      }
 
       // water, over a copy of the finished rooms
       // From below only the water one is in oneself: that of a storey above lies behind its floor and walls, but far off and seen nearly edge on, single points of it came through them

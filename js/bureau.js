@@ -282,8 +282,10 @@ BR.module(function (BR) {
   const WIDE = { ' ': 278, A: 722, B: 722, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722, I: 278, J: 556, K: 722, L: 611, M: 833, N: 722, O: 778, P: 667, Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667, Y: 667, Z: 611, Á: 722, À: 722, Â: 722, Ã: 722, Ç: 722, É: 667, Ê: 667, Í: 278, Ó: 778, Ô: 778, Õ: 778, Ú: 722, '.': 278, ',': 278, ':': 333, '-': 333, '/': 278, 'º': 365, 'ª': 370, '!': 333, '?': 611, '$': 556, '%': 889, '+': 584, '(': 333, ')': 333, '→': 1000, '←': 1000, '↑': 1000, '↓': 1000,
     Б: 719, Г: 567, Д: 712, Ё: 669, Ж: 904, З: 626, И: 719, Й: 719, Л: 702, П: 719, У: 622, Ф: 854, Ц: 730, Ч: 703, Ш: 945, Щ: 945, Ъ: 870, Ы: 945, Ь: 719, Э: 711, Ю: 945, Я: 719 };
   const TWIN = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', Х: 'X' }, latin = s => s.replace(/[АВЕКМНОРСТХ]/g, c => TWIN[c]);   // Russian letters that look like Latin ones need no place of their own on the sheet
-  for (const c of '0123456789') WIDE[c] = 556; const ORDER = Object.keys(WIDE).filter(c => c !== ' ');
-  const LETTER = BR.LETTER = { order: ORDER, wide: WIDE, at: i => [(i % 20) * 102 + 2, 2048 + 8 + Math.floor(i / 20) * 124], em: 96, left: 10, base: 92, w: 100, h: 120 }, index = new Map(ORDER.map((c, i) => [c, i]));
+  for (const c of '0123456789') WIDE[c] = 556; const LARGE = Object.keys(WIDE).length - 1;
+  Object.assign(WIDE, { a: 556, b: 611, c: 556, d: 611, e: 556, f: 333, g: 611, h: 611, i: 278, j: 278, l: 278, m: 889, n: 611, o: 611, p: 611, q: 611, r: 389, s: 556, t: 333, u: 611, v: 556, x: 556, z: 500, á: 556, ã: 556, ç: 556, é: 556, ê: 556, í: 278, ó: 611, ô: 611, õ: 611, ú: 611 });      // small ones, for the metro: they lie where the posters have left room on the sheet, eighteen and then sixteen of them. There is no k, w or y
+  const ORDER = Object.keys(WIDE).filter(c => c !== ' ');
+  const LETTER = BR.LETTER = { order: ORDER, wide: WIDE, at: i => (i < LARGE ? [(i % 20) * 102 + 2, 2048 + 8 + Math.floor(i / 20) * 124] : i < LARGE + 18 ? [1368 + ((i - LARGE) % 6) * 102, 3528 + Math.floor((i - LARGE) / 6) * 124] : [340 + (i - LARGE - 18) * 102, 3952]), em: 96, left: 10, base: 92, w: 100, h: 120 }, index = new Map(ORDER.map((c, i) => [c, i]));
   const width = (s, h) => { let w = 0; for (const c of latin(s)) w += (WIDE[c] || 556) / 1000; return w * h / 0.716; };
   // s on the wall f, its capitals h high, standing on y. side: -1 begins at u, 0 has its middle there, 1 ends there; most: no wider than this. tint: as over_ gives it
   function write(m, f, s, u, y, h, o, tint, side = 0, most) {
@@ -939,5 +941,5 @@ BR.module(function (BR) {
     const p = f.p(0, 0, 0); set(g, 'reel', p[0], y, p[2], turn_(f)); write(m, f, 'FIRE HOSE', 0, y + 0.722, 0.044, 0.1915, over_([0.60, 0.088, 0.088], white), 0, 0.5); mark(m, 'blob', f.p(-0.52, y - 0.16, 0.003), f.v(1.04, 0, 0), [0, 1.12, 0], f.n, [0.6, 0.6, 0.6], 0);
     if (more) { const q = f.p(more, 0, 0.36), e = S.frame(q[0], q[2], f.nx, f.nz); set(g, 'fire', q[0], 0, q[2], turn_(f)); guard(g, m, e, seed, ['EXTINGUISHER', 'ABC'], false); }
   }
-  BR.bureau = { pay, reel, count, piece, sector, dress, lamps, stray, stand, build, lonely, call, over: over_ };
+  BR.bureau = { pay, reel, count, piece, sector, dress, lamps, stray, stand, build, lonely, call, over: over_, tools: { write, width, pad, loft, bend, cushion, mesh, face, flat, slab, mark, cross, unit, set } };
 }, true);

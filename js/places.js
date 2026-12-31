@@ -3,7 +3,7 @@
 'use strict';
 BR.module(function (BR) {
   // Numbers double as the zone index in the shaders
-  const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9, GARAGE: 10, BUREAU: 11 };
+  const Z = BR.Z = { YELLOW: 0, FLOOD: 1, SEA: 2, CAVE: 3, MINT: 4, VIOLET: 5, NIGHT: 6, WHITE: 7, MEADOW: 8, WELL: 9, GARAGE: 10, BUREAU: 11, METRO: 12 };
 
   // Surface layers. The first sixteen are painted by paint.js. The rest are tilings that the surface shader draws
   // joint by joint, so they stay sharp at any distance: [width, height, half joint, row offset]
@@ -41,6 +41,8 @@ BR.module(function (BR) {
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.94, 1.0, 0.95], lamp: 9, lift: 1.15, wall: [0.50, 0.52, 0.51], gloss: 1.5, vig: 1.0, sight: 30, mirror: 0, ripple: 1 },
     { key: 'bureau', name: 'The public offices', ceil: 3.1, deep: 0, sea: -0.1, fog: [0.50, 0.505, 0.49], haze: 0.0040, see: 1.78, dusk: 0.66,
       absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.985, 1.0, 0.97], lamp: 9, lift: 1.5, wall: [0.86, 0.85, 0.81], gloss: 1.5, vig: 0.8, sight: 30, mirror: 0, ripple: 1 },
+    { key: 'metro', name: 'The metro', ceil: 3.6, deep: 0, sea: -1.5, fog: [0.27, 0.265, 0.25], haze: 0.0040, see: 2.05, dusk: 0.70,
+      absorb: [0.4, 0.1, 0.1], scatter: [0.01, 0.05, 0.05], murk: 0.4, swell: 0, caustic: 0, light: [0.97, 1.0, 1.02], lamp: 9, lift: 1.4, wall: [0.55, 0.53, 0.49], gloss: 1.5, vig: 0.95, sight: 34, mirror: 0, ripple: 1 },
   ];
 
   BR.placeName = r => (r.town ? 'The neighbourhood' : BR.PLACES[r.theme].name);
@@ -88,11 +90,12 @@ BR.module(function (BR) {
         const O = BR.OFFICE[r.style], w = r.loud ? O.loud : O.wall; r.walls = O.belt ? [[0.12, T.PAINT, [0.20, 0.21, 0.22]], [O.belt, T.PAINT, O.dado || O.band], [INF, T.PAINT, w]] : [[0.10, T.PAINT, [0.36, 0.35, 0.33]], [INF, T.PAINT, w]];
         r.floor = O.floor; r.basin = r.floor; r.top = O.top || [T.PAINT, [0.93, 0.93, 0.91]]; r.sill = [T.PAINT, [0.80, 0.80, 0.78]]; break;
       }
+      case Z.METRO: BR.metro.line(r); break;
       default: r.walls = [[INF, T.BLOCK, [0.95, 0.92, 0.86]]]; r.floor = [T.STONE, [0.95, 0.93, 0.88]]; r.basin = r.floor; r.top = [T.STONE, [0.80, 0.78, 0.74]]; r.sill = [T.STONE, W1];
     }
     r.under = r.theme === Z.SEA ? [T.BIG, [0.74, 0.80, 0.86]] : r.theme === Z.FLOOD ? [T.TILE, [0.80, 0.85, 0.88]] : r.theme === Z.MINT ? [T.MOSAIC, [0.42, 0.62, 0.56]] : r.walls[0].slice(1);
   };
 
   // Stone, everywhere there are steps: the same quarry, a different bed for every place
-  BR.STONE = { [Z.YELLOW]: [0.98, 0.90, 0.66], [Z.FLOOD]: [1.0, 1.0, 0.98], [Z.SEA]: [1.04, 1.06, 1.06], [Z.CAVE]: [1.26, 1.27, 1.25], [Z.MINT]: [0.98, 0.98, 0.94], [Z.VIOLET]: [1.12, 1.12, 1.18], [Z.NIGHT]: [0.92, 1.02, 1.08], [Z.WHITE]: [1.02, 0.99, 0.90], [Z.MEADOW]: [0.95, 0.94, 0.90], [Z.WELL]: [0.92, 0.88, 0.80], [Z.GARAGE]: [0.90, 0.91, 0.90], [Z.BUREAU]: [0.98, 0.97, 0.94] };
+  BR.STONE = { [Z.YELLOW]: [0.98, 0.90, 0.66], [Z.FLOOD]: [1.0, 1.0, 0.98], [Z.SEA]: [1.04, 1.06, 1.06], [Z.CAVE]: [1.26, 1.27, 1.25], [Z.MINT]: [0.98, 0.98, 0.94], [Z.VIOLET]: [1.12, 1.12, 1.18], [Z.NIGHT]: [0.92, 1.02, 1.08], [Z.WHITE]: [1.02, 0.99, 0.90], [Z.MEADOW]: [0.95, 0.94, 0.90], [Z.WELL]: [0.92, 0.88, 0.80], [Z.GARAGE]: [0.90, 0.91, 0.90], [Z.BUREAU]: [0.98, 0.97, 0.94], [Z.METRO]: [0.6, 0.6, 0.6] };
 }, true);
