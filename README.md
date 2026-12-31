@@ -16,7 +16,7 @@ There are no 3D models, texture images or audio files: geometry, textures, light
 Open `index.html` in a current desktop browser. No server, build step or internet connection is needed.
 To play from a phone on the same network, run `python3 -m http.server` here and open the computer's address on port 8000.
 
-Add `?seed=anything` to the address (or use the menu) to walk the same maze again. "Wake up in" in the menu, or `?place=flood`, starts you in a particular kind of place: `yellow`, `flood`, `sea`, `cave`, `mint`, `violet`, `night`, `white`, `meadow`, `garage`, `street`, `bureau` (the public offices) or `metro` (before the entrance of a station).
+The game remembers, in your browser only, where you stopped: the menu offers to go on there. Add `?seed=anything` to the address (or use the menu) to walk the same maze again. "Wake up in" in the menu, or `?place=flood`, starts you in a particular kind of place: `yellow`, `flood`, `sea`, `cave`, `mint`, `violet`, `night`, `white`, `meadow`, `garage`, `street`, `bureau` (the public offices) or `metro` (before the entrance of a station).
 
 Beside the menu you see one of forty-nine pictures taken inside the game, a different one each time the page opens. You still wake up in the usual corridor.
 
@@ -26,16 +26,17 @@ Beside the menu you see one of forty-nine pictures taken inside the game, a diff
 | Mouse | look |
 | Shift | run |
 | Space / C | jump, climb over or swim up / dive |
-| E | take a ticket, hand it in; pay for parking; call a lift, answer the telephone |
+| E | take a ticket, hand it in; open a letter box; have your picture taken; pay for parking; call a lift, answer the telephone |
 | Esc | menu |
+| Controller | left stick walks (press it to run), right stick looks, right trigger runs, lower button jumps, right one dives, left one uses what the hint names, Start opens the menu |
 | V | make a video |
 | / | console |
 
-Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Balls can be kicked, the trolleys of the parking garage and the wheelchairs of the public offices pushed, benches, chairs and counters jumped over, swings set swinging, and one can jump into the paddling pools behind the houses. Walk against a covered car or a wheeled bin and press Space to climb onto it.
+Stairwells are marked EXIT and have the floor number painted on the wall. Walk against a parapet or the side of a staircase and press Space to go over it. Falling does no harm. Swim against a ledge to climb out. Whoever comes out of the water leaves wet footprints for a while, and beside a doorway to the pools somebody may have left a towel or a pair of flip-flops. Balls can be kicked, the trolleys of the parking garage and the wheelchairs of the public offices pushed, benches, chairs and counters jumped over, swings set swinging, and one can jump into the paddling pools behind the houses. Walk against a covered car or a wheeled bin and press Space to climb onto it.
 In the metro one simply walks onto a train while its doors are open, and through it while it runs. The screens over the platforms say when the next one comes and where it goes; a map upstairs shows the whole ring, and so does a strip over every door of the train. Where there are no glass doors one can jump down onto the track and walk through the tunnels: the trains stop for you. Space against the edge of the platform gets you up again.
 In the neighbourhood the weather changes every few minutes: a clear day, rain, a starry night, or a night of rain. When it is dark the street lamps come on, and in some houses the light is on.
 Every block of the public offices is a sector with a code, such as K-47: the letter changes from west to east, the number from north to south. Only letters that both alphabets have are used, so a sector is called the same in Portuguese and in Russian. Signs over the doors and the boards in the halls name the sectors next to it, the slip in the corner says what to do, in the language of the hall you stand in, and an arrow points to your counter or to the next sector, by the stairs if need be. In the halls of two storeys the code also stands high up on the wall, beside a clock that has stopped. Some of the ticket machines are robots, which look at whoever comes near. One can climb over the counters, too.
-Some lamps flicker, and now and then the power or the picture fails. With reduced motion switched on in the system settings, all of that stops.
+Some lamps flicker, and now and then the power or the picture fails. With reduced motion switched on in the system settings, all of that stops. If the picture makes you feel unwell, try another *Width of view* in the menu (60 to 100 degrees); *Look up and down* can be inverted there too.
 If it runs slowly, lower "Graphics". "Camcorder look" sets the lens distortion, the grain and the tape faults.
 
 ## Saturn and the console
@@ -68,6 +69,10 @@ To go back to the spot, drop the file on the game, or use the address it shows (
 | `js/carriage.js`, `js/gates.js` | the trains, inside and out, and the ways between the metro and the rest of the building |
 | `js/passage.js` | the ways between the metro and what lies above it: two levels at once in one picture, joined at the top of the stairs or in a pair of doors, so that one walks from one into the other without a break |
 | `js/trains.js` | what moves down there: trains, glass doors, escalators, turnstiles, lifts, screens. `FAST` is how fast the trains go, `STAY` how long they wait |
+| `js/left.js` | things left beside the doorways to the pools |
+| `js/prints.js` | wet footprints |
+| `js/booth.js` | the booth for photographs in the public offices, which takes real ones |
+| `js/pad.js` | the game controller |
 | `js/papers.js` | newspapers on the open platforms, and the wind of the trains that carries them along |
 | `js/build.js`, `js/shapes.js`, `js/geo.js` | turn a layout into polygons; stone stairs, windows, doors, lamps, the music machines |
 | `js/sculpt.js` | the marble head, the face in the pillar and the teddy bear |

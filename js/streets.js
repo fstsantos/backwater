@@ -217,7 +217,7 @@ BR.module(function (BR) {
     { const q = frontage(L.meadow, H); for (const [a, b] of q.beds) box(a, b, -BED, 0, -0.1, 0.45); const top = q.bins.length ? { u0: Math.min(...q.bins.map(b => b[0])) - 0.27, u1: Math.max(...q.bins.map(b => b[0])) + 0.27, v0: q.bins[0][1] - 0.28, v1: q.bins[q.bins.length - 1][1] + 0.28 } : null; if (top) walk(top.u0, top.u1, top.v0, top.v1, { y0: 0.972, y1: 0.972, dir: 0, kind: 'perch', perch: true, solid: true, on: 'bin' }); for (const [u, v] of q.bins) box(u - 0.29, u + 0.29, v - 0.27, v + 0.27, -0.1, 0.65, { perch: area(f, top.u0, top.u1, top.v0, top.v1) }); }   // one can climb onto the bins: two that stand together are one place to stand on
     if (H.cellar) {
       const c = H.cellar.u, y0 = -DEPTH - 0.3, y1 = -0.2, B = 0.25; box(-W, W, 0, B, y0, y1); box(-W, -W + B, 0, D, y0, y1); box(W - B, W, 0, D, y0, y1); box(-W, c - HATCH, D - B, D, y0, y1); box(c + HATCH, W, D - B, D, y0, y1);
-      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(c + s * HATCH, c + s * (HATCH + 0.17), D + i * RUN / 4, D + (i + 1) * RUN / 4, y0, slope((i + 0.5) * RUN / 4) + 0.6);
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(c + s * HATCH, c + s * (HATCH + 0.42), D + i * RUN / 4, D + (i + 1) * RUN / 4, y0, slope((i + 0.5) * RUN / 4) + 0.6);
       { const v = he.v + he.s * DEEP / 2; box(he.u - PIER, he.u + PIER, v - 0.3, v + 0.3, y0, y1); }
       for (const k of [-1, 1]) { const p = f.p(k * W / 3, 0, -D / 2); kit.round(L, p[0], p[2], 0.06, y0, y1); } box(-W + B, -W + B + 0.4, D * 0.2, D * 0.2 + 2.2, y0, y1);
     }

@@ -4,7 +4,7 @@ BR.module(function (BR) {
   const { CELL, SIDE, SUBM, RISE, START, VOID, PLACES, Z, clamp } = BR, $ = id => document.getElementById(id), body = document.body;
   const query = new URLSearchParams(location.search);
   const saved = (() => { try { return JSON.parse(localStorage.getItem('backwater') || '{}'); } catch (e) { return {}; } })();
-  const opt = Object.assign({ vol: 0.8, mus: 1, sens: 1, tape: 0.75, qual: 'auto' }, saved);
+  const opt = Object.assign({ vol: 0.8, mus: 1, sens: 1, tape: 0.75, qual: 'auto', fov: 86, tilt: 1 }, saved); opt.fov = clamp(+opt.fov || 86, 60, 100); opt.tilt = opt.tilt < 0 ? -1 : 1;
   const save = () => { try { localStorage.setItem('backwater', JSON.stringify(opt)); } catch (e) { /* private mode */ } };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let seedText = query.get('seed') || Math.random().toString(36).slice(2, 8), placeKey = query.get('place') === 'street' || PLACES.some(p => p.key === query.get('place')) ? query.get('place') : '';
@@ -125,20 +125,20 @@ BR.module(function (BR) {
     if (at && at.yaw !== undefined && !exact) player.yaw = at.yaw;
     if (game.weather && !game.weather.fixed) game.weather.reset(); first = true; ready(false); where(true);
   }
-  let isReady = false, first = true, run = 0;
+  let isReady = false, first = true, run = 0, eager = false;      // eager: whoever wants to go on where they stopped need not press twice
   function ready(ok) {
     isReady = ok; $('enter').disabled = !ok; if (!ok) { run++; if (game.booted) OPENING.begin(['rooms', 'first']); return; }
-    $('enterText').textContent = game.started ? 'Keep walking' : 'Step inside'; body.classList.toggle('inside', game.started);
+    $('enterText').textContent = game.started ? 'Keep walking' : 'Step inside'; body.classList.toggle('inside', game.started); if (eager) { eager = false; setTimeout(() => { if (isReady && !game.playing) play(); }, 60); }
     if (audio) { const o = BR.sourcesNear(player.x, player.z, player.s).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0]; if (o) BR.renderSong(o.song); }   // have the first song ready
   }
 
   // ---- input -----------------------------------------------------------------------------------
   const pointer = { lock: false, drag: null, stick: null };
-  function play() {
+  function play(bare) {
     if (!isReady) return; if (desk) desk.film = null;
     if (audio) audio.start();
-    BR.tally.enter(); if (!game.started) first = true; game.playing = game.started = true; body.classList.add('playing', 'inside'); $('enter').blur(); where(true);
-    if (!body.classList.contains('hands')) lock();
+    BR.tally.enter(); $('resume').hidden = true; if (!game.started) first = true; game.playing = game.started = true; body.classList.add('playing', 'inside'); $('enter').blur(); where(true);
+    if (bare !== true && !body.classList.contains('hands')) lock();
     if (!game.hinted) { game.hinted = true; setTimeout(() => { if (game.playing && audio && audio.nearestSong < 34) hint('Listen. Something is playing nearby.'); }, 6000); }
   }
   function lock() {
@@ -146,7 +146,7 @@ BR.module(function (BR) {
   }
   let dragged = false; const dragHint = () => { if (!dragged && !document.pointerLockElement) { dragged = true; hint('Hold the mouse button and drag to look around.'); } };
   function pause() {
-    if (!game.playing) return;
+    if (!game.playing) return; remember(0);
     game.playing = false; body.classList.remove('playing'); player.keys.clear(); player.move = [0, 0];
     const m = player.walked; $('walked').hidden = false; $('walked').textContent = `You have walked ${m < 1000 ? Math.round(m) + ' metres' : (m / 1000).toFixed(1) + ' kilometres'} and stopped in ${BR.placeName(player.room())}, on floor ${player.s + 1} of ${BR.FLOORS}. There is no exit.`;
     $('lead').hidden = true; $('reportHere').hidden = $('openCon').hidden = false; $('enterText').textContent = 'Keep walking'; if (audio) audio.duck(true);
@@ -161,7 +161,7 @@ BR.module(function (BR) {
 
   document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (pointer.lock && !on && !game.held) pause(); pointer.lock = on; });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  const turn = (dx, dy, k) => { player.yaw -= dx * k * opt.sens; player.pitch = clamp(player.pitch - dy * k * opt.sens, -1.5, 1.5); };
+  const turn = (dx, dy, k) => { player.yaw -= dx * k * opt.sens; player.pitch = clamp(player.pitch - dy * k * opt.sens * opt.tilt, -1.5, 1.5); };
   document.addEventListener('mousemove', e => { if (game.playing && pointer.lock) turn(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250), 0.0021); });
   addEventListener('keydown', e => {
     if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && (game.playing || (film.rec && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)))) { film.toggle(); return; }
@@ -196,10 +196,30 @@ BR.module(function (BR) {
   if (matchMedia('(pointer: coarse)').matches) body.classList.add('hands');
   $('enter').addEventListener('click', play);
 
+  // ---- where one was the last time -------------------------------------------------------------
+  // Kept in this browser alone: the maze, the level and the spot, every few seconds of walking. Not on board of a train, nor on the track before one
+  const HERE = 'backwater.here', kept = (() => { try { const q = JSON.parse(localStorage.getItem(HERE)); return q && typeof q.seed === 'string' && Array.isArray(q.at) && q.at.length === 6 && q.at.every(Number.isFinite) && [0, 1, 2].includes(q.level) ? q : null; } catch (e) { return null; } })(); let awake = 0, noted = 0;
+  function remember(dt) {
+    if (dt) { awake += dt; if (awake < 20 || awake - noted < 5) return; } else if (awake < 20) return;      // a glance into another maze does not wipe out a long walk
+    const p = player; if (!p.onGround && !p.swim || world.metro.aboard || BR.getLevel() === 2 && p.y < p.s * RISE - 0.4 || game.jumping) return; noted = awake;
+    try { localStorage.setItem(HERE, JSON.stringify({ seed: seedText, level: BR.getLevel(), at: [p.x, p.y, p.z, p.s, BR.mod(p.yaw, 6.283185307), p.pitch].map(v => Math.round(v * 1000) / 1000), name: `${$('place1').textContent}, ${$('floor').textContent.replace(/^Floor/, 'floor')}` })); } catch (e) { /* private mode */ }
+  }
+  function resume() {
+    const key = ['', 'bureau', 'metro'][kept.level]; outside(); OPENING.photo(key); $('resume').hidden = true; spawn(kept.seed, key, kept.at.slice()); const p = player, e = BR.push(p.x, p.z, p.s, 0.27, p.y - p.s * RISE + 0.12, p.y - p.s * RISE + 1.6); if (Math.hypot(e[0] - p.x, e[1] - p.z) > 0.3 || !p.swim && Math.abs(BR.ground(p.x, p.z, p.y + 0.5, p.s, {}).y - p.y) > 2.5) spawn(kept.seed, key);      // the maze has been built differently since
+    eager = true;
+  }
+  if (kept && !there) { const b = $('resume'); b.textContent = 'Go on where you stopped' + (kept.name ? ` (${String(kept.name).slice(0, 80)})` : ''); b.hidden = false; b.addEventListener('click', resume); }
+  addEventListener('pagehide', () => { if (game.started && !lost) remember(0); });
+  // The graphics card can stop and forget everything: a new driver, another program that asked too much of it. As soon as it is back the page is opened anew, and one stands where one stood; if that has only just happened, not before somebody asks for it
+  const BACK = 'backwater.back', session = { get() { try { return +sessionStorage.getItem(BACK) || 0; } catch (e) { return 0; } }, set(v) { try { if (v) sessionStorage.setItem(BACK, v); else sessionStorage.removeItem(BACK); } catch (e) { /* private mode */ } } }; let lost = false;
+  const anew = () => { session.set(Date.now()); location.reload(); }, tell = s => { $('lead').hidden = true; $('walked').hidden = false; $('walked').textContent = s; };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (lost) return; const on = game.started; if (on) { awake = Math.max(awake, 20); remember(0); } lost = true; pause(); game.playing = false; body.classList.remove('playing'); tell('The graphics card has stopped. It should be back in a moment.'); $('enter').disabled = true; $('enterText').textContent = 'Waiting for the lamps'; });
+  const soon = session.get() && Date.now() - session.get() < 90000; canvas.addEventListener('webglcontextrestored', () => { if (!lost) return; if (!soon) { anew(); return; } tell('The graphics card has stopped again. Other programs may be keeping it busy.'); $('enter').disabled = false; $('enterText').textContent = 'Try again'; $('enter').addEventListener('click', e => { e.stopImmediatePropagation(); anew(); }, true); });
+
   // ---- options ---------------------------------------------------------------------------------
-  const apply = () => { view.tape = opt.tape; if (audio) audio.volume(opt.vol, opt.mus); };
-  for (const [id, k] of [['vol', 'vol'], ['mus', 'mus'], ['sens', 'sens'], ['tapeAmt', 'tape']]) { $(id).value = opt[k]; $(id).addEventListener('input', () => { opt[k] = +$(id).value; apply(); save(); }); }
-  $('qual').value = opt.qual; $('qual').addEventListener('change', () => { opt.qual = $('qual').value; resize(); save(); });
+  const apply = () => { view.tape = opt.tape; view.widen(opt.fov); if (audio) audio.volume(opt.vol, opt.mus); };
+  for (const [id, k] of [['vol', 'vol'], ['mus', 'mus'], ['sens', 'sens'], ['tapeAmt', 'tape'], ['wide', 'fov']]) { $(id).value = opt[k]; $(id).addEventListener('input', () => { opt[k] = +$(id).value; apply(); save(); }); }
+  $('tilt').value = opt.tilt; $('tilt').addEventListener('change', () => { opt.tilt = +$('tilt').value; apply(); save(); }); $('qual').value = opt.qual; $('qual').addEventListener('change', () => { opt.qual = $('qual').value; resize(); save(); });
   for (const p of PLACES) if (p.key !== 'well') { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; $('place').append(o); }
   { const o = document.createElement('option'); o.value = 'street'; o.textContent = 'The neighbourhood'; $('place').append(o); }
   const outside = () => { game.started = false; body.classList.remove('inside'); $('walked').hidden = true; $('lead').hidden = false; };
@@ -211,7 +231,7 @@ BR.module(function (BR) {
 
   // ---- frame -----------------------------------------------------------------------------------
   const KEY = 0.47, HAZE = 0.85, air = [0.4, 0.4, 0.3], lamp = [1, 1, 1], ring = BR.game.view.U.uRip.value;
-  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game), sky = game.weather = new BR.Weather(game); sky.calm = reduced; world.tickets.game = game;
+  const desk = game.desk = new BR.Desk(game), con = game.console = new BR.Console(game), film = game.film = new BR.Film(game), booth = game.booth = new BR.Booth(game), sky = game.weather = new BR.Weather(game); sky.calm = reduced; world.tickets.game = game;
   game.wake = wake; game.fresh = seed => { outside(); OPENING.photo(''); spawn(seed, ''); };
   // Somewhere else, at once: the picture stays black until there is something to see
   game.jump = at => { player.x = at.x; player.z = at.z; player.s = at.s; player.vx = player.vz = player.vy = 0; player.vault = null; if (at.yaw !== undefined) { player.yaw = at.yaw; player.pitch = at.pitch || 0; } player.y = BR.ground(at.x, at.z, at.s * RISE + 0.6, at.s, {}).y; const v = BR.seaAt(at.x, at.z, at.s); if (v !== null) player.y = Math.max(player.y, at.s * RISE + v - 1.45); player.ground(at.x, at.z, player.here); game.jumping = true; game.at = ''; };
@@ -270,7 +290,7 @@ BR.module(function (BR) {
     if (audio) audio.update(dt, t, player, { pool, lum, power: game.power, playing: game.playing, room: near, weather: sky });
     player.events.length = 0; first = false;
     view.fade = game.jumping ? 0 : game.sink ? Math.max(0, view.fade - dt * 3.2) : Math.min(1, view.fade + dt * 2.5); con.frame();
-    world.passage.aim(cam); view.render(t); desk.frame(t, dt); game.frames++;
+    world.passage.aim(cam); view.render(t); desk.frame(t, dt); booth.step(dt, t); game.frames++;
   }
   game.step = step; game.spawn = spawn; game.snap = () => { first = true; };   // let the eyes adapt at once
 
@@ -288,22 +308,24 @@ BR.module(function (BR) {
     game.lighting = false; if (me !== run || game.manual) return; OPENING.set('first', 1); game.loaded = OPENING.done(); first = true; ready(true); BR.sounds.ahead();
   }
 
+  // A controller cannot make the browser play sound: that takes a click or a key, whenever it comes
+  const pad = game.pad = new BR.Pad(game, { play: () => { play(true); if (audio) for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (game.playing) audio.start(); }, { once: true }); }, pause, act: () => world.tickets.act(), turn: (x, y) => { player.yaw -= x * opt.sens; player.pitch = clamp(player.pitch - y * opt.sens * opt.tilt, -1.5, 1.5); } });
   let drawn = -1;
   function frame(now) {
-    requestAnimationFrame(frame);
+    requestAnimationFrame(frame); if (lost) { last = now; return; }
     const raw = last ? now - last : 16; last = now; if (game.manual) return;
-    if (!isReady) { if (!game.lighting && gather(30)) light(); return; }
+    if (!isReady) { if (!game.lighting && gather(30)) light(); return; } pad.step(Math.min(raw / 1000, 0.05));
     world.update(player.x, player.z, player.s, game.jumping ? 30 : game.playing ? 3 : 8); if (!game.jumping) world.passage.load(player, game.playing ? 3 : 8);
     if (game.jumping && !world.missing(player.x, player.z, player.s, 1)) { game.jumping = false; first = true; }
     if (!game.started && OPENING.shown()) { if (drawn === world.stats.built) return; drawn = world.stats.built; }   // behind the picture beside the menu there is only something to do when another room is finished
-    if (game.playing) adapt(raw);
+    if (game.playing) { adapt(raw); remember(Math.min(raw / 1000, 1)); }
     step(Math.min(raw / 1000, 0.05)); film.frame(game.playing, Math.min(raw / 1000, 1));
   }
 
   BR.tally.show($('tally'));
   (async () => {
     try {
-      OPENING.set('scripts', 1); OPENING.set('walls', 0); await breath(); resize(); apply(); view.prepare(OPENING.recall('card', 3200)); spawn(seedText, placeKey, there); if (there) game.started = true; gather(4);
+      OPENING.set('scripts', 1); OPENING.set('walls', 0); await breath(); resize(); apply(); view.prepare(OPENING.recall('card', 3200)); const again = soon && kept && !there; if (again) { spawn(kept.seed, ['', 'bureau', 'metro'][kept.level], kept.at.slice()); $('resume').hidden = true; tell('The graphics card had stopped for a moment. You are where you were.'); } else spawn(seedText, placeKey, there); if (there || again) game.started = true; gather(4);
       const tex = await BR.makeTextures(view.renderer, f => { OPENING.set('walls', f * 0.99); gather(6); });
       while (view.prepared() < 1) { gather(6); await new Promise(r => setTimeout(r, 20)); }   // the sky is drawn next, and would have to wait for its program
       if (view.took) OPENING.keep('card', view.took); view.setTextures(tex); OPENING.set('walls', 1); game.booted = true; requestAnimationFrame(frame);

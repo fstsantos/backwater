@@ -1,0 +1,48 @@
+/* Things somebody has left beside the water, long ago or a minute ago: a towel, a pair of flip-flops, goggles, a swimming ring, a
+   duck. Now and then, beside a doorway behind which the pools of the bathing halls begin. With dice of its own, so that everything else stays
+   where it has always been */
+'use strict';
+BR.module(function (BR) {
+  const { Z, T, Rng, hash } = BR, N = BR.BLOCK, SIDE = BR.SIDE, HALLS = new Set([Z.FLOOD, Z.CAVE, Z.MINT, Z.VIOLET, Z.NIGHT, Z.WHITE]), UP = [0, 1, 0], UV = [[0, 0], [1, 0], [1, 1], [0, 1]], TAU = 6.283185307;
+  const DYES = [[0.86, 0.87, 0.84], [0.13, 0.30, 0.58], [0.74, 0.20, 0.17], [0.88, 0.68, 0.16], [0.36, 0.62, 0.53], [0.76, 0.46, 0.54]], WHITE = [0.90, 0.90, 0.87];
+
+  // ---- where -------------------------------------------------------------------------------------
+  // On the dry side of a doorway behind which the water begins, beside the opening
+  function place(L) {
+    if (BR.getLevel()) return; const S = Math.round(Math.sqrt(L.h.length)), q = S / N, r = new Rng(hash(L.bx * 13 + L.s, L.bz, BR.getSeed() + 6300)), spots = [], E = BR.E, WAY = new Set([E.DOOR, E.WIDE, E.ARCH]);
+    const deep = (x, z) => { const R = L.rooms[L.cell[x + z * N]]; return HALLS.has(R.theme) && !R.k && !R.well && !L.cv[x + z * N] && L.h[Math.floor((x + 0.5) * q) + Math.floor((z + 0.5) * q) * S] < R.sea - 0.2; }, dry = (x, z) => { const R = L.rooms[L.cell[x + z * N]]; if (!(HALLS.has(R.theme) || R.theme === Z.YELLOW) || R.k || R.well || R.kind === 'tunnel' || R.light === 'black' || L.cv[x + z * N]) return false; for (let v = 0; v < q; v++) for (let u = 0; u < q; u++) if (L.h[x * q + u + (z * q + v) * S] !== 0) return false; return true; };
+    for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) if (dry(x, z)) for (const [d, a, b] of [[0, -1, 0], [1, 1, 0], [2, 0, -1], [3, 0, 1]]) {
+      const t = BR.kit.edge(L, x, z, d); if (!WAY.has(t) || !deep(x + a, z + b)) continue; const f = BR.kit.face(d, x, z, 1); for (const k of [-1, 1]) { const u = k * (t === E.WIDE ? 1.52 : 1.28), [X, Q] = f.at(u, 0.42); if (L.walks.some(w => X > w.x0 - 0.3 && X < w.x1 + 0.3 && Q > w.z0 - 0.3 && Q < w.z1 + 0.3) || L.solids.some(w => X > w.x0 - 0.3 && X < w.x1 + 0.3 && Q > w.z0 - 0.3 && Q < w.z1 + 0.3) || L.pillars.some(p => Math.hypot(p.x - X, p.z - Q) < p.s + 0.45)) continue; spots.push([f, u, L.cell[x + z * N]]); }
+    }
+    if (!spots.length) return; L.left = []; const done = new Set(); for (let i = spots.length > 3 && r.chance(0.6) ? 2 : 1; i > 0; i--) {
+      const e = r.pick(spots), [f, u, room] = e, KINDS = [['folded', 3], ['towel', 1.8], ['flops', 3.4], ['goggles', 1.4], ['duck', 1.4], ['ring', 1.5]], a = r.weighted(KINDS), big = k => k === 'towel' || k === 'ring', put = (kind, along, out) => { const [x, z] = f.at(u + along, out); L.left.push({ kind, room, x, z, a: Math.atan2(f.nx, f.nz) + (kind === 'folded' || kind === 'towel' ? r.range(-0.12, 0.12) : r.range(-0.5, 0.5)), dye: kind === 'ring' || kind === 'flops' ? 1 + r.int(DYES.length - 1) : r.int(DYES.length), seed: r.f() }); }; if (done.has(e) || r.chance(0.12)) continue; done.add(e);
+      put(a, 0, a === 'towel' ? 0.78 : a === 'ring' ? 0.48 : r.range(0.24, 0.34)); if (!big(a) && r.chance(0.55)) { const b = r.weighted(KINDS.filter(e => e[0] !== a && !big(e[0]))); put(b, 0.02, r.range(0.68, 0.80)); }
+    }
+  }
+
+  // ---- what they look like. P: from the thing's own metres into the room, its back to the wall, its front into the room (+z)
+  const THING = {
+    folded(g, P, o, D) { for (let i = 0; i < 4; i++) { const w = 0.17 - i * 0.003, d = 0.115 - i * 0.002, y0 = 0.002 + i * 0.022, y1 = y0 + 0.020, s = i * 0.004 * (i & 1 ? 1 : -1); for (const [x0, x1, c] of [[-w, -w + 0.05, D], [-w + 0.05, -w + 0.075, WHITE], [-w + 0.075, w, D]]) { g.mat(T.PLUSH, c); g.quad(P(x0 + s, y1, -d), P(x1 + s, y1, -d), P(x1 + s, y1, d), P(x0 + s, y1, d), UP, UV); for (const k of [-1, 1]) g.quad(P(x0 + s, y0, k * d), P(x1 + s, y0, k * d), P(x1 + s, y1, k * d), P(x0 + s, y1, k * d), P.n(0, 0, k), UV); } g.mat(T.PLUSH, D); for (const k of [-1, 1]) g.quad(P(k * w + s, y0, -d), P(k * w + s, y0, d), P(k * w + s, y1, d), P(k * w + s, y1, -d), P.n(k, 0, 0), UV); } },
+    towel(g, P_, o, D) {                                  // let fall, away from the wall: hills and valleys, and stripes across both ends
+      const P = (x, y, z) => P_(-z, y, x); P.n = (x, y, z) => P_.n(-z, y, x); const A = 20, B = 12, h = (a, b) => { const u = a / A, v = b / B, e = Math.min(u, 1 - u, v, 1 - v) * 9; return 0.006 + Math.min(1, e) * (0.020 + 0.030 * Math.max(0, Math.sin(u * 9.1 + o.seed * 6 + Math.sin(v * 5 + o.seed * 9) * 1.6)) + 0.022 * Math.max(0, Math.sin(v * 8.3 - u * 5.0 + o.seed * 11))); }, at = (a, b) => [(a / A - 0.5) * 1.15 + 0.03 * Math.sin(b * 0.9 + o.seed * 7), h(a, b), (b / B - 0.5) * 0.62 + 0.04 * Math.sin(a * 0.45 + o.seed * 5)], n = (a, b) => { const l = at(Math.max(0, a - 1), b), r = at(Math.min(A, a + 1), b), d = at(a, Math.max(0, b - 1)), u = at(a, Math.min(B, b + 1)), v = [-(r[1] - l[1]) / (r[0] - l[0]), 1, -(u[1] - d[1]) / (u[2] - d[2])], m = Math.hypot(...v); return P.n(v[0] / m, v[1] / m, v[2] / m); };
+      for (let a = 0; a < A; a++) { g.mat(T.PLUSH, a === 2 || a === 4 || a === A - 3 || a === A - 5 ? WHITE : D); for (let b = 0; b < B; b++) g.quad(P(...at(a, b)), P(...at(a + 1, b)), P(...at(a + 1, b + 1)), P(...at(a, b + 1)), [n(a, b), n(a + 1, b), n(a + 1, b + 1), n(a, b + 1)], [[a / A, b / B], [(a + 1) / A, b / B], [(a + 1) / A, (b + 1) / B], [a / A, (b + 1) / B]]); }
+    },
+    flops(g, P, o, D) {
+      const S = [[-0.135, 0.022], [-0.120, 0.036], [-0.09, 0.041], [-0.05, 0.039], [0, 0.041], [0.05, 0.047], [0.09, 0.047], [0.118, 0.036], [0.132, 0.018]]; for (const k of [-1, 1]) {
+        const a = k * (0.10 + 0.25 * o.seed) + (o.seed > 0.7 && k > 0 ? 0.9 : 0), c = Math.cos(a), s = Math.sin(a), ox = k * 0.075, oz = k * 0.05 * (o.seed - 0.3), Q = (x, y, z) => P(ox + x * c + z * s, y, oz - x * s + z * c), y = 0.020; for (let i = 0; i + 1 < S.length; i++) { const [z0, w0] = S[i], [z1, w1] = S[i + 1]; g.mat(T.PLUSH, D.map(v => v * 0.75), 0, 4); g.quad(Q(-w0, y, z0), Q(w0, y, z0), Q(w1, y, z1), Q(-w1, y, z1), UP, UV); g.mat(T.PLUSH, WHITE, 0, 4); for (const e of [-1, 1]) g.quad(Q(e * w0, 0.001, z0), Q(e * w1, 0.001, z1), Q(e * w1, y, z1), Q(e * w0, y, z0), P.n(e * c, 0, -e * s), UV); }
+        g.mat(T.PLUSH, WHITE, 0, 4); g.quad(Q(-0.018, 0.001, 0.132), Q(0.018, 0.001, 0.132), Q(0.018, y, 0.132), Q(-0.018, y, 0.132), P.n(s, 0, c), UV); g.quad(Q(-0.022, 0.001, -0.135), Q(0.022, 0.001, -0.135), Q(0.022, y, -0.135), Q(-0.022, y, -0.135), P.n(-s, 0, -c), UV); g.mat(T.PLUSH, D, 0, 4); for (const e of [-1, 1]) g.tube([Q(0, y, 0.075), Q(e * 0.010, y + 0.026, 0.060), Q(e * 0.030, y + 0.030, 0.020), Q(e * 0.041, y + 0.004, -0.030)], 0.0055, 6);
+      }
+    },
+    goggles(g, P, o, D) { for (const k of [-1, 1]) { const ring = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * TAU; return P(k * 0.034 + Math.cos(a) * 0.027, 0.014 + 0.006 * Math.sin(a), Math.sin(a) * 0.019); }); g.mat(T.PLUSH, [0.05, 0.052, 0.06], 0, 4); g.tube(ring, 0.0055, 6); g.mat(T.PLUSH, D.map(v => v * 0.5 + 0.05), 0, 4); g.disc(P(k * 0.034, 0.015, 0), UP, 0.022, 12); } g.mat(T.PLUSH, [0.05, 0.052, 0.06], 0, 4); g.tube([P(-0.008, 0.016, 0), P(0.008, 0.016, 0)], 0.004, 5); g.tube(Array.from({ length: 15 }, (_, i) => { const t = i / 14, a = Math.PI * (1 + t); return P(Math.cos(a) * 0.075 * (1 + 0.25 * Math.sin(t * 9 + o.seed * 6)), 0.005, 0.004 + Math.sin(a) * (0.10 + 0.03 * o.seed)); }), 0.0042, 5); },
+    ring(g, P, o, D) { const R = 0.31, r = 0.078; for (let k = 0; k < 8; k++) { g.mat(T.PLUSH, k & 1 ? WHITE : D, 0, 4); g.tube(Array.from({ length: 7 }, (_, i) => { const a = (k + i / 6) / 8 * TAU; return P(Math.cos(a) * R, r * 0.96, Math.sin(a) * R); }), r, 16); } g.mat(T.PLUSH, WHITE, 0, 4); g.tube([P(R, r * 1.92, 0), P(R + 0.004, r * 1.92 + 0.014, 0.002)], 0.007, 7); },
+    duck(g, P, o) { const Y = [0.95, 0.72, 0.06], S = (x, y, z, r, n, sy) => { const p = P(x, y, z); g.sphere(p[0], p[1], p[2], r, n, sy); }; g.mat(T.PLUSH, Y, 0, 4); S(0, 0.036, -0.006, 0.046, 18, 0.80); S(0, 0.040, -0.036, 0.026, 12, 0.8); S(0, 0.086, 0.020, 0.030, 16, 1); for (const k of [-1, 1]) S(k * 0.036, 0.042, -0.010, 0.022, 10, 0.7); g.tube([P(0, 0.046, -0.044), P(0, 0.064, -0.064), P(0, 0.074, -0.068)], v => 0.016 * (1.1 - v), 7); g.mat(T.PLUSH, [0.92, 0.36, 0.05], 0, 4); g.tube([P(0, 0.082, 0.044), P(0, 0.080, 0.066)], v => 0.012 * (1.15 - 0.7 * v), 8); g.mat(T.PLUSH, [0.02, 0.02, 0.022], 0, 4); for (const k of [-1, 1]) S(k * 0.013, 0.094, 0.044, 0.0045, 8, 1); }
+  }, SHADOW = { folded: [0.46, 0.34], towel: [0.8, 1.3], flops: [0.34, 0.36], goggles: [0.24, 0.24], ring: [0.92, 0.92], duck: [0.17, 0.19] };
+
+  function build(g, m, K, ox, oz) {
+    const side = SIDE / 2; for (const o of K.left) {
+      const x = o.x - ox, z = o.z - oz; if (x < 0 || z < 0 || x >= side || z >= side) continue; const r = K.rooms[o.room], c = Math.cos(o.a), s = Math.sin(o.a), P = (a, y, b) => [x + a * c + b * s, y, z - a * s + b * c]; P.n = (a, y, b) => [a * c + b * s, y, -a * s + b * c]; g.zone = m.zone = r.theme; g.tall = 0; g.span = [Math.min(0, r.bed), r.ceil]; g.fine = o.kind === 'goggles' || o.kind === 'duck'; THING[o.kind](g, P, o, DYES[o.dye]); g.fine = false;
+      const q = BR.INK.blob, [w, d] = SHADOW[o.kind], a = P(-w / 2, 0.0035, -d / 2), u = P.n(w, 0, 0), v = P.n(0, 0, d); m.mat(0, [0.50, 0.50, 0.52], 0); m.card(a, u, v, UP, [q[0] / 2048, q[1] / 2048, (q[0] + q[2]) / 2048, (q[1] + q[3]) / 2048]); m.zone = 0;
+    }
+  }
+  BR.left = { place, build };
+}, true);

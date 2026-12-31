@@ -7,6 +7,12 @@ BR.module(function (BR) {
   // Where a round thing of radius r may stand: pushed out of walls, columns and whatever else is in the way.
   // y0, y1: the heights it takes up, from the storey's floor
   const out = [0, 0];
+  // What stone the stairs in the halls have beside them: the posts at foot and head of a flight, as S.flight draws them, and the parapets of the landings (S.guard, build.js), by storey: [x0, z0, x1, z1, how low, how high]
+  const POST = 0.15, posts = L => {
+    if (L.posts) return L.posts; const o = L.posts = [], add = (K, up) => { for (const w of K.walks) { if (w.kind !== 'flight' || !K.rooms[w.room] || K.rooms[w.room].theme === BR.Z.CAVE) continue; const along = w.dir < 2, neg = w.dir & 1, a0 = along ? w.x0 : w.z0, a1 = along ? w.x1 : w.z1, c0 = along ? w.z0 : w.x0, c1 = along ? w.z1 : w.x1; for (const head of up ? [true] : [false, true]) { const y = (head ? w.y1 : w.y0) - (up ? RISE : 0); if (up && y < -0.6) continue; const a = head === !neg ? a1 : a0; for (const m of [c0 + 0.08, c1 - 0.08]) { const [x, z] = along ? [a, m] : [m, a]; o.push([x - POST, z - POST, x + POST, z + POST, y - 0.4, y + 1.2]); } } } };
+    add(L, false); if (L.s > 0) add(BR.blockAt(L.bx, L.bz, L.s - 1), true);
+    for (const r of L.rooms) if (r.steps && r.k > 0) { const q = r.steps, along = q.side < 2, F = BR.flightBox(r), near = q.side === 0 || q.side === 2, t = 0.16; for (const [b, end] of [[F.high, q.dir ? 0 : 1]].concat(r.last ? [] : [[F.low, q.dir ? 1 : 0]])) { const x0 = b.x0 * SUBM, x1 = b.x1 * SUBM, z0 = b.z0 * SUBM, z1 = b.z1 * SUBM; for (const e of along ? [[near ? x1 - t : x0, z0, near ? x1 : x0 + t, z1], [x0, end ? z1 - t : z0, x1, end ? z1 : z0 + t]] : [[x0, near ? z1 - t : z0, x1, near ? z1 : z0 + t], [end ? x1 - t : x0, z0, end ? x1 : x0 + t, z1]]) o.push([...e, -0.2, 1.04]); } } return o;
+  };
   BR.push = function (nx, nz, s, r, y0, y1) {
     const way = BR.hatch && BR.hatch(nx, nz, s, r); if (way) { out[0] = way[0]; out[1] = way[1]; return out; }      // in an open pair of doors that leads to another level (passage.js)
     const box = (ax, az, bx, bz) => {
@@ -23,7 +29,8 @@ BR.module(function (BR) {
       for (let k = -1; k < 2; k++) for (let i = 0; i < 2; i++) { wall(BR.edgeW(gx + i, gz + k, s), 0, (gx + i) * CELL, (gz + k) * CELL); wall(BR.edgeN(gx + k, gz + i, s), 1, (gz + i) * CELL, (gx + k) * CELL); }
       const M = r + 1.1, bx0 = Math.floor((nx - M) / SIDE), bx1 = Math.floor((nx + M) / SIDE), bz0 = Math.floor((nz - M) / SIDE), bz1 = Math.floor((nz + M) / SIDE), cell = v => clamp(Math.floor(v / CELL), 0, N - 1);   // a column on the border between two blocks belongs to one of them but stands in both
       for (let bz = bz0; bz <= bz1; bz++) for (let bx = bx0; bx <= bx1; bx++) {
-        const L = BR.blockAt(bx, bz, s), ox = bx * SIDE, oz = bz * SIDE, x0 = cell(nx - r - ox), x1 = cell(nx + r - ox), z0 = cell(nz - r - oz), z1 = cell(nz + r - oz), seen = [];
+        const L = BR.blockAt(bx, bz, s), ox = bx * SIDE, oz = bz * SIDE; for (const q of posts(L)) if (y0 < q[5] - 0.02 && y1 > q[4] && nx > ox + q[0] - r && nx < ox + q[2] + r && nz > oz + q[1] - r && nz < oz + q[3] + r) box(ox + q[0], oz + q[1], ox + q[2], oz + q[3]);
+        const x0 = cell(nx - r - ox), x1 = cell(nx + r - ox), z0 = cell(nz - r - oz), z1 = cell(nz + r - oz), seen = [];
         for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const list = L.hits[x + z * N]; if (list) for (const h of list) {
           if (seen.includes(h) || y0 >= h.y1 - 0.02 || y1 <= h.y0) continue; seen.push(h);
           if (h.hollow) {                                    // a ring: kept out of it from outside, and from inside in it, where only the shins touch it. The lower the feet, the nearer, so that one who comes down on it slides off
@@ -65,6 +72,15 @@ BR.module(function (BR) {
     }
     // How far ahead the nearest parapet is that you could go over in the direction (dx, dz): a gallery's, a staircase's, the
     // rail of a platform, a bench, a chair, and for whoever runs a counter too. 0: none within reach, or no room above it or behind it. this.wide: how much further than that one has to get
+    // Does one of the stone parapets along the flights of the halls run between (x0, z0) and (x1, z1), at the height of the body? Low down on a flight the step beside it is no hindrance, and one walked right through
+    flank(x0, z0, x1, z1) {
+      const bx = Math.floor(x1 / SIDE), bz = Math.floor(z1 / SIDE), ox = bx * SIDE, oz = bz * SIDE, i = Math.min(N - 1, Math.floor((x1 - ox) / CELL)) + Math.min(N - 1, Math.floor((z1 - oz) / CELL)) * N; for (let s = this.s; s >= Math.max(0, this.s - 1); s--) {
+        const L = BR.blockAt(bx, bz, s), bin = L.bins[i]; if (bin) for (const w of bin) {
+          if (w.kind !== 'flight' || L.rooms[w.room].theme === Z.CAVE) continue; const along = w.dir < 2, a = along ? x1 - ox : z1 - oz, a0 = along ? w.x0 : w.z0, a1 = along ? w.x1 : w.z1; if (a < a0 || a > a1) continue; const t = (a - a0) / (a1 - a0), y = s * RISE + lerp(w.y0, w.y1, w.dir & 1 ? 1 - t : t); if (this.y + 0.12 > y + 1.0 || !w.solid && this.y + 1.6 < y - 0.42) continue;
+          const p = along ? z0 - oz : x0 - ox, q = along ? z1 - oz : x1 - ox; const c0 = along ? w.z0 : w.x0, c1 = along ? w.z1 : w.x1; for (const [c, out] of [[c0, -1], [c0 + 0.16, 1], [c1 - 0.16, -1], [c1, 1]]) if ((p - c) * out > 0 && (q - c) * out < 0) return true;
+        }
+      } return false;
+    }
     rail(dx, dz) {
       const s = this.s, foot = this.y - s * RISE, q = {}, hw = this.here, fast = Math.hypot(this.vx, this.vz) > 3.4; this.wide = 0.5; this.over = this.onto = null; let gx = Math.floor(this.x / CELL), gz = Math.floor(this.z / CELL);
       for (let d = 0.2; d < 0.95; d += 0.1) {
@@ -72,7 +88,7 @@ BR.module(function (BR) {
         for (const e of [t, u]) if (e && e !== E.RAIL && !BR.PASS[e]) return 0;
         let hit = t === E.RAIL || u === E.RAIL, thing = null;
         if (!hit) { const bx = Math.floor(x / SIDE), bz = Math.floor(z / SIDE), ox = x - bx * SIDE, oz = z - bz * SIDE, list = BR.blockAt(bx, bz, s).hits[Math.min(N - 1, Math.floor(ox / CELL)) + Math.min(N - 1, Math.floor(oz / CELL)) * N]; thing = list && list.find(h => (h.rail || fast && h.perch && h.hop) && ox > h.x0 && ox < h.x1 && oz > h.z0 && oz < h.z1 && foot + 0.12 < h.y1 && foot + 1.2 > h.y0); hit = !!thing; if (thing && thing.hop) return this.clears(thing, dx, dz, bx * SIDE, bz * SIDE) ? d : 0; }
-        if (!hit && hw.edge) hit = hw.y - BR.ground(x, z, this.y, s, q).y > 0.75;
+        if (!hit && hw.edge) hit = hw.y - BR.ground(x, z, this.y, s, q).y > 0.75; if (!hit) hit = this.flank(this.x + dx * (d - 0.1), this.z + dz * (d - 0.1), x, z);
         if (hit) return BR.ground(this.x + dx * (d + 0.4), this.z + dz * (d + 0.4), this.y + OVER, s, q).head > this.y + OVER + 1.7 ? d : 0;
       }
       return 0;
@@ -146,10 +162,10 @@ BR.module(function (BR) {
       const haul = this.wade > 0.25 || this.hauling, deck = this.s * RISE + 0.02, ledge = {}; let hauling = false, top = 0;
       const fits = (x, z) => { const q = this.ground(x, z); return q.head > this.y + 1.7 && q.y - this.y <= 0.5; };
       // (px, pz) is a point one body radius ahead: stairs and open landings have parapets, and flights have undersides
-      const ok = (x, z, px, pz) => { if (!fits(x, z)) return false; const q = this.ground(px, pz); if (this.hold && here.w && here.w.perch && this.y - q.y > 0.45) return false;   // just climbed up, the key still down: one does not run off the other side
+      const ok = (x, z, px, pz) => { if (!fits(x, z) || !leap && this.flank(this.x, this.z, px, pz)) return false; const q = this.ground(px, pz); if (this.hold && here.w && here.w.perch && this.y - q.y > 0.45) return false;   // just climbed up, the key still down: one does not run off the other side
         return q.head > this.y + 1.7 && !(here.edge && this.y - here.y < (leap ? 0.6 : 1) && here.y - q.y > 0.75 && !(this.wade > 0 && here.w && (here.w.dir < 2) === (px !== x))); };   // off the foot of a flight into deep water is fine
       // Something solid ahead that rises out of the water no higher than the floor of this storey: up you go, and then onto it
-      const grab = (px, pz) => { if (!haul) return; BR.ground(px, pz, deck, this.s, ledge); if (ledge.y > this.y - 0.02 && ledge.y > here.y + 0.45 && ledge.y <= deck && ledge.head > ledge.y + 1.7) { hauling = true; top = ledge.y; } };
+      const grab = (px, pz) => { if (!haul || this.flank(this.x, this.z, px, pz)) return; BR.ground(px, pz, deck, this.s, ledge); if (ledge.y > this.y - 0.02 && ledge.y > here.y + 0.45 && ledge.y <= deck && ledge.head > ledge.y + 1.7) { hauling = true; top = ledge.y; } };
       const n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / 0.12)), ox = this.x, oz = this.z, foot = this.y - this.s * RISE;
       for (let i = 0; i < n; i++) {
         const [a, b] = BR.push(this.x + this.vx * dt / n, this.z + this.vz * dt / n, this.s, R, foot + 0.12, foot + 1.7), da = Math.sign(a - this.x) * R, db = Math.sign(b - this.z) * R;

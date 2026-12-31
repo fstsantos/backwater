@@ -20,9 +20,9 @@ BR.module(function (BR) {
     constructor(view) {
       this.view = view; this.here = 0; this.chunks = new Map(); this.job = null; this.geo = new Map(); this.stats = { built: 0, ms: 0 }; this.lit = new Map(); this.list = []; this.listFor = ''; this.names = new Set(); this.radius = 3; this.pending = new Set(); this.ready = []; this.turn = 0; this.part = new Map();
       this.own = {}; this.level = 0; this.newly = 0; this.other = null; this.passage = new BR.Passage(this);
-      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.metro = new BR.Trains(this); this.lot = new BR.Lot(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
+      this.trolleys = new BR.Trolleys(this); this.chairs = new BR.Chairs(this); this.swings = new BR.Swings(this); this.tickets = new BR.Tickets(this); this.metro = new BR.Trains(this); this.lot = new BR.Lot(this); this.prints = new BR.Prints(this); this.crew = new BR.Crew(clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4));
     }
-    clear() { this.close(); this.passage.clear(); this.trolleys.clear(); this.chairs.clear(); this.tickets.clear(); this.metro.clear(); this.empty(); this.level = BR.getLevel(); this.crew.seed(BR.getSeed(), BR.getLevel()); }
+    clear() { this.close(); this.prints.clear(); this.passage.clear(); this.trolleys.clear(); this.chairs.clear(); this.tickets.clear(); this.metro.clear(); this.empty(); this.level = BR.getLevel(); this.crew.seed(BR.getSeed(), BR.getLevel()); }
     empty() { for (const c of this.chunks.values()) this.drop(c); this.chunks.clear(); this.lit.clear(); this.pending.clear(); this.part.clear(); this.ready = []; this.job = null; this.listFor = ''; this.turn++; this.own.gone = true; this.own = {}; }
 
     // ---- a second level beside the one we are in (passage.js) ------------------------------------
@@ -108,10 +108,11 @@ BR.module(function (BR) {
           if (gap < 1 && s + 2 < r.s0 + r.n) for (let cz = bz * 2 - 1; cz < bz * 2 + 3; cz++) for (let cx = bx * 2 - 1; cx < bx * 2 + 3; cx++) put(cx, cz, s + 2, 20);   // and from its top up the one beside it
           continue;
         }
-        const span = r.well ? (near < 6 ? 2 : near < 16 ? 1 : 0) : near < 9 ? 5 : near < 22 ? 1 : 0; if (!span) continue;   // from outside, a doorway shows little of what is above
+        const metro = r.theme === BR.Z.METRO, span = metro ? 5 : r.well ? (near < 6 ? 2 : near < 16 ? 1 : 0) : near < 9 ? 5 : near < 22 ? 1 : 0; if (!span) continue;      // the halls of the metro are looked along from end to end: the opening over the platform had neither walls nor a ceiling from 22 metres on
+          // from outside, a doorway shows little of what is above
         for (let q = r.s0; q < r.s0 + r.n; q++) {
           if (q === s || Math.abs(q - s) > span) continue;
-          for (let cz = Math.floor((Z0 - 1) / N); cz <= Math.floor(Z1 / N); cz++) for (let cx = Math.floor((X0 - 1) / N); cx <= Math.floor(X1 / N); cx++) if (far(cx, cz) < 68) put(cx, cz, q, 5 + 5 * Math.abs(q - s));
+          for (let cz = Math.floor((Z0 - 1) / N); cz <= Math.floor(Z1 / N); cz++) for (let cx = Math.floor((X0 - 1) / N); cx <= Math.floor(X1 / N); cx++) if (far(cx, cz) < (metro ? 130 : 68)) put(cx, cz, q, (metro && near > 22 ? 30 : 5) + 5 * Math.abs(q - s));
           if (Math.abs(q - s) === 1 && near < 1 && (r.well || r.steps)) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) put(pcx + a, pcz + b, q, 14);   // you may be about to climb there
         }
       }
@@ -195,7 +196,7 @@ BR.module(function (BR) {
       }
       if (dirty) f.needsUpdate = true;
       for (const c of this.chunks.values()) if (!c.off) for (const o of c.toys) if (o.kind === 'wheel') { o.spin += (0.10 - o.spin) * Math.min(1, dt * 0.2); const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 2.1 && player.s === o.s) o.spin += Math.hypot(player.vx, player.vz) * dt * 0.35; o.m.rotation.y += o.spin * dt; } else this.roll(o, t, dt, player);
-      this.lot.move(dt, player); this.trolleys.move(dt, player); this.chairs.move(dt, player); this.swings.move(dt, player); this.tickets.move(t, player); this.tickets.blow(dt, player); this.tickets.watch(dt, player);
+      this.lot.move(dt, player); this.prints.step(t, dt, player); this.trolleys.move(dt, player); this.chairs.move(dt, player); this.swings.move(dt, player); this.tickets.move(t, player); this.tickets.blow(dt, player); this.tickets.watch(dt, player);
     }
     // A ball: adrift on the water, or rolling where you kick it
     roll(o, t, dt, p) {

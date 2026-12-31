@@ -88,7 +88,7 @@ BR.module(function (BR) {
     }
     const last = P[P.length - 1], first = P[0]; if (type !== E.HOLE && type !== E.ARCH) { foot(first[1], 1, base); foot(first[2], -1, base); }
     if (last[2] - last[1] > 0.02 && (last[0] < ceil - 0.01 || Math.abs(A.ceil - Bq.ceil) > 0.02)) { const y = Math.min(last[0], ceil - 0.004); if (R.kind === 'tunnel') g.mat(R.sill[0], R.sill[1]); band(last[1], y, last[2], y, Nn(0, -1), Nn(0, -1), 0, last[2] - last[1]); }
-    if (type === E.HOLE || Math.min(fa, fb) < base - 0.01) { if (type !== E.HOLE) S.stone(g, R.theme); band(first[1], first[0], first[2], first[0], Nn(0, 1), Nn(0, 1), 0, first[2] - first[1]); }   // thresholds are stone, like the steps they lead to
+    if (type === E.HOLE || Math.min(fa, fb) < base - 0.01) { const y = first[0] + (type !== E.HOLE ? 0.002 : 0); if (type !== E.HOLE) S.stone(g, R.theme); band(first[1], y, first[2], y, Nn(0, 1), Nn(0, 1), 0, first[2] - first[1]); }   // thresholds are stone, like the steps they lead to
   }
 
   // ---- the cavern's roof -----------------------------------------------------------------------
@@ -295,7 +295,8 @@ BR.module(function (BR) {
       else if (w.kind === 'flight') { g.tall = 1; S.flight(g, w, r.theme, r.theme === Z.CAVE ? [] : [-1, 1]); }
       else if (w.kind === 'ramp') BR.garage.ramp(g, m, w, r);
       else if (w.kind === 'steps' || w.kind === 'dip') S.flight(g, w, r.theme, []);
-      else if (w.kind === 'land') S.slab(g, w, r.theme, Math.max(w.bed, -14));
+      else if (w.kind === 'land') S.slab(g, Object.assign({}, w, { y1: w.y1 + 0.004, x0: w.x0 + 0.002, x1: w.x1 - 0.002, z0: w.z0 + 0.002, z1: w.z1 - 0.002 }), r.theme, Math.max(w.bed, -14));      // in a doorway it lies on the floor of the room behind: at one height with it the tiles came through the stone in torn patches; and its ends lay in the face of a wall
+     
       else if (w.kind === 'way' || w.kind === 'sunk' || w.kind === 'cross') causeway(g, w, T0);
     }
     if (L.sea && L.sea.wall) { g.zone = Z.SEA; g.tall = 0; eyeWall(g, L.sea.wall, ox, oz); }
@@ -403,7 +404,7 @@ BR.module(function (BR) {
         if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys); m.zone = 0; }
-    if (K.garage) BR.garage.build(g, m, L, ox, oz, toys);
+    if (K.garage) BR.garage.build(g, m, L, ox, oz, toys); if (K.left) BR.left.build(g, m, K, ox, oz);
     if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.gates) BR.metro.gates(g, m, L, ox, oz, toys);
     if (K.bureau) BR.bureau.build(g, m, L, ox, oz, toys); else if (K.totems) BR.bureau.lonely(g, m, L, ox, oz);
     if (L.meadow && L.meadow.lone) for (const p of L.meadow.lone) if (p.x >= ox && p.z >= oz && p.x < ox + CHUNK && p.z < oz + CHUNK) { m.zone = Z.MEADOW; for (const [x, z, w] of p.feet) blot(m, x - ox, p.y + 0.01, z - oz, w, w, 0.35); m.zone = 0; g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.lone(g, Object.assign({}, p, { x: p.x - ox, z: p.z - oz })); if (p.kind === 'swings') for (const i of [0, 1]) if (i !== p.over) { const a = i ? 0.85 : -0.85; toys.push({ kind: 'swing', look: 'belt', x: p.x - ox + a * Math.cos(p.turn), y: p.y + 2.25, z: p.z - oz + a * Math.sin(p.turn), turn: -p.turn, len: 1.75, tilt: p.hang[i], nudge: i === (p.over ? 0 : 1) ? 0.42 : 0 }); } }

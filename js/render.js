@@ -116,8 +116,10 @@ BR.module(function (BR) {
       const sky = new THREE.WebGLRenderTarget(4096, 1024, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping }), m = this.heaven; this.pass(m, sky); U.tSky.value = sky.texture; this.skyMap = sky;
     }
 
+    // How wide the eyes see, in degrees from top to bottom; a picture that stands on end takes in more. Up to 100: world.js looks 160 degrees about for what is to be drawn
+    widen(wide = this.wide_ || 86) { const c = this.camera; this.wide_ = wide; c.fov = c.aspect > 1 ? wide : Math.min(wide + 16, 110); c.updateProjectionMatrix(); }
     resize(w, h, dpr) {
-      const r = this.renderer, W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); r.setPixelRatio(1); r.setSize(W, H, false); this.camera.aspect = w / h; this.camera.fov = w > h ? 86 : 102; this.camera.updateProjectionMatrix(); this.size.set(W, H);
+      const r = this.renderer, W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr)); r.setPixelRatio(1); r.setSize(W, H, false); this.camera.aspect = w / h; this.widen(); this.size.set(W, H);
       const sw = Math.max(2, Math.round(W * this.scale)), sh = Math.max(2, Math.round(H * this.scale)), O = this.targets; if (O) for (const t of [O.main, O.refl, O.second, O.rays, ...O.downs, ...O.ups]) if (t) { if (t.depthTexture) t.depthTexture.dispose(); t.dispose(); }
       const T = (a, b, o) => new THREE.WebGLRenderTarget(a, b, Object.assign({ type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false }, o));
       // With multisampling the water is drawn into the very same buffers, reading their resolved copies. Without it, or on
@@ -157,7 +159,7 @@ BR.module(function (BR) {
       if (hole) hole.visible = this.annex.masked; const A = this.annex, far = () => this.beyond_(A, p, useMirror, plane); r.setRenderTarget(t.main); r.clear(); if (A && A.first) { const [x0, y0, x1, y1] = A.first, w = t.main.width, h = t.main.height, X = Math.floor(x0 * w), Y = Math.floor(y0 * h); if (x1 > x0 && y1 > y0) { t.main.scissor.set(X, Y, Math.ceil(x1 * w) - X, Math.ceil(y1 * h) - Y); t.main.scissorTest = true; r.setRenderTarget(t.main); far(); t.main.scissorTest = false; t.main.scissor.set(0, 0, w, h); r.setRenderTarget(t.main); } r.clearDepth(); }      // through a pair of doors: first what lies behind them, then this level round it (passage.js)
       r.render(this.scene, cam);
       // The other level behind an opening: the same picture goes on, with a second pair of eyes that stands there as this one stands here. Whatever is nearer hides it as ever
-      if (A && !A.first) far();
+      if (A && !A.first) { const [x0, y0, x1, y1] = A.only || [0, 0, 1, 1], w = t.main.width, h = t.main.height, X = Math.floor(x0 * w), Y = Math.floor(y0 * h); if (x1 > x0 && y1 > y0) { t.main.scissor.set(X, Y, Math.ceil(x1 * w) - X, Math.ceil(y1 * h) - Y); t.main.scissorTest = true; r.setRenderTarget(t.main); far(); t.main.scissorTest = false; t.main.scissor.set(0, 0, w, h); r.setRenderTarget(t.main); } }
 
       // water, over a copy of the finished rooms
       // From below only the water one is in oneself: that of a storey above lies behind its floor and walls, but far off and seen nearly edge on, single points of it came through them
