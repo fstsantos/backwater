@@ -20,6 +20,7 @@ BR.module(function (BR) {
     move(dt, p) {
       this.t += dt; const rain = this.world.view.U.uWx.value.x, blow = this.world.calm ? 0 : 0.028 + 0.045 * rain;
       for (const c of this.world.chunks.values()) if (c.swings && !c.off) for (const o of c.swings) {
+        if (o.rider) { if (o.rider === p && p.seat && p.seat.q.swing === o) { this.show(o); continue; } o.rider = null; }      // somebody sits on it (seats.js)
         const far = Math.hypot(o.x - p.x, o.z - p.z); if (far > 40) continue;
         if (!o.loose) { if (far > 11 || p.s !== o.s || Math.abs(p.y - o.y) > 4) continue; o.loose = true; o.stir = 45; if (o.nudge) o.w = o.nudge; }
         if (!blow && o.th === 0 && o.w === 0 && far > o.len + 0.5) continue; if (o.stir > 0) o.stir -= dt;

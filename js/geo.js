@@ -93,13 +93,13 @@ BR.module(function (BR) {
     }
     // Tube swept along a polyline. arc/start let it be a half-pipe; inward flips the normals; rad may be a function of 0..1
     tube(path, rad, seg, o) {
-      const { arc = TAU, start = 0, inward = false } = o || {}, R = typeof rad === 'function' ? rad : () => rad, g = inward ? -1 : 1; let len = 0, last = -1, ox = 0, oy = 0, oz = 0;
+      const { arc = TAU, start = 0, inward = false, from = 0, to = path.length - 1 } = o || {}, R = typeof rad === 'function' ? rad : () => rad, g = inward ? -1 : 1; let len = 0, last = -1, ox = 0, oy = 0, oz = 0;
       for (let i = 0; i < path.length; i++) {
         const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], p = path[i], rr = R(i / (path.length - 1));
         let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
         let sx = -tz, sy = 0, sz = tx; if (i && arc === TAU) { const k = ox * tx + oy * ty + oz * tz; sx = ox - k * tx; sy = oy - k * ty; sz = oz - k * tz; } let sl = Math.hypot(sx, sy, sz); if (sl < 1e-3) { sx = 1; sy = sz = 0; sl = 1; } sx /= sl; sy /= sl; sz /= sl; ox = sx; oy = sy; oz = sz;
         const ux = sy * tz - sz * ty, uy = sz * tx - sx * tz, uz = sx * ty - sy * tx, f = arc !== TAU && uy < 0 ? -1 : 1, at = this.v;
-        if (i) len += Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1], p[2] - path[i - 1][2]);
+        if (i) len += Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1], p[2] - path[i - 1][2]); if (i < from || i > to) continue;      // from, to: only that part of it, its ends as they are in the whole
         for (let k = 0; k <= seg; k++) { const q = start + arc * k / seg, c = Math.cos(q), s = Math.sin(q) * f, nx = sx * c + ux * s, ny = sy * c + uy * s, nz = sz * c + uz * s; this.vert(p[0] + nx * rr, p[1] + ny * rr, p[2] + nz * rr, nx * g, ny * g, nz * g, len, k / seg * arc * rr); }
         if (last >= 0) this.weave(last, at, seg); last = at;
       }

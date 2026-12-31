@@ -138,7 +138,7 @@ BR.module(function (BR) {
 
     update(dt, t) {
       const f = (this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0) + this.move[1], s = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0) + this.move[0];
-      if (this.seat) { BR.seats.rest(this, dt, f || s || this.down('Space')); return; }
+      if (this.seat) { BR.seats.rest(this, dt, f || s || this.down('Space'), f, this.down('Space')); return; } if (this.nod) { this.nod *= Math.exp(-dt * 6); if (Math.abs(this.nod) < 1e-3) this.nod = 0; }
       const l = Math.max(1, Math.hypot(f, s)), run = this.down('ShiftLeft', 'ShiftRight') || Math.hypot(...this.move) > 0.95, dive = this.down('KeyC'), up = this.down('Space');
       this.settle(); let here = this.ground(this.x, this.z, this.here), sea = this.sea(here.y);
       const ground = here.y, depth = sea - ground, wasSwim = this.swim;
@@ -223,7 +223,7 @@ BR.module(function (BR) {
       const idle = Math.sin(t * 0.9) * 0.006, x = this.x + Math.cos(this.yaw) * (this.bobX || 0), z = this.z - Math.sin(this.yaw) * (this.bobX || 0), still = this.sea(this.here.y === undefined ? this.y : this.here.y), sea = still > -1e5 ? still + this.lift(x, z, t) : -1e6;
       let ey = this.y + EYE + this.duck + (this.bobY || 0) + this.dip + idle;
       if (Math.abs(ey - sea) < 0.10) ey = sea + (ey > sea ? 0.10 : -0.10);   // never let the near plane straddle the surface
-      cam.position.set(x, ey, z); cam.rotation.set(this.pitch, this.yaw, this.tilt + Math.sin(t * 0.37) * 0.0025); const ride = BR.rides; if (ride && ride.aboard) { cam.position.x += ride.sway * 1.6; cam.position.y += ride.lift; cam.rotation.z += ride.sway + (ride.lean || 0) * Math.cos(this.yaw); } this.under = ey < sea; this.surface = still;
+      cam.position.set(x, ey, z); cam.rotation.set(clamp(this.pitch + (this.nod || 0), -1.55, 1.55), this.yaw, this.tilt + Math.sin(t * 0.37) * 0.0025); const ride = BR.rides; if (ride && ride.aboard) { cam.position.x += ride.sway * 1.6; cam.position.y += ride.lift; cam.rotation.z += ride.sway + (ride.lean || 0) * Math.cos(this.yaw); } this.under = ey < sea; this.surface = still;
     }
   };
 });
