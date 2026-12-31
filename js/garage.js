@@ -293,7 +293,8 @@ BR.module(function (BR) {
       for (const k of [-0.74, 0.74]) { const pts = []; if (arc) { const R = 4.6 + k, c = [q.u - d * 4.5, q.v + q.sg * 1.6]; for (let i = 0; i <= 14; i++) { const t = i / 14 * 1.32; pts.push([c[0] + d * R * Math.sin(t), c[1] + q.sg * R * Math.cos(t)]); } } else { const v = q.v + q.sg * (ROW / 2 - 1.25) + k, l = 2.6 + 3 * wear(44, id), a = 0.05 * (wear(45, id) - 0.5); for (let i = 0; i <= 22; i++) pts.push([q.u + d * l * (i / 22 - 0.5), v + a * i * i / 54]); } if (floor_(pts)) track(pts, 0.17, dark + 0.12 * (wear(46 + (k > 0 ? 1 : 0), id) - 0.5)); }
     }
     // Where so many have turned off a lane, their tyres have left it darker
-    for (let i = 0; i < 4; i++) if (!r.ramp || r.ramp.v !== i * 4) for (let u = 0; u < N; u += 2) for (const k of [-2.0, -0.55, 0.55, 2.0]) { const v = (i + 0.5) * ROW + k; if (own((u + 1) * CELL, v) && ours(u, i * 4 + 1) && ours(u + 1, i * 4 + 2)) paint('patch', (u + 1) * CELL, v, 1, 0, 0.42, CELL * 2.12, [0.86, 0.86, 0.87], 0); }
+    const worn = (u0, u1, v) => { const q = BR.INK.patch, y = (q[1] + q[3] / 2) / 2048, t = [0.83, 0.83, 0.84]; for (const k of [-1, 1]) { const a = (q[0] + q[2] * 0.105) / 2048, b = (q[0] + q[2] * 0.012) / 2048, w = v + k * 0.42; m.mat(0, t, 0); m.quad(P(u0, 0.006, v), P(u1, 0.006, v), P(u1, 0.006, w), P(u0, 0.006, w), [0, 1, 0], [[a, y], [a, y], [b, y], [b, y]]); } };
+    for (let i = 0; i < 4; i++) if (!r.ramp || r.ramp.v !== i * 4) for (let u = 0; u < N; u += 2) for (const k of [-2.0, -0.55, 0.55, 2.0]) { const v = (i + 0.5) * ROW + k; if (own((u + 1) * CELL, v) && ours(u, i * 4 + 1) && ours(u + 1, i * 4 + 2)) worn(u * CELL, (u + 2) * CELL, v); }
 
     // Round the opening for the ramp from below: a parapet, as far as the next ramp does not stand there already
     if (r.ramp && r.k) {

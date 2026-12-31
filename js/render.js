@@ -125,7 +125,7 @@ BR.module(function (BR) {
       // With multisampling the water is drawn into the very same buffers, reading their resolved copies. Without it, or on
       // chips that multisample straight into the texture, it needs a target of its own
       const ms = this.samples > 0 && !r.extensions.has('WEBGL_multisampled_render_to_texture') ? this.samples : 0, main = T(sw, sh, { depthBuffer: true, samples: ms, depthTexture: new THREE.DepthTexture(sw, sh, THREE.UnsignedIntType) }), second = ms ? null : T(sw, sh, { depthBuffer: true });
-      const refl = T(Math.max(2, sw >> 1), Math.max(2, sh >> 1), { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), downs = [], ups = []; let a = sw, b = sh; for (let i = 0; i < 5; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); downs.push(T(a, b)); if (i < 4) ups.push(T(a, b)); }
+      const refl = T(Math.max(2, sw >> 1), Math.max(2, sh >> 1), { depthBuffer: true, samples: ms, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), downs = [], ups = []; let a = sw, b = sh; for (let i = 0; i < 5; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); downs.push(T(a, b)); if (i < 4) ups.push(T(a, b)); }
       this.targets = { main, second, refl, downs, ups, rays: T(Math.max(2, sw >> 2), Math.max(2, sh >> 2)) }; this.U.uPx.value.set(1 / sw, 1 / sh);
     }
 
