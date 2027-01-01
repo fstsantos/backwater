@@ -4,7 +4,7 @@
 BR.module(function (BR) {
   const { Rng, CELL, CHUNK, RISE, Z, clamp } = BR;
   const SONGS = 0.38;                                    // overall song level behind the menu's Songs slider
-  const STEPS = 0.42, WET = 0.55;                        // how loud your own steps and landings are, and your own splashing about
+  const SNOW = 0.07, STEPS = 0.42, WET = 0.55;           // how loud a television set hisses, your own steps and landings are, and your own splashing about
   const DEEP = 0.50;                                     // how loud it is under water
   const REACH = 38;                                      // metres of corridor after which a song is gone
 
@@ -48,7 +48,7 @@ BR.module(function (BR) {
       this.rollPan = c.createPanner(); this.rollPan.panningModel = 'HRTF'; this.rollPan.distanceModel = 'linear'; this.rollPan.rolloffFactor = 0; this.rollPan.connect(this.bSfx);
       this.rollLow = this.filt('lowpass', 5000, 0.4, this.rollPan); this.rollLow.connect(this.gain(0.16, this.wet)); this.gRoll = this.playLoop(B(S.roll), this.rollLow); this.gDeep = this.playLoop(B(S.deep), this.master);
       this.glidePan = c.createPanner(); this.glidePan.panningModel = 'HRTF'; this.glidePan.distanceModel = 'linear'; this.glidePan.rolloffFactor = 0; this.glidePan.connect(this.bSfx); this.glideLow = this.filt('lowpass', 5000, 0.4, this.glidePan); this.glideLow.connect(this.gain(0.20, this.wet)); this.gGlide = this.playLoop(B(S.glide), this.glideLow);
-      const loud = (k, wet) => { const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.connect(this.bSfx); const low = this.filt('lowpass', 3000, 0.4, p); low.connect(this.gain(wet, this.wet)); return { p, low, g: this.playLoop(B(S[k]), low) }; }; this.rail = loud('rails', 0.30); this.stairs_ = loud('stairs', 0.12);
+      const loud = (k, wet) => { const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.connect(this.bSfx); const low = this.filt('lowpass', 3000, 0.4, p); low.connect(this.gain(wet, this.wet)); return { p, low, g: this.playLoop(B(S[k]), low) }; }; this.rail = loud('rails', 0.30); this.stairs_ = loud('stairs', 0.12); this.snow = loud('snow', 0.10);
       this.rainLow = this.filt('lowpass', 12000, 0.4, this.bAmb); this.gRain = this.playLoop(B(S.open), this.rainLow); this.gRoof = this.playLoop(B(S.roof), this.bAmb);
       this.volume(this.vol, this.mus);
     }
@@ -147,6 +147,12 @@ BR.module(function (BR) {
       q.calls.length = 0;
     }
 
+    // ---- the sets in the houses ----------------------------------------------------------------
+    // The one that is heard best. A corridor that somebody films is quieter than snow; through a wall only the low part of it comes
+    tubes(q, p) {
+      const o = q.heard(p); if (!o) { if (this.hissing) { this.hissing = false; this.set(this.snow.g.gain, 0, 0.15); } return; }
+      const tau = this.hissing ? 0.12 : 0.05; this.hissing = true; this.set(this.snow.g.gain, SNOW * o.v * (o.ch === 1 ? 1 : 0.5) * this.world.view.U.uPower.value, tau); this.set(this.snow.low.frequency, clamp((o.here ? 6500 : 650) * Math.exp(-o.d / 14) * (o.ch === 2 ? 0.35 : 1), 300, 6500), tau); this.move(this.snow.p, o.x, 0.7, o.z);
+    }
     // ---- the metro -----------------------------------------------------------------------------
     // One voice for the train that is heard best, one for the nearest escalator; doors and all the rest as it comes
     metro(q, p) {
@@ -163,6 +169,7 @@ BR.module(function (BR) {
         else if (o.kind === 'slide') { this.burst(out, t, { f: 540, q: 0.8, v: 0.070, tau: 0.10, a: 0.05, hold: 0.28 }); this.burst(out, t + 0.44, { type: 'lowpass', f: 600, v: 0.16, tau: 0.030 }); }
         else if (o.kind === 'arm') { for (const u of [0, 0.09]) { this.burst(out, t + u, { f: 1250, q: 1.6, v: 0.10, tau: 0.012 }); this.burst(out, t + u, { type: 'lowpass', f: 700, v: 0.12, tau: 0.022 }); } this.modal(out, t, 820 + r.f() * 60, [1, 1.9, 3.1], 0.012, 0.05); }
         else if (o.kind === 'press') { this.burst(out, t, { f: 1500, q: 1.4, v: 0.055, tau: 0.008 }); this.burst(out, t + 0.12, { f: 1100, q: 1.4, v: 0.035, tau: 0.009 }); this.burst(out, t + 0.6, { type: 'lowpass', f: 150, v: 0.09, tau: 0.7, a: 0.5, hold: 1.6 }); this.burst(out, t + 3.2, { type: 'lowpass', f: 300, v: 0.10, tau: 0.06 }); }
+        else if (o.kind === 'dial') { for (const u of [0, 0.055]) { this.burst(out, t + u, { f: 1250, q: 1.3, v: 0.060, tau: 0.007 }); this.burst(out, t + u, { type: 'lowpass', f: 480, v: 0.070, tau: 0.014 }); } if (o.off) { this.burst(out, t + 0.07, { type: 'highpass', f: 3200, v: 0.010, tau: 0.16, a: 0.01 }); for (let i = 0; i < 5; i++) this.burst(out, t + 0.5 + i * 0.35 + r.f() * 0.3, { f: 4200, q: 1.5, v: 0.010 * (1 - i * 0.15), tau: 0.004 }); } }      // the knob of a television set falls into the next notch; switched off, the glass crackles
         else if (o.kind === 'nudge') { if (o.soft) { this.burst(out, t, { type: 'lowpass', f: 320, v: 0.07, tau: 0.045 }); this.tone(out, t, { f: 128, f2: 92, v: 0.030, tau: 0.06 }); } else for (const [u, k] of [[0, 1], [0.06 + r.f() * 0.04, 0.4]]) this.modal(out, t + u, 1650 + r.f() * 300, [1, 1.72, 2.6], 0.010 * k, 0.035); }      // a ball, a can
         else if (o.kind === 'ring') { for (let i = 0; i < 24; i++) { const u = t + i * 0.042, f = i & 1 ? 1318 : 1046; for (const [k, v, tau] of [[1, 0.0055, 0.07], [2.63, 0.0022, 0.035], [4.9, 0.0007, 0.015]]) this.tone(out, u, { f: f * k * (0.999 + r.f() * 0.002), v: v * Math.min(1, 0.4 + i * 0.1), a: 0.002, tau }); this.burst(out, u, { f: 3100, q: 1.2, v: 0.003, tau: 0.003 }); } }      // two bells and a clapper between them, for a second
         else if (o.kind === 'talk' || o.kind === 'hook') { for (const u of [0, 0.07]) { this.burst(out, t + u, { f: 1350, q: 1.4, v: 0.060, tau: 0.008 }); this.burst(out, t + u, { type: 'lowpass', f: 420, v: 0.05, tau: 0.02 }); } if (o.kind === 'talk') { const line = this.filt('bandpass', 1250, 1.4, out); this.burst(line, t + 0.35, { f: 1800, q: 0.5, v: 0.010, tau: 0.9, a: 0.1, hold: 2.6 }); this.syllables(line, t + 0.8, 12, 142, 0.060, 0.32); } }      // the hook, a line full of noise, and somebody at the other end of it
@@ -292,7 +299,7 @@ BR.module(function (BR) {
         const room = room0.theme === Z.MEADOW ? 0 : clamp(env.pool * 0.85 + (room0.well ? 0.5 : 0) + (room0.ceil > 3 ? 0.15 : 0) + (room0.n - 1) * 0.12, 0, 1); this.set(this.vPool.gain, room * 0.95, 0.35); this.set(this.vOffice.gain, room0.theme === Z.MEADOW ? (player.indoors ? 0.6 : 0.15) : 1 - room * 0.9, 0.35);
       }
       for (const [k, p, deep] of player.events) this.body(k, p, deep);
-      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.chairs(this.world.chairs); this.swings(this.world.swings); this.offices(this.world.tickets); this.metro(this.world.metro, player); this.dt = dt; this.rains(env.weather, player, env.room);
+      this.ear3 = [player.x, player.z]; this.trolleys(this.world.trolleys); this.chairs(this.world.chairs); this.swings(this.world.swings); this.offices(this.world.tickets); this.metro(this.world.metro, player); this.tubes(this.world.tubes, player); this.dt = dt; this.rains(env.weather, player, env.room);
       if (!env.playing) return;
       this.tMus -= dt; if (this.tMus < 0) { this.tMus = 0.15; this.music(player); }
       const quiet = env.room.pool ? env.room.lap === 0 : env.room.hum === 0;    // in the still parts there is only you

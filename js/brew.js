@@ -75,6 +75,12 @@
         for (let t0 = 0.05; t0 < T - 0.4; t0 += 1 / (6.3 + 0.7 * r.f())) { let hit = 0.35 + 0.65 * r.f() * r.f(); rung(t0, [310, 540], [3.2, 3], 0.85, () => { const q = (r.f() * 2 - 1) * hit; hit *= 0.985; return q; }); }
         const rms = x => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / n) + 1e-9; }, kt = 0.0190 / rms(tyre), km = 0.0125 / rms(more); for (let i = 0; i < n; i++) d[i] = tyre[i] * kt + 0.09 * Math.tanh(more[i] * km / 0.09);
       });
+      // A television set that receives nothing: the rush of it out of a small loudspeaker behind cloth, which swells and sinks a little, and the mains under it
+      o.snow = loop(7.3, (d, sr) => {
+        const r = new Rng(97), n = d.length, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(3300), k2 = lp(2600), k3 = lp(420), k4 = lp(900); let a = 0, b = 0, h = 0, e = 0, g = 0.5, w = 0.5, s = 0;
+        for (let i = 0; i < n; i++) { const x = r.f() * 2 - 1, t = i / sr; a += (x - a) * k1; b += (a - b) * k2; h += (b - h) * k3; if (i % 9000 === 0) w = r.f(); g += (w - g) * 0.0004; const q = Math.sin(6.283 * 100 * t); e += ((q > 0.86 ? (q - 0.86) * 5 : 0) - 0.05 - e) * k4; d[i] = (b - h) * (0.86 + 0.28 * g) + e * 0.05; }
+        for (const x of d) s += x * x; s = 0.040 / Math.sqrt(s / n); for (let i = 0; i < n; i++) d[i] *= s;
+      });
       // A train at full speed: the weight of it that rolls on the rails, the air it pushes along, and the joints of the rails, over which every bogie goes with two dull blows
       o.rails = loop(9, (d, sr) => {
         const r = new Rng(71), n = d.length, T = n / sr, lp = f => 1 - Math.exp(-6.283 * f / sr), k1 = lp(120), k2 = lp(38), k3 = lp(1250), k4 = lp(300), k5 = lp(3200); let a = 0, b = 0, h = 0, e = 0, g = 0, y = 0, w = 0.5, m = 0.5, u = 0.5, v = 0.5;

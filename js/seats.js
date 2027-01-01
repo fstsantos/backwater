@@ -22,11 +22,17 @@ BR.module(function (BR) {
   function hung(p, world, f) {
     for (const c of world.chunks.values()) if (c.swings && c.s === p.s && !c.off) for (const o of c.swings) { if (Math.abs(o.th) > 0.35 || Math.hypot(o.x - p.x, o.z - p.z) > 1.7) continue; const high = o.y - o.len - p.y; if (high < 0.15 || high > 0.85) continue; const sn = Math.sin(o.turn), cs = Math.cos(o.turn), k = (p.x - o.x) * sn + (p.z - o.z) * cs > 0 ? 1 : -1; f({ x: o.x + sn * o.len * Math.sin(o.th), z: o.z + cs * o.len * Math.sin(o.th), nx: sn * k, nz: cs * k, on: 'rubber', swing: o, k }); }
   }
+  // The sofas and chairs in the houses
+  function couches(p, f) {
+    const bx = Math.floor(p.x / SIDE), bz = Math.floor(p.z / SIDE), Q = BR.town(bx, bz, p.s) && BR.blockAt(bx, bz, p.s).meadow, X = p.x - bx * SIDE, Z = p.z - bz * SIDE, h = Q && Q.houses && Q.houses.find(h => X > h.x0 && X < h.x1 && Z > h.z0 && Z < h.z1); if (!h) return;
+    const F = BR.streets.frontOf(h, 0, 0), y0 = p.y - p.s * RISE; BR.home.seats(h, (u, v, y, fu, fv, on) => { if (Math.abs(y - y0) > 0.3) return; const a = F.p(u, 0, -v), n = F.v(fu, 0, -fv); if (Math.abs(a[0] - X) < 1.6 && Math.abs(a[2] - Z) < 1.6) f({ x: bx * SIDE + a[0], z: bz * SIDE + a[2], nx: n[0], nz: n[2], on }); });
+  }
+  const loose = (p, world, f) => { hung(p, world, f); couches(p, f); };
   // The seat somebody means who has stopped and looks at it
   function find(p, trains) {
     if (p.seat || !p.onGround || p.swim || p.vault || Math.hypot(p.vx, p.vz) > 0.35 || BR.getLevel() && Math.abs(p.y - p.s * RISE) > 0.2) return null; let best = null, bd = 9; const sx = -Math.sin(p.yaw), sz = -Math.cos(p.yaw);
     if (!BR.getLevel()) mouths(p, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3; if (d < 1.05 && (sx * q.nx + sz * q.nz > 0.2 || (dx * sx + dz * sz) / d > 0.6) && d < bd) { bd = d; best = q; } }); if (best) return best;
-    (BR.getLevel() ? around : hung)(p, BR.getLevel() ? trains : trains.world, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3, k = (dx * sx + dz * sz) / d; if (d > 1.15 || k < 0.5 || dx * q.nx + dz * q.nz > 0.15) return; const v = d - 0.5 * k; if (v < bd) { bd = v; best = q; } });      // not from behind its back
+    (BR.getLevel() ? around : loose)(p, BR.getLevel() ? trains : trains.world, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3, k = (dx * sx + dz * sz) / d; if (d > 1.15 || k < 0.5 || dx * q.nx + dz * q.nz > 0.15) return; const v = d - 0.5 * k; if (v < bd) { bd = v; best = q; } });      // not from behind its back
     return best;
   }
   const where = q => (q.t ? [q.t.x + q.lx, q.t.shown + q.lz] : [q.x, q.z]);
@@ -77,5 +83,5 @@ BR.module(function (BR) {
     if (s.up) { if (s.t >= 1) { p.seat = null; p.balked = true; p.duck = 0; } return; }
     if (s.t >= 1) { const [x, z] = where(s.q); if (Math.hypot(x - p.x, z - p.z) > 0.9) { p.seat = null; return; } p.x = x; p.z = z; if (wants) rise(p); }      // moved away by something else than the train: one no longer sits
   }
-  BR.seats = { find, sit, rise, rest, around };
+  BR.seats = { find, sit, rise, rest, around, couches };
 });

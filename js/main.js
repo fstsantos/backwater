@@ -13,7 +13,7 @@ BR.module(function (BR) {
   const canvas = $('view'); let view, world, player, audio;
   const fail = msg => { $('lead').textContent = msg; $('enterText').textContent = 'Cannot start'; };
   try { view = new BR.View(canvas); } catch (e) { console.error(e); fail('This needs a browser with WebGL 2 turned on. Try a current Chrome, Edge, Firefox or Safari.'); return; }
-  world = new BR.World(view); view.thin = (p, r, y) => world.thin(p, r, y); view.still = world.calm = reduced; audio = BR.Audio ? new BR.Audio(world) : null;
+  world = new BR.World(view); view.thin = (p, r, y) => world.thin(p, r, y); view.still = world.calm = reduced; view.U.uCalm.value = reduced ? 1 : 0; audio = BR.Audio ? new BR.Audio(world) : null;
 
   const game = BR.game = { view, world, opt, time: 0, playing: false, started: false, player: null, audio, frames: 0, manual: false };
 
