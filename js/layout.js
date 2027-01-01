@@ -694,7 +694,7 @@ BR.module(function (BR) {
     for (let q = s; q >= 0; q--) {
       const L = full(bx, bz, q), Y = q * RISE, bin = L.bins[cx + cz * N];
       if (bin) for (const w of bin) {
-        if (lx < w.x0 || lx > w.x1 || lz < w.z0 || lz > w.z1) continue; const fy = Y + climb(w, lx, lz);
+        if (lx < w.x0 || lx > w.x1 || lz < w.z0 || lz > w.z1 || w.perch && y < Y - 0.5) continue; const fy = Y + climb(w, lx, lz);
         if (fy <= y + 0.55) { if (fy > out.y) { out.y = fy; out.edge = w.guard; out.fly = true; out.w = w; out.on = w.stone ? 'stone' : w.on || 'tile'; } } else out.head = Math.min(out.head, w.solid ? -1e9 : fy - w.t);
       }
       const h = L.pit[i] > 1 ? -L.pit[i] : L.h[i];

@@ -14,7 +14,7 @@ BR.module(function (BR) {
     hang(c, list, X, Y, Z) {
       const V = this.world.view; c.tubes = list.map(t => {
         const id = [c.cx, c.cz, c.s, Math.round(t.x * 20), Math.round(t.y * 20), Math.round(t.z * 20)].join(), o = { id, x: X + t.x, y: Y + t.y, z: Z + t.z, s: c.s, nx: Math.sin(t.turn), nz: Math.cos(t.turn), turn: t.turn, list: t.list, seed: t.seed, dark: t.dark, room: t.room, ch: this.kept.has(id) ? this.kept.get(id) : t.ch, c, parts: [] };
-        const add = (geo, mat, order, turn, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.position.set(o.x, o.y, o.z); m.rotation.y = turn; Object.assign(m.userData, { toy: true, own: true, reach }); V.stage.add(m); c.meshes.push(m); o.parts.push(m); return m; };
+        const add = (geo, mat, order, turn, reach) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.position.set(o.x, o.y, o.z); m.rotation.y = turn; Object.assign(m.userData, { toy: true, own: true, reach, deep: t.deep }); V.stage.add(m); c.meshes.push(m); o.parts.push(m); return m; };
         o.glass = add(this.glow(o), V.surface, 0, t.turn, 60); o.pic = add(this.picture(o), V.marks, 1, t.turn, 60); if (t.glow) add(BR.geometry(t.glow), V.marks, 1, 0, 32); this.show(o); return o;
       });
     }

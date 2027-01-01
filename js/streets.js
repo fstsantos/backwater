@@ -60,7 +60,7 @@ BR.module(function (BR) {
       // Some have a cellar, with a way in from outside like a storm shelter: double doors on a slope against the back wall
       { let i = 0; for (let q = 1; q < w; q++) if (Math.abs(mid(q) - (H.flip ? -0.2 : 0.2)) < Math.abs(mid(i) - (H.flip ? -0.2 : 0.2))) i = q; const out = box(yard + dp, yard + dp + 2, a + i, a + i + 1);
         if (rng.chance(0.5) && free(...box(yard + dp, yard + dp + 3, a + i - 1, a + i + 2)) && hollow(...h) && hollow(...out)) { fill(...out, STAIRS); const [p, q, u, o] = out.map(e => e * U); H.cellar = { u: mid(i), x0: p, z0: q, x1: u, z1: o, along: v, wall: v ? (sg > 0 ? p : u) : sg > 0 ? q : o }; cells(...box(yard + dp + 2, yard + dp + 4, a + i, a + i + 1), e => { busy[e] = 1; }); } }
-      M.houses.push(H); solids(L, H, kit, r); const pale = white && more.chance(0.6);
+      M.houses.push(H); const pale = white && more.chance(0.6);
       if (pale) {                                          // white palings round the front garden, open where the path comes in
         const e = 0.07, at_ = (p, u) => (v ? [(kerb + sg * p) * U, u * U] : [u * U, (kerb + sg * p) * U]), run = (p, u, q, w) => fence(...at_(p, u), ...at_(q, w)); cells(...box(0, yard, a, a + w), i => { busy[i] = 1; });
         run(e, a + e, e, a + at - 0.03); run(e, a + at + 1.03, e, a + w - e); run(e, a + e, yard - 0.03, a + e); run(e, a + w - e, yard - 0.03, a + w - e);
@@ -83,6 +83,9 @@ BR.module(function (BR) {
       if (t) { M.flat.push([t[0], t[1], 4.2, 0.68]); M.tower = { x: t[0], z: t[1], y: 0.68, turn: rng.int(4) }; kit.tower(L, M, r); }
       if (w) { M.flat.push([w[0], w[1], 2.2, 0.4]); M.wheel = { x: w[0], z: w[1], y: 0.4 }; kit.round(L, w[0], w[1], 1.75, -9, 1.6); L.props.push({ kind: 'wheel', x: w[0], z: w[1], y: 0.4, r: 0, ringed: false }); }
     }
+
+    // What each cellar was for, and which of them are joined by a tunnel (cellar.js, mine.js); only then is it known where their walls are open
+    BR.home.deal(M, L.bx, L.bz, BR.hash(D.i * 11 + L.s, D.j, seed + 883)); BR.mine.dig(L, M, hollow); for (const H of M.houses) solids(L, H, kit, r);
 
     // Street lamps on the pavement, and the broken line down the middle of the road
     const isRoad = (x, z) => x >= 0 && z >= 0 && x < K && z < K && map[x + z * K] === ROAD, walk = (x, z) => x >= 0 && z >= 0 && x < K && z < K && map[x + z * K] === PAVE;
@@ -131,6 +134,7 @@ BR.module(function (BR) {
         y.casts = ({ bath: [[0, 0, 0.75, 0.33]], pool: [[0, 0, 0.30, 0.98]], grill: [[0, 0, 0.72, 0.27]], kennel: [[0, 0.2, 0.68, 0.40], [0, -0.2, 0.68, 0.40], [0, 0.25, 0.3, 0.42], [0, -0.25, 0.3, 0.42]], table: [[0, 0, 0.68, 0.50], ...seats(y).map(q => [q[0], q[1], 0.42, 0.24])] }[y.kind] || []).map(([a, b, h, q]) => [y.x + (y.v ? b : a), y.z + (y.v ? a : b), y.y + h, q]);
         return true;
       }); M.tubs = M.yards.filter(y => y.kind === 'pool'); }
+    BR.mine.solids(L, M);
   }
 
   // ---- the lie of the land ---------------------------------------------------------------------
@@ -149,8 +153,8 @@ BR.module(function (BR) {
   // The same for somebody dy above the lawn: whoever is well below it is in a cellar
   // The paddling pools: one can jump over the rim, which gives a little under the feet, and stands on their floor. [the pool, how far from its middle]
   const TUB = 0.79, FULL = 0.30; function tub(M, x, z) { if (M.tubs) for (const y of M.tubs) { const d = Math.hypot(x - y.x, z - y.z); if (d < 0.97) return [y, d]; } return null; }
-  function stand(M, x, z, dy, Y, out) { const q = tub(M, x, z); if (q) return q[0].y + (q[1] < TUB ? 0.02 : 0.44); if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } if (M.station && tile(M, x, z) === STATION) return BR.metro.height(M, x, z); return height(M, x, z); }
-  const tread = (M, x, z, dy) => { const t = tile(M, x, z); if (t === LAWN) return tub(M, x, z) ? 'rubber' : null; if (t !== HOUSE || dy <= -0.5) return 'stone'; const H = M.houses.find(h => within(h, x, z)); return H && dy < 1 && boards(H) ? 'stone' : 'carpet'; };
+  function stand(M, x, z, dy, Y, out) { if (dy < -0.5) { const y = BR.mine.under(M, x, z); if (y !== null) { out.head = Math.min(out.head, Y + BR.mine.head); return y; } } const q = tub(M, x, z); if (q) return q[0].y + (q[1] < TUB ? 0.02 : 0.44); if (dy < -0.5 && tile(M, x, z) === HOUSE && below(M, x, z)) { out.head = Math.min(out.head, Y - 0.2); return -DEPTH; } if (M.station && tile(M, x, z) === STATION) return BR.metro.height(M, x, z); return height(M, x, z); }
+  const tread = (M, x, z, dy) => { if (dy < -0.5 && BR.mine.under(M, x, z) !== null) return 'earth'; const t = tile(M, x, z); if (t === LAWN) return tub(M, x, z) ? 'rubber' : null; if (t !== HOUSE || dy <= -0.5) return 'stone'; const H = M.houses.find(h => within(h, x, z)); return H && dy < 1 && boards(H) ? 'stone' : 'carpet'; };
   // Half of the houses have floorboards on the ground floor, shown by texture coordinates 100 m off (see surfFS): of which wood
   function boards(H) { const r = H.rnd * 41.7 % 1; return r < 0.22 ? [0.70, 0.46, 0.27] : r < 0.38 ? [0.44, 0.27, 0.16] : r < 0.50 ? [0.80, 0.64, 0.46] : null; }
 
@@ -229,10 +233,11 @@ BR.module(function (BR) {
     BR.home.solids(H, box, walk); if (H.porch) for (const k of [-1, 1]) { const p = f.p(H.door + k * 1.0, 0, 1.25); kit.round(L, p[0], p[2], 0.07, -0.2, 2.4); }
     { const q = frontage(L.meadow, H); for (const [a, b] of q.beds) box(a, b, -BED, 0, -0.1, 0.45); const top = q.bins.length ? { u0: Math.min(...q.bins.map(b => b[0])) - 0.27, u1: Math.max(...q.bins.map(b => b[0])) + 0.27, v0: q.bins[0][1] - 0.28, v1: q.bins[q.bins.length - 1][1] + 0.28 } : null; if (top) walk(top.u0, top.u1, top.v0, top.v1, { y0: 0.972, y1: 0.972, dir: 0, kind: 'perch', perch: true, solid: true, on: 'bin' }); for (const [u, v] of q.bins) box(u - 0.29, u + 0.29, v - 0.27, v + 0.27, -0.1, 0.65, { perch: area(f, top.u0, top.u1, top.v0, top.v1) }); }   // one can climb onto the bins: two that stand together are one place to stand on
     if (H.cellar) {
-      const c = H.cellar.u, y0 = -DEPTH - 0.3, y1 = -0.2, B = 0.25; box(-W, W, 0, B, y0, y1); box(-W, -W + B, 0, D, y0, y1); box(W - B, W, 0, D, y0, y1); box(-W, c - HATCH, D - B, D, y0, y1); box(c + HATCH, W, D - B, D, y0, y1);
+      const c = H.cellar.u, y0 = -DEPTH - 0.3, y1 = -0.2, B = 0.25, room = BR.home.inside(H).find(R => R.cellar), wall = (side, a, b) => { const m = (H.mouths || []).filter(q => q.side === side && q.c > a && q.c < b).flatMap(q => [q.c - 0.69, q.c + 0.69]), e = [a, ...m, b]; for (let i = 0; i < e.length; i += 2) if (side < 2) box(side ? W - B : -W, side ? W : -W + B, e[i], e[i + 1], y0, y1); else box(e[i], e[i + 1], side > 2 ? D - B : 0, side > 2 ? D : B, y0, y1); }; wall(0, 0, D); wall(1, 0, D); wall(2, -W, W); wall(3, -W, c - HATCH); wall(3, c + HATCH, W);
       for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(c + s * HATCH, c + s * (HATCH + 0.42), D + i * RUN / 4, D + (i + 1) * RUN / 4, y0, slope((i + 0.5) * RUN / 4) + 0.6);
       { const v = he.v + he.s * DEEP / 2; box(he.u - PIER, he.u + PIER, v - 0.3, v + 0.3, y0, y1); }
-      for (const k of [-1, 1]) { const p = f.p(k * W / 3, 0, -D / 2); kit.round(L, p[0], p[2], 0.06, y0, y1); } box(-W + B, -W + B + 0.4, D * 0.2, D * 0.2 + 2.2, y0, y1);
+      for (const k of [-1, 1]) { const p = f.p(k * W / 3, 0, -D / 2); kit.round(L, p[0], p[2], 0.06, y0, y1); } if (room.shelf) box(-W + B, -W + B + 0.4, D * 0.2, D * 0.2 + 2.2, y0, y1);
+      for (const m of room.mouths) for (const k of [-1, 1]) { const e = m.side & 1 ? -1 : 1, o = B + 0.10, p = m.side < 2 ? f.p((m.side ? W : -W) + e * o, 0, -(m.c + k * 0.83)) : f.p(m.c + k * 0.83, 0, -((m.side > 2 ? D : 0) + e * o)); kit.round(L, p[0], p[2], 0.08, y0, y1); }      // the posts before the hole of a tunnel
     }
   }
 
@@ -342,9 +347,9 @@ BR.module(function (BR) {
       }
     }
   }
-  // h: the mesh of what stands in it, toys: what of it does something
-  function house(g, m, H, ox, oz, lamps, h, toys) {
-    const from = [g, h].map(q => [q, q.v, q.ni, q.ns]), tubes = [];
+  // h: the mesh of what stands in it, d: of what there is below, toys: what of it does something
+  function house(g, m, H, ox, oz, lamps, h, d, toys) {
+    const from = [g, h, d].map(q => [q, q.v, q.ni, q.ns]), tubes = [];
     if (!lamplit(H)) lamplight(m, H, lamps, frontOf(H, ox, oz), plan(H));
     const f = frontOf(H, ox, oz), { floors, stairs: st, W, D, hearth: he } = plan(H), TOP = H.top, RIDGE = TOP + PEAK, P = (u, y, v) => f.p(u, y, -v), nU = f.v(1, 0, 0), nV = f.v(0, 0, -1), neg = n => n.map(q => -q), paper = H.rnd < 0.18, wallIn = paper ? [T.PAPER, W1] : [T.PAINT, [[1.0, 0.98, 0.92], [0.93, 0.98, 1.0], [1.0, 0.94, 0.90], [0.95, 1.0, 0.93]][Math.floor(H.rnd * 40) % 4]];
     g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.fine = false; g.shade = 1;
@@ -363,7 +368,7 @@ BR.module(function (BR) {
 
     // Sunlight on something in a room: does the line from there to the sun pass through a window, or the open door?
     const sunny = fl => { const W_ = []; for (const w of fl.walls) if (w.out && (w.along ? sun[2] : sun[0]) * w.out > 0) for (const o of w.ops) W_.push([w.along, w.c, o.a + 0.05, o.b - 0.05, o.y0, Math.min(o.y1 - 0.05, fl.hi === TOP ? fl.hi - 0.72 : 99)]); return (u, y, v) => { for (const [al, c, a, b, y0, y1] of W_) { const k = al ? (c - v) / sun[2] : (c - u) / sun[0]; if (k <= 0) continue; const e = al ? u + sun[0] * k : v + sun[2] * k, q = y + sun[1] * k; if (e > a && e < b && q > y0 && q < y1) return true; } return false; }; };
-    const things = BR.home.inside(H), put = (k, light) => { for (const R of things) if (R.k === k) BR.home.draw(R, { h, m, O: P(0, 0, 0), nU, nV, light, lit: lamplit(H), tubes, zone: Z.MEADOW }); }; h.zone = Z.MEADOW; h.tall = 0; h.span = [0, 30]; h.fine = false; h.shade = 1;
+    const things = BR.home.inside(H), put = (k, light, h_ = h) => { for (const R of things) if (R.k === k) BR.home.draw(R, { h: h_, m, O: P(0, 0, 0), nU, nV, light, lit: lamplit(H), tubes, zone: Z.MEADOW }); }; for (const q of [h, d]) { q.zone = Z.MEADOW; q.tall = 0; q.span = [0, 30]; q.fine = false; q.shade = 1; }
     for (const fl of floors) { const { walls, list } = fl, day = dayOn(list, fl.y, fl.ceil), eave = fl.hi === TOP, WALL = fl.hi, CEIL = fl.ceil, FLOOR = fl.y, once = a => [...new Set(a.map(q => Math.round(q * 1e4) / 1e4))], MU = once(list.flatMap(q => [face0(q.u0, -W) + EDGE, face1(q.u1, W) - EDGE])), MV = once(list.flatMap(q => [face0(q.v0, 0) + EDGE, face1(q.v1, D) - EDGE])), MY = [FLOOR + EDGE, CEIL - EDGE];
     for (const w of walls) for (const side of [-1, 1]) {
       const outer = w.out === side, c = w.c + side * w.t / 2, n = w.along ? (side > 0 ? nV : neg(nV)) : side > 0 ? nU : neg(nU), at = (a, y) => (w.along ? P(a, y, c) : P(c, y, a)), lo = outer ? fl.lo : FLOOR, hi = outer ? WALL : CEIL;
@@ -480,8 +485,9 @@ BR.module(function (BR) {
     }
     if (st) flight(g, st, P, nU, nV, floors[0].ceil);
     if (H.cellar) {                                        // how much of the light on everything down there is that of the bulb, which goes on burning when it gets dark outside: kept where other meshes say from where to where a room reaches
-      const at = [[g, g.v], [h, h.v]], light = cellar(g, m, H, P, nU, nV, W, D), O = P(0, 0, 0); put(-1, light); h.shade = 1;
-      for (const [q, v0] of at) for (let i = v0; i < q.v; i++) { const k = i * 4, x = q.p[i * 3] - O[0], z = q.p[i * 3 + 2] - O[2], a = q.n[k] / 127, c = q.n[k + 2] / 127; q.s[i * 2] = q.c[k + 3] / 255 * light.own(x * nU[0] + z * nU[2], q.p[i * 3 + 1], x * nV[0] + z * nV[2], a * nU[0] + c * nU[2], q.n[k + 1] / 127, a * nV[0] + c * nV[2]); }
+      const at = [[g, g.v], [d, d.v]], light = cellar(g, d, m, H, P, nU, nV, W, D), O = P(0, 0, 0); put(-1, light, d); d.shade = 1;
+      for (const [q, v0] of at) for (let i = v0; i < q.v; i++) { const k = i * 4, x = q.p[i * 3] - O[0], z = q.p[i * 3 + 2] - O[2], a = q.n[k] / 127, c = q.n[k + 2] / 127, own = light.own(x * nU[0] + z * nU[2], q.p[i * 3 + 1], x * nV[0] + z * nV[2], a * nU[0] + c * nU[2], q.n[k + 1] / 127, a * nV[0] + c * nV[2]); q.s[i * 2] = q.c[k + 3] / 255 * own; if (!q.a[k + 1]) for (let e = 0; e < 3; e++) q.c[k + e] = Math.min(255, q.c[k + e] * lerp(1, light.hue[e], own)); }      // and everything takes the colour of the lamp, as far as it is lit by it
+      { const a = P(H.cellar.u, 0, D); toys.push({ kind: 'hatch', x: a[0], z: a[2], nx: nV[0], nz: nV[2] }); }      // from out here one looks in
     }
     // Where pictures used to hang, the wall has kept its colour
     { const r = new Rng(Math.floor(H.rnd * 1e9)), w = floors[floors.length - 1].walls[st ? 6 : 4], lift = floors[floors.length - 1].y - FLOOR, n = nV.map(v => -v); for (let i = 0; i < 2; i++) { const a = r.range(-W + 0.8, W - 0.8), hw = r.range(0.22, 0.42), hh = r.range(0.2, 0.34), y = r.range(1.45, 1.65) + lift; if (w.ops.some(o => a + hw > o.a - 0.15 && a - hw < o.b + 0.15) || (!st && Math.abs(a - he.u) < BREAST + hw + 0.06)) continue; const p = P(a - hw, y - hh, w.c - w.t / 2 - 0.004); mark(m, 'patch', p, nU.map(v => v * 2 * hw), [0, 2 * hh, 0], n, [1.0, 1.0, 1.0], 0.13); } }
@@ -517,7 +523,7 @@ BR.module(function (BR) {
       const q = E(0.9, 1.05, 0.05); g.mat(T.METAL, [1.0, 0.82, 0.45], 0, INDOORS); g.sphere(q[0], q[1], q[2], 0.032, 8); g.fine = false; }
     if (H.porch) { const v = H.d < 2, r = P(H.door, 0, -0.75); g.mat(T.PAINT, WHITE); g.box(r[0], 2.36, r[2], v ? 1.5 : 2.5, 0.14, v ? 2.5 : 1.5, 0, 'b'); g.mat(T.PAINT, WHITE, 0, INDOORS); { const X = v ? 0.75 : 1.25, Y = v ? 1.25 : 0.75; g.quad([r[0] - X, 2.36, r[2] - Y], [r[0] + X, 2.36, r[2] - Y], [r[0] + X, 2.36, r[2] + Y], [r[0] - X, 2.36, r[2] + Y], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [0.62, 0.62, 0.62, 0.62]); } g.mat(T.PAINT, WHITE); for (const s of [-1, 1]) { const p = P(H.door + s, 0, -1.25); g.box(p[0], -0.05, p[2], 0.11, 2.42, 0.11, 0, 'tb'); } }
     // And the light of the sets that are on, over all of it
-    for (const t of tubes) { const q = BR.home.shine(t, { O: P(0, 0, 0), nU, nV, lit: lamplit(H), zone: Z.MEADOW }, from), [fu, fv] = BR.home.way(t.q.a), n = nU.map((v, i) => v * fu + nV[i] * fv), o = t.list[0], R = t.R, a = P(R.u0, 0, R.v0), b = P(R.u1, 0, R.v1); toys.push({ kind: 'tube', x: q.at[0], y: q.at[1], z: q.at[2], turn: Math.atan2(n[0], n[2]), ch: t.ch, seed: t.q.s % 1000 / 1000, dark: !R.cellar && !lamplit(H), room: [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2])], glow: q.mesh, list: t.list.map(e => ({ x: (e.u - o.u) * -fv + (e.v - o.v) * fu, y: e.y - o.y, z: (e.u - o.u) * fu + (e.v - o.v) * fv, w: e.w, h: e.h, b: e.b })) }); }
+    for (const t of tubes) { const q = BR.home.shine(t, { O: P(0, 0, 0), nU, nV, lit: lamplit(H), zone: Z.MEADOW }, from), [fu, fv] = BR.home.way(t.q.a), n = nU.map((v, i) => v * fu + nV[i] * fv), o = t.list[0], R = t.R, a = P(R.u0, 0, R.v0), b = P(R.u1, 0, R.v1); toys.push({ kind: 'tube', x: q.at[0], y: q.at[1], z: q.at[2], turn: Math.atan2(n[0], n[2]), ch: t.ch, seed: t.q.s % 1000 / 1000, dark: !R.cellar && !lamplit(H), deep: !!R.cellar, room: [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[2], b[2])], glow: q.mesh, list: t.list.map(e => ({ x: (e.u - o.u) * -fv + (e.v - o.v) * fu, y: e.y - o.y, z: (e.u - o.u) * fu + (e.v - o.v) * fv, w: e.w, h: e.h, b: e.b })) }); }
   }
 
   // The stairs inside: of wood, the user's wish, unlike all others; with a slim white banister on the open side and round the opening above
@@ -539,10 +545,10 @@ BR.module(function (BR) {
     g.mat(T.PAINT, WHITE); post(st.from + 0.05 * st.m, e, FLOOR, 0.10, 1.0); post(st.open, st.v0, UP, 0.09, 0.98); post(st.to, st.v0, UP, 0.09, 0.98); g.shade = 1; g.within = keep;
   }
 
-  // The cellar: a sloping pair of doors against the back of the house, standing open; wooden steps down between two walls;
-  // and a low room of concrete blocks under the whole house, with a bulb that still burns
-  function cellar(g, m, H, P, nU, nV, W, D) {
-    const c = H.cellar.u, B = 0.25, L = RUN, y0 = -DEPTH, y1 = -0.04, CEM = [0.80, 0.80, 0.78], neg = n => n.map(q => -q), keep = g.within, r = new Rng(Math.floor(H.rnd * 1e9) + 5), foot = v => -DEPTH * (1 - v / L);
+  // The way into the cellar: a sloping pair of doors against the back of the house, standing open, and wooden steps down between two walls.
+  // d: the mesh of what is only seen from below the ground, or from before these doors
+  function cellar(g, d, m, H, P, nU, nV, W, D) {
+    const c = H.cellar.u, B = 0.25, L = RUN, y0 = -DEPTH, CEM = [0.80, 0.80, 0.78], neg = n => n.map(q => -q), keep = g.within, foot = v => -DEPTH * (1 - v / L);
     const Q = (a, b, d, e, n, uv, sh) => g.quad(a, b, d, e, n, uv, sh), dim = (y, v) => clamp(lerp(0.95, 0.20, -y / DEPTH) + 0.15 * v / L, 0.1, 1);
     for (const s of [-1, 1]) {
       const u = c + s * HATCH, o = u + s * 0.17; for (let i = 0; i < 4; i++) {
@@ -560,37 +566,7 @@ BR.module(function (BR) {
     }
     g.within = INDOORS; g.shade = 0.62; { const a = P(c - HATCH, 0, D), b = P(c + HATCH, 0, D + L); S.flight(g, { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y0, y1: 0, dir: towards(nV), solid: true, bed: y0 - 0.05, wood: PLANK }, Z.MEADOW, []); } g.shade = 1;
 
-    // The room. Its light: what falls down the steps, and the bulb
-    const bu = c > 0 ? -W * 0.34 : W * 0.34, bv = D * 0.46, by = -0.36, he = plan(H).hearth, pu = he.u, pv = he.v + he.s * DEEP / 2,
-      // Does the pier under the fireplace stand between (u, v) and a light at (a, b)?
-      behind = (u, v, a, b) => { let t0 = 0, t1 = 0.98; for (const [p, d, l, h] of [[u, a - u, pu - PIER, pu + PIER], [v, b - v, pv - 0.3, pv + 0.3]]) { if (Math.abs(d) < 1e-6) { if (p <= l || p >= h) return 1; continue; } const q = (l - p) / d, r = (h - p) / d; t0 = Math.max(t0, Math.min(q, r)); t1 = Math.min(t1, Math.max(q, r)); } return t1 - t0 > 0.02 ? 0.12 : 1; },
-      close = d => 1 - 0.38 * Math.exp(-Math.max(d, 0) / 0.32), glow = (u, y, v, nu, ny, nv, part) => {
-      let s = 0.035, other = 0; { const du = c - u, dy = -0.75 - y, dv = D + 0.4 - v, r2 = du * du + dy * dy + dv * dv + 0.4, q = Math.sqrt(r2); s += 3.0 * behind(u + nu * 0.03, v + nv * 0.03, c, D + 0.4) * Math.max(0, (nu * du + ny * dy + nv * dv) / q) * (0.10 + Math.max(0, dv / q)) / r2 * 0.75; other = s - 0.02; }
-      { const du = bu - u, dy = by - y, dv = bv - v, r2 = du * du + dy * dy + dv * dv + 0.25, q = Math.sqrt(r2); s += 0.70 * behind(u + nu * 0.03, v + nv * 0.03, bu, bv) * (0.10 + 0.90 * Math.max(0, (nu * du + ny * dy + nv * dv) / q)) / r2; }
-      if (part) return 1 - other / s; if (Math.abs(nu) < 0.5) s *= close(u - u0) * close(u1 - u); if (Math.abs(nv) < 0.5) s *= close(v - v0) * close(v1 - v); if (Math.abs(ny) < 0.5) s *= close(y - y0) * close(y1 - y); return Math.min(1, s);
-    };
-    const pane = (at, n, a0, a1, b0, b1, sh, step) => { const na = Math.max(1, Math.ceil((a1 - a0) / step - 0.01)), nb = Math.max(1, Math.ceil((b1 - b0) / step - 0.01)); for (let j = 0; j < nb; j++) for (let i = 0; i < na; i++) { const p = lerp(a0, a1, i / na), q = lerp(a0, a1, (i + 1) / na), u = lerp(b0, b1, j / nb), s = lerp(b0, b1, (j + 1) / nb); Q(at(p, u), at(q, u), at(q, s), at(p, s), n, [[p, u], [q, u], [q, s], [p, s]], [sh(p, u), sh(q, u), sh(q, s), sh(p, s)]); } };
-    const u0 = B - W, u1 = W - B, v0 = B, v1 = D - B; g.mat(T.BLOCK, [0.74, 0.74, 0.73]);
-    pane((a, y) => P(a, y, v0), nV, u0, u1, y0, y1, (a, y) => glow(a, y, v0, 0, 0, 1), 0.8); for (const [a, b] of [[u0, c - HATCH], [c + HATCH, u1]]) pane((q, y) => P(q, y, v1), neg(nV), a, b, y0, y1, (q, y) => glow(q, y, v1, 0, 0, -1), 0.8);
-    pane((a, y) => P(u0, y, a), nU, v0, v1, y0, y1, (a, y) => glow(u0, y, a, 1, 0, 0), 0.8); pane((a, y) => P(u1, y, a), neg(nU), v0, v1, y0, y1, (a, y) => glow(u1, y, a, -1, 0, 0), 0.8);
-    g.mat(T.STONE, [0.72, 0.72, 0.71]); for (const s of [-1, 1]) pane((a, y) => P(c + s * HATCH, y, a), nU.map(v => -v * s), v1, D, y0, y1, () => 0.34, 9); pane((a, b) => P(a, y1, b), [0, -1, 0], c - HATCH, c + HATCH, v1, D, () => 0.3, 9);
-    pane((a, b) => P(a, y0, b), [0, 1, 0], u0, u1, v0, v1, (a, b) => glow(a, y0, b, 0, 1, 0), 0.6); pane((a, b) => P(a, y0, b), [0, 1, 0], c - HATCH, c + HATCH, v1, D, () => 0.42, 9);
-    g.mat(T.WOOD, [0.52, 0.36, 0.23]); pane((b, a) => P(a, y1, b - 100), [0, -1, 0], v0 + 100, v1 + 100, u0, u1, (b, a) => glow(a, y1, b - 100, 0, -1, 0) * 0.8 + 0.02, 0.9);   // the boards of the floor above, and the beams that carry them
-    g.mat(T.WOOD, [0.60, 0.42, 0.27]); for (let v = v0 + 0.5; v < v1 - 0.2; v += 0.9) for (const [n, at] of [[[0, -1, 0], (a, b) => P(a, y1 - 0.16, v + b)], [neg(nV), (a, b) => P(a, y1 - 0.08 + (b - 0.045) * 1.78, v)], [nV, (a, b) => P(a, y1 - 0.08 + (b - 0.045) * 1.78, v + 0.09)]]) pane(at, n, u0, u1, 0, 0.09, a => glow(a, y1 - 0.12, v, 0, -0.7, n[1] ? 0 : (n === nV ? 0.7 : -0.7)) + 0.03, 1.4);
-    const all = (u, y, v) => { let m = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) m = Math.max(m, glow(u + a * 0.06, y, v + b * 0.06, a, 0, b)); return Math.min(1, 0.04 + 0.85 * m); };   // the light on something small
-    for (const k of [-1, 1]) { const p = P(k * W / 3, 0, D / 2); g.shade = all(k * W / 3, -1.2, D / 2); g.mat(T.PAINT, [0.42, 0.13, 0.09]); g.lathe(p[0], p[2], [[0.09, y0], [0.09, y0 + 0.02], [0.05, y0 + 0.03], [0.05, y1 - 0.18], [0.09, y1 - 0.17], [0.09, y1 - 0.15]], 14); } g.shade = 1;
-    // What the fireplace above stands on: a pier of bricks with a little iron door for the ashes
-    { g.mat(T.STONE, [0.60, 0.30, 0.22]); const far = 500; for (const k of [-1, 1]) { pane((a, y) => P(pu + a - far, y, pv + k * 0.3), nV.map(q => q * k), far - PIER, far + PIER, y0, y1, (a, y) => glow(pu + a - far, y, pv + k * 0.3, 0, 0, k), 0.5); pane((a, y) => P(pu + k * PIER, y, pv + a - far), nU.map(q => q * k), far - 0.3, far + 0.3, y0, y1, (a, y) => glow(pu + k * PIER, y, pv + a - far, k, 0, 0), 0.6); }
-      const k = pv > bv ? -1 : 1, p = P(pu, 0, pv + k * 0.3), F = S.frame(p[0], p[2], nV[0] * k, nV[2] * k); g.shade = all(pu, y0 + 0.5, pv + k * 0.36); g.mat(T.METAL, [0.16, 0.16, 0.17]); S.bar(g, F, -0.13, 0.13, y0 + 0.36, y0 + 0.60, 0, 0.018); g.fine = true; S.bar(g, F, -0.10, 0.10, y0 + 0.39, y0 + 0.57, 0.018, 0.028); S.bar(g, F, 0.075, 0.09, y0 + 0.45, y0 + 0.51, 0.028, 0.055); g.fine = false; g.shade = 1; }
-    // A water pipe under the beams, down along the wall
-    { const v = v0 + 0.16, y = y1 - 0.25; g.mat(T.METAL, [0.52, 0.34, 0.24]); g.shade = 0.5 * all((u0 + u1) / 2, y, v) + 0.05; g.tube([P(u0, y, v), P(u1 - 0.34, y, v), P(u1 - 0.30, y - 0.04, v), P(u1 - 0.30, y0, v)], 0.017, 7); g.fine = true; for (const u of [u0 + 1.2, (u0 + u1) / 2, u1 - 1.2]) g.tube([P(u - 0.03, y, v), P(u + 0.03, y, v)], 0.025, 8); g.fine = false; g.shade = 1; }
-    // shelves along one wall, with what somebody put by
-    const sv = D * 0.2, su = u0 + 0.19, turn = H.d < 2 ? 0 : Math.PI / 2; g.mat(T.WOOD, [0.56, 0.40, 0.26]); for (const h of [0.35, 0.85, 1.35]) { const p = P(su, 0, sv + 1.1); g.shade = 0.55 * all(su + 0.2, y0 + h, sv + 1.1) + 0.02; g.box(p[0], y0 + h, p[2], 2.2, 0.035, 0.36, turn); } g.mat(T.PAINT, [0.50, 0.36, 0.24]); for (const e of [0.02, 1.1, 2.18]) { const p = P(u0 + 0.35, 0, sv + e); g.shade = all(u0 + 0.4, y0 + 0.9, sv + e); g.box(p[0], y0, p[2], 0.05, 1.62, 0.05); }
-    g.fine = true; for (const h of [0.385, 0.885, 1.385]) for (let e = 0.2; e < 2.05; e += 0.17) if (r.chance(0.42)) { const u = u0 + 0.12 + r.f() * 0.12, p = P(u, 0, sv + e), a = 0.045 + r.f() * 0.015, b = 0.12 + r.f() * 0.07; g.shade = 0.75 * all(u + 0.1, y0 + h + 0.08, sv + e); g.mat(T.PAINT, r.pick([[0.46, 0.06, 0.03], [0.62, 0.32, 0.06], [0.16, 0.22, 0.06], [0.50, 0.46, 0.36]])); g.lathe(p[0], p[2], [[a, y0 + h], [a * 1.02, y0 + h + b * 0.5], [a, y0 + h + b], [a * 0.8, y0 + h + b + 0.012]], 10, { smooth: true }); g.mat(T.METAL, [0.55, 0.52, 0.46]); g.lathe(p[0], p[2], [[a * 0.86, y0 + h + b + 0.010], [a * 0.86, y0 + h + b + 0.032], [0, y0 + h + b + 0.034]], 10); } g.fine = false; g.shade = 1;
-    { const p = P(bu, 0, bv); g.mat(T.PAINT, [0.10, 0.09, 0.08]); g.tube([[p[0], y1, p[2]], [p[0], by + 0.10, p[2]]], 0.007, 5); g.lathe(p[0], p[2], [[0.022, by + 0.04], [0.026, by + 0.10], [0.012, by + 0.11]], 8); g.within = 0; g.mat(T.PAINT, [1.2, 0.84, 0.44], 6.5); g.sphere(p[0], by, p[2], 0.042, 12); }
-    g.within = keep; const write = (id, u, v, n, y, w, h) => { const p = P(u, 0, v), F = S.frame(p[0], p[2], n[0], n[2]); mark(m, id, F.p(-w / 2, y0 + y, 0.006), F.v(w, 0, 0), [0, h, 0], F.n, [0.05, 0.05, 0.05], 0); };   // left to right for whoever faces the wall
-    if (r.chance(0.6)) write('tally', r.range(u0 + 1.4, u1 - 1.4), v0, nV, 1.05, 0.62, 0.62); if (r.chance(0.4)) { const id = r.pick(['stay', 'they', 'asmHalt', 'asmKey', 'wakeA']), k = id.startsWith('asm') ? 0.25 : 0.5; write(id, u1, r.range(v0 + 1.4, v1 - 1.4), neg(nU), 0.95, 1.3, 1.3 * k); }
-    return Object.assign((u, y, v, nu, ny, nv) => Math.min(1, 0.03 + 0.92 * glow(u, y, v, nu, ny, nv)), { own: (...p) => glow(...p, true) });
+    g.within = keep; return BR.home.room(g, d, m, H, P, nU, nV, W, D, BR.home.inside(H).find(R => R.cellar));      // the room itself: cellar.js
   }
 
   // What stands behind a house. a: along the house, b: away from it, y: above the lawn
@@ -716,10 +692,11 @@ BR.module(function (BR) {
   }
 
   // Everything that belongs to one chunk, by where its middle is
-  function build(g, m, M, ox, oz, toys, home) {
+  function build(g, m, M, ox, oz, toys, home, deep) {
     const C = SIDE / 2, own = (x, z) => x >= ox && z >= oz && x < ox + C && z < oz + C; g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30];
     if (M.station && own((M.station.x0 + M.station.x1) / 2, (M.station.z0 + M.station.z1) / 2)) { BR.metro.entrance(g, m, M.station, ox, oz, toys); g.zone = m.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; }
-    for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz, M.posts.map(p => [p.x + p.nx * 1.38 - ox, p.z + p.nz * 1.38 - oz]), home, toys); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
+    for (const h of M.houses) if (own((h.x0 + h.x1) / 2, (h.z0 + h.z1) / 2)) { house(g, m, h, ox, oz, M.posts.map(p => [p.x + p.nx * 1.38 - ox, p.z + p.nz * 1.38 - oz]), home, deep, toys); g.zone = Z.MEADOW; g.tall = 0; g.span = [0, 30]; g.shade = 1; creeper(g, M, h, ox, oz); }
+    BR.mine.build(deep, m, M, ox, oz, own);
     for (const [x, z, v] of M.lines) if (own(x, z)) { const a = v ? [x - ox - 0.95, -KERB + 0.006, z - oz - 0.065] : [x - ox - 0.065, -KERB + 0.006, z - oz - 0.95]; mark(m, 'patch', a, v ? [1.9, 0, 0] : [0.13, 0, 0], v ? [0, 0, 0.13] : [0, 0, 1.9], [0, 1, 0], [1.0, 0.96, 0.80], 4.2); }
     g.zone = Z.MEADOW;
     // What years of road works leave: iron covers, a grating in the gutter, a mended piece, tar poured into cracks. Beside some of the dashes down the middle
@@ -841,5 +818,5 @@ BR.module(function (BR) {
     const t = tile(M, x, z); if (t === HOUSE) { const H = M.houses.find(h => within(h, x, z)); return [0, H && lamplit(H) ? 1 : 0]; } if (t === WELL) return [0, 0]; if (t === STATION) return [0, 0.6];
     let l = 0; for (const p of posts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < 200) l += 92 / Math.pow(d + 20.4, 1.5) * smooth(200, 90, d); } return [1, Math.min(1, l)];
   }
-  BR.streets = { SIZE: { FLOOR, UP, DEPTH, OUT, IN, BREAST, DEEP, HATCH }, leaves, sheltered, lamplit: (M, x, z) => { const H = M.houses.find(h => within(h, x, z)); return !!H && lamplit(H); }, tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE || tile(M, x, z) === STATION };
+  BR.streets = { SIZE: { FLOOR, UP, DEPTH, OUT, IN, BREAST, DEEP, HATCH, PIER }, leaves, sheltered, lamplit: (M, x, z) => { const H = M.houses.find(h => within(h, x, z)); return !!H && lamplit(H); }, tub: (M, x, z) => { const q = tub(M, x, z); return q && q[1] < TUB ? { x: q[0].x, z: q[0].z, top: q[0].y + FULL } : null; }, plan, dress, ivy, creeper, frontage, frontOf, paved: (M, x, z) => tile(M, x, z) !== LAWN, height, stand, tread, shadow, ground, build, indoors: (M, x, z) => tile(M, x, z) === HOUSE || tile(M, x, z) === STATION };
 }, true);

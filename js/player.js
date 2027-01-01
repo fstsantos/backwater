@@ -124,7 +124,7 @@ BR.module(function (BR) {
     }
     climb(q) { const dx = q.x - this.x, dz = q.z - this.z, l = Math.hypot(dx, dz) || 0.01; this.vault = { dx: dx / l, dz: dz / l, v: clamp(l * 2.8, 1.2, 2.6), left: l, top: q.y + 0.03, t: 0, up: true, on: q.on, roof: q.roof }; this.events.push([q.on, 0.5]); this.onGround = false; this.air = 9; }
     // Height of the water where you are (still, without its swell), or far below when there is none under you. tub: it is that of a paddling pool
-    sea(floor) { const v = BR.seaAt(this.x, this.z, this.s); this.tub = v === null ? BR.tubAt(this.x, this.z, this.s) : null; const top = v !== null ? this.s * RISE + v : this.tub ? this.tub.top : -1e6; return floor < top ? top : -1e6; }
+    sea(floor) { const v = BR.seaAt(this.x, this.z, this.s); this.tub = v === null && this.y > this.s * RISE - 0.6 ? BR.tubAt(this.x, this.z, this.s) : null; const top = v !== null ? this.s * RISE + v : this.tub ? this.tub.top : -1e6; return floor < top ? top : -1e6; }
     // How high the swell lifts it right now
     lift(x, z, t) { const r = BR.roomAt(Math.floor(x / CELL), Math.floor(z / CELL), this.s); return BR.swell(x, z, t % 3600) * PLACES[r.theme].swell; }
 

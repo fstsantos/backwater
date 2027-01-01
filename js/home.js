@@ -1,11 +1,11 @@
 /* What has been left behind in the houses of the neighbourhood and in their cellars: old sofas, television sets that nobody has switched
    off and that receive nothing but snow, beds, boxes, a kitchen, a bicycle without its wheel. Here it is decided what stands where in a
-   house; streets.js asks for it, because it is in the way of the legs. furniture.js gives it its shape, tubes.js sees to the sets.
+   house; streets.js asks for it, because it is in the way of the legs. furniture.js gives it its shape, tubes.js sees to the sets, cellar.js
+   has what is below.
    Plan of a house: u along its front, v from the front to the back, see streets.js. A thing looks towards (sin a, -cos a) in it */
 'use strict';
 BR.module(function (BR) {
-  const { Rng, clamp, lerp } = BR, H_ = BR.streets, { DEPTH, OUT, IN, BREAST, DEEP, HATCH } = H_.SIZE;
-  const B = 0.25;                                          // how thick the walls of a cellar are
+  const { Rng, clamp, lerp } = BR, H_ = BR.streets, { OUT, IN, BREAST, DEEP } = H_.SIZE;
   const way = a => [Math.sin(a), -Math.cos(a)], SIDES = [Math.PI / 2, -Math.PI / 2, Math.PI, 0];      // how something looks that stands with its back to the wall on side 0 (least u), 1 (most u), 2 (least v), 3 (most v)
 
   // ---- what stands where -----------------------------------------------------------------------
@@ -110,18 +110,6 @@ BR.module(function (BR) {
     },
   };
 
-  // The cellar: somebody has made himself at home in front of a set down there; or washed, or built something; and what nobody wanted upstairs stands along the walls
-  function below(H, P, r) {
-    const { W, D } = P, c = H.cellar.u, he = P.hearth, pv = he.v + he.s * DEEP / 2, R = { cellar: true, k: -1, y: -DEPTH, lid: -0.20, u0: B - W, u1: W - B, v0: B, v1: D - B, ways: [], wins: [], no: [], things: [], hung: [], goals: [[c, D - B - 0.45]] };
-    R.strip = (side, a, b, deep) => (side < 2 ? [side ? R.u1 - deep : R.u0, side ? R.u1 : R.u0 + deep, a, b] : [a, b, side > 2 ? R.v1 - deep : R.v0, side > 2 ? R.v1 : R.v0 + deep]); R.solid = [[he.u - 0.5, he.u + 0.5, pv - 0.3, pv + 0.3], [B - W, B - W + 0.42, D * 0.2, D * 0.2 + 2.2], ...[-1, 1].map(k => [k * W / 3 - 0.06, k * W / 3 + 0.06, D / 2 - 0.06, D / 2 + 0.06])]; for (const b of R.solid) R.no.push(b.map((v, i) => v + (i & 1 ? 0.10 : -0.10))); R.no.push([B - W, B - W + 0.95, D * 0.2 + 0.3, D * 0.2 + 1.9], [c - HATCH - 0.15, c + HATCH + 0.15, D - B - 1.5, D], [R.u1 - 0.42, R.u1, R.v0, R.v0 + 0.3]); R.goals.push([B - W + 1.0, D * 0.2 + 1.1]);
-    const mode = r.weighted([['den', 9], ['wall', 2], ['none', 4]]);
-    if (mode === 'den') watch(R, r, { t: r.pick([0, 1, 1, 2]) }); else if (mode === 'wall') { const q = against(R, r, 'sets', 1.75, 0.55, 1.45, { on: 1 }, e => Math.abs(way(e.a)[1])); if (q) { const [fu, fv] = way(q.a); put(R, { kind: 'chair', a: q.a + Math.PI, u: q.u + fu * 1.9, v: q.v + fv * 1.9, w: 0.44, d: 0.46, h: 0.9, t: r.int(3), s: r.int(1e9) }); } }
-    for (const q of R.things) if (q.kind === 'tv' && !q.on) q.on = 1;      // down here it is always on
-    if (r.chance(0.7)) against(R, r, 'boiler', 0.62, 0.62, 1.70, {}, q => corner(R, q)); if (r.chance(0.55)) { const a = against(R, r, 'washer', 0.66, 0.66, 1.05); if (a && r.chance(0.6)) { const [fu, fv] = way(a.a), e = r.chance(0.5) ? 1 : -1; put(R, { kind: 'dryer', a: a.a, u: a.u - fv * 0.70 * e, v: a.v + fu * 0.70 * e, w: 0.66, d: 0.66, h: 1.05, s: r.int(1e9) }); } }
-    if (r.chance(0.5)) against(R, r, 'bench', 1.55, 0.58, 0.90); if (r.chance(0.5)) against(R, r, 'bicycle', 1.65, 0.50, 0.95); if (r.chance(0.35)) against(R, r, 'upright', 1.35, 0.42, 1.70); for (let i = 0, n = 1 + r.int(3); i < n; i++) against(R, r, 'cartons', r.range(0.8, 1.2), 0.62, 0.95, {}, q => corner(R, q)); if (r.chance(0.5)) against(R, r, 'cans', 0.70, 0.40, 0.40); if (r.chance(0.35)) against(R, r, 'roll', 2.0, 0.30, 0.28); if (r.chance(0.35)) against(R, r, 'ladder', 0.50, 0.40, 1.70); if (r.chance(0.4)) put(R, Object.assign({ kind: 'sheet', a: r.pick(SIDES), u: r.range(R.u0 + 1, R.u1 - 1), v: r.range(R.v0 + 1, R.v1 - 1), s: r.int(1e9) }, couch(1)));
-    R.bulbs = r.chance(0.45) ? r.int(1e9) + 1 : 0; R.damp = r.int(1e9); return R;
-  }
-
   const known = new WeakMap();
   // Everything in one house: a list of rooms, each with what stands in it (things) and hangs on its walls (hung)
   function inside(H) {
@@ -133,7 +121,7 @@ BR.module(function (BR) {
       else if (R.k === 0 && R.v0 < 0.5) ROOM.living(R, d); else if (R.k === 0) ROOM[d.weighted([['dining', 4], ['bed', P.stairs ? 1 : 5], ['store', 3], ['living', size > 11 ? 2 : 0]])](R, d); else { const k = !child && d.chance(0.4) ? 'child' : d.weighted([['bed', 6], ['store', 2]]); child = child || k === 'child'; ROOM[k](R, d); }
       open(R); for (const q of R.hung) if (q.kind === 'curtain') { const b = R.strip(q.side, q.c - q.w / 2 - 0.3, q.c + q.w / 2 + 0.3, 0.14); q.short = R.things.some(e => !e.flat && e.h > 0.3 && meet(b, ground(e))); }      // no longer than to the sill where something stands below
     }
-    if (H.cellar) { const R = below(H, P, new Rng(Math.floor(H.rnd * 1e9) + 4900)); open(R); o.push(R); }
+    if (H.cellar) { const R = home.below(H, P, new Rng(Math.floor(H.rnd * 1e9) + 4900)); open(R); o.push(R); }      // cellar.js
     for (const R of o) for (const q of R.things) q.room = R; known.set(H, o); return o;
   }
 
@@ -142,5 +130,5 @@ BR.module(function (BR) {
   // The places one can sit on, in the plan: f(u, v, y, towards u, v, what it sounds like)
   function seats(H, f) { for (const R of inside(H)) for (const q of R.things) { if (q.kind !== 'couch' && !(q.kind === 'chair' && !q.down)) continue; const [fu, fv] = way(q.a), z = q.kind === 'couch' ? q.d / 2 - 0.34 : 0.04; for (let i = 0; i < (q.n || 1); i++) { const x = ((q.n || 1) - 1) / 2 * -0.60 + i * 0.60; f(q.u - fv * x + fu * z, q.v + fu * x + fv * z, q.y, fu, fv, q.kind === 'couch' ? 'carpet' : 'wood', q); } } }
 
-  BR.home = { inside, solids, seats, ground, way, SIDES, SETS };
+  const home = BR.home = { inside, solids, seats, ground, meet, way, SIDES, SETS, kit: { watch, against, put, corner, couch, hang, clutter } };
 }, true);

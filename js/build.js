@@ -206,7 +206,7 @@ BR.module(function (BR) {
 
   // ---- the chunk -------------------------------------------------------------------------------
   BR.buildChunk = function* (cx, cz, s) {
-    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), q_ = new Geo(64), home = new Geo(64), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
+    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), q_ = new Geo(64), home = new Geo(64), deep = new Geo(64), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
     const caps = K.pillars.filter(p => p.kind === 'mushroom').map(p => ({ x: p.x - ox, z: p.z - oz }));
 
     // Walls
@@ -403,7 +403,7 @@ BR.module(function (BR) {
         }
         if (p.kind === 'bear') blot(m, p.x, 0, p.z, 1.5, 1.5, 0.28); }
     }
-    if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys, home); m.zone = 0; }
+    if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys, home, deep); m.zone = 0; }
     if (K.garage) BR.garage.build(g, m, L, ox, oz, toys); if (K.left) BR.left.build(g, m, K, ox, oz);
     if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.gates) BR.metro.gates(g, m, L, ox, oz, toys);
     if (K.bureau) BR.bureau.build(g, m, L, ox, oz, toys); else if (K.totems) BR.bureau.lonely(g, m, L, ox, oz);
@@ -431,6 +431,6 @@ BR.module(function (BR) {
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
       const r = room(x, z); if (!r.well) continue; const back = (r.ax ? L.oz + z - r.z0 : L.ox + x - r.x0) === (r.flip ? 0 : 1); cells[(x + z * N) * 4 + 3] = 101 + (r.ax ? 1 : 0) + (r.flip ? 2 : 0) + (back ? 4 : 0) + (r.last ? 8 : 0);
     }
-    return { mesh: g.done(), home: home.v ? home.done() : null, marks: m.v ? m.done() : null, pits: q_.v ? q_.done() : null, toys, bed, cells, water };
+    return { mesh: g.done(), home: home.v ? home.done() : null, deep: deep.v ? deep.done() : null, marks: m.v ? m.done() : null, pits: q_.v ? q_.done() : null, toys, bed, cells, water };
   };
 }, true);
