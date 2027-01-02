@@ -18,8 +18,8 @@ BR.module(function (BR) {
   BR.PASS = [1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1];      // can the maze rely on walking through it?
   const PASS = BR.PASS;
 
-  let seed = 1, level = 0; const caches = [];              // level: 0 the building, 1 the public offices (bureau.js), which have no end either and nothing else in them, 2 the metro (metro.js), which is one line that comes back to where it began
-  const cache = max => { const all = [new Map(), new Map(), new Map()]; caches.push(...all); return { get: k => all[level].get(k), set: (k, v) => { const m = all[level]; m.set(k, v); if (m.size > max) m.delete(m.keys().next().value); return v; } }; };      // what is known of each level is kept apart, so that two of them can be asked about in turn
+  let seed = 1, level = 0; const caches = [];              // level: 0 the building, 1 the public offices (bureau.js), which have no end either and nothing else in them, 2 the metro (metro.js), which is one line that comes back to where it began, 3 the bus terminal (terminal.js), which does so too
+  const cache = max => { const all = [new Map(), new Map(), new Map(), new Map()]; caches.push(...all); return { get: k => all[level].get(k), set: (k, v) => { const m = all[level]; m.set(k, v); if (m.size > max) m.delete(m.keys().next().value); return v; } }; };      // what is known of each level is kept apart, so that two of them can be asked about in turn
   const planCache = cache(220), baseCache = cache(900), borderCache = cache(2600), fullCache = cache(700), shineCache = cache(400), viewCache = cache(1200), regionCache = cache(4000), miscCache = cache(900);
   const key = (x, z, s) => (x * 73856093 + z) * 8 + s;   // unique for any realistic walk
   BR.setSeed = function (v, l) { if (seed !== v >>> 0) { seed = v >>> 0; for (const m of caches) m.clear(); } level = l || 0; };
@@ -100,7 +100,7 @@ BR.module(function (BR) {
     }
     return hash01(bx, bz, seed + 77 + s) < 0.055;
   }
-  const themeAt = (bx, bz, s) => { if (level) return level > 1 ? Z.METRO : Z.BUREAU; if (garage(bx, bz, s)) return Z.GARAGE; const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
+  const themeAt = (bx, bz, s) => { if (level) return [0, Z.BUREAU, Z.METRO, Z.TERMINAL][level]; if (garage(bx, bz, s)) return Z.GARAGE; const D = region(bx, bz, s); return !D.pool ? (outside(bx, bz, s) ? Z.MEADOW : Z.YELLOW) : D.world === Z.SEA && s === 2 ? Z.FLOOD : D.world; };
   BR.themeAt = themeAt; BR.outsideAt = (x, z, s) => outside(x, z, s);
   const dead = (bx, bz, s) => (s === 1 && themeAt(bx, bz, 1) === Z.SEA) || aloft(bx, bz, s);   // nothing but air above the sea, and above a neighbourhood
 
@@ -527,7 +527,7 @@ BR.module(function (BR) {
 
   // ---- one storey ------------------------------------------------------------------------------
   function base(bx, bz, s) {
-    const k = key(bx, bz, s); let L = baseCache.get(k); if (L) return L; if (level > 1) return baseCache.set(k, BR.metro.base(bx, bz, s));
+    const k = key(bx, bz, s); let L = baseCache.get(k); if (L) return L; if (level > 1) return baseCache.set(k, (level > 2 ? BR.terminal : BR.metro).base(bx, bz, s));
     const P = plan(bx, bz), S = P.st[s], above = P.st[s + 1], below = P.st[s - 1], rng = new Rng(hash(bx, bz, seed + 300 + s));
     L = {
       bx, bz, s, gx: bx * N, gz: bz * N, rooms: S.rooms, cell: S.cell, cv: S.cv, cel: new Float32Array(N * N),
@@ -722,7 +722,7 @@ BR.module(function (BR) {
     }
     return null;
   };
-  // In the metro most of the plan is solid ground: chunks of it need not be built
+  // In the metro and round the terminal most of the plan is solid ground: chunks of it need not be built
   BR.vacant = (cx, cz, s) => { if (level < 2) return false; if (cx < 0 || cx > 1) return true; const V = BR.layout(cx, cz, s); return V.cell.every(i => V.rooms[i].rock); };
   BR.NS = C * SUB; BR.BLOCK = N; BR.SIDE = SIDE;          // per chunk, for everyone else; cells and metres per block
 }, true);

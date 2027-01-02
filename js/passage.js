@@ -17,64 +17,79 @@ BR.module(function (BR) {
   const DOOR = 0.905, HIGH = 2.24, BUILD = 21, DROP = 32, R = 0.27, WIDE = Math.PI * 0.53;                            // the same for a pair of doors, how high they are, how far the leaves turn
 
   BR.Passage = class {
-    constructor(world) { this.world = world; this.view = world.view; this.at = this.last = this.next = null; this.ready = false; this.t = 0; this.idle = 0; this.todo = null; this.lids = this.mask = null; this.gap = 0; BR.hatch = (...a) => this.hatch(...a); }
+    constructor(world) { this.world = world; this.view = world.view; this.at = this.last = this.next = null; this.ready = false; this.t = 0; this.idle = 0; this.todo = {}; this.lids = this.mask = null; this.gap = 0; BR.hatch = (...a) => this.hatch(...a); }
     clear() { this.leaf(0); this.at = this.last = this.next = null; this.t = 0; this.ready = false; this.gap = 0; this.view.annex = null; if (this.lids) for (const m of this.lids) m.visible = false; if (this.mask) this.mask.visible = false; }
 
     // ---- where -----------------------------------------------------------------------------------
     // How the two levels lie to each other at station st: q its entrance in the street, z0 where the station begins in the metro
-    join(st, q, z0) { return { key: 'stairs' + st.i, st, lv: 0, town: true, s: st.s, ms: st.up, x: st.bx * SIDE + q.x - q.nx * M.FLAT, z: st.bz * SIDE + q.z - q.nz * M.FLAT, y: st.s * RISE + M.FLOOR, nx: q.nx, nz: q.nz, turn: Math.atan2(q.nx, q.nz), mx: M.MID, my: st.up * RISE, mz: z0 + (40 + 3 * st.E) * CELL, mnx: 0, mnz: 1, w: GATE, lo: -0.7, hi: 3.4 }; }
+    join(st, q, z0) { return { key: 'stairs' + st.i, st, in: 2, lv: 0, town: true, s: st.s, ms: st.up, x: st.bx * SIDE + q.x - q.nx * M.FLAT, z: st.bz * SIDE + q.z - q.nz * M.FLAT, y: st.s * RISE + M.FLOOR, nx: q.nx, nz: q.nz, turn: Math.atan2(q.nx, q.nz), mx: M.MID, my: st.up * RISE, mz: z0 + (40 + 3 * st.E) * CELL, mnx: 0, mnz: 1, w: GATE, lo: -0.7, hi: 3.4 }; }
     // And at a pair of doors: g the gate in block bx, bz on storey s of level lv, z the place in the metro nearest to which its other side is meant
     pair(g, lv, bx, bz, s, z) {
-      const k = g.kind === 'free' ? 0.40 : 0, q = g.any ? M.service(g.any) : null, st = q ? q.st : M.ring().list[g.st], z0 = M.middle(st, z) - 1.5 * SIDE, far = q ? (q.end ? 1 : -1) : 1, a = { key: [lv, bx, bz, s, g.x.toFixed(1), g.z.toFixed(1)].join(), door: true, any: !!q, g, st, lv, s, ms: q ? 0 : st.up, x: bx * SIDE + g.x + g.nx * k, z: bz * SIDE + g.z + g.nz * k, y: s * RISE + (g.y || 0), nx: g.nx, nz: g.nz, mx: M.MID + (q ? q.side * M.SERVE : 0), my: q ? 0 : st.up * RISE, mz: z0 + (q ? (q.end ? 48 * CELL - M.PIER : M.PIER) : 40 * CELL - HALF), mnx: 0, mnz: far, w: DOOR, lo: 0, hi: HIGH };
+      if (g.to) return this.portal(g, lv, bx, bz, s, z);
+      const k = g.kind === 'free' ? 0.40 : 0, q = g.any ? M.service(g.any) : null, st = q ? q.st : M.ring().list[g.st], z0 = M.middle(st, z) - 1.5 * SIDE, far = q ? (q.end ? 1 : -1) : 1, a = { key: [lv, bx, bz, s, g.x.toFixed(1), g.z.toFixed(1)].join(), in: 2, door: true, any: !!q, g, st, lv, s, ms: q ? 0 : st.up, x: bx * SIDE + g.x + g.nx * k, z: bz * SIDE + g.z + g.nz * k, y: s * RISE + (g.y || 0), nx: g.nx, nz: g.nz, mx: M.MID + (q ? q.side * M.SERVE : 0), my: q ? 0 : st.up * RISE, mz: z0 + (q ? (q.end ? 48 * CELL - M.PIER : M.PIER) : 40 * CELL - HALF), mnx: 0, mnz: far, w: DOOR, lo: 0, hi: HIGH };
       a.turn = Math.atan2(a.nx, a.nz) - Math.atan2(a.mnx, a.mnz); BR.inLevel(lv, () => { a.lawn = BR.themeAt(bx, bz, s) === Z.MEADOW; a.town = a.lawn && BR.town(bx, bz, s); }); return a;
+    }
+    // The same for a way to the bus terminal (portals.js). There all of them are on the upper storey
+    portal(g, lv, bx, bz, s, z) {
+      const k = g.kind === 'free' ? 0.40 : 0, q = BR.portals.inner(g, z), a = { key: ['bus', lv, bx, bz, s, g.x.toFixed(1), g.z.toFixed(1)].join(), in: 3, door: true, any: !!g.any, g, lv, s, ms: q.s, x: bx * SIDE + g.x + g.nx * k, z: bz * SIDE + g.z + g.nz * k, y: s * RISE + (g.y || 0), nx: g.nx, nz: g.nz, mx: q.x, my: q.s * RISE, mz: q.z, mnx: -q.nx, mnz: -q.nz, w: DOOR, lo: 0, hi: HIGH };
+      a.turn = Math.atan2(a.nx, a.nz) - Math.atan2(a.mnx, a.mnz); BR.inLevel(lv, () => { a.lawn = BR.themeAt(bx, bz, s) === Z.MEADOW; a.town = a.lawn && BR.town(bx, bz, s); }); return a;
+    }
+    // In the terminal: the gate one stands before, or the door one has just come out of
+    gate(p) {
+      const was = this.at; if (was && was.any && was.in === 3 && Math.hypot(was.mx - p.x, was.mz - p.z) < DROP && p.s === was.ms) return was; if (p.s !== 1) return null; let best = null, bd = 13; const sx = -Math.sin(p.yaw), sz = -Math.cos(p.yaw);
+      for (let bz = Math.floor((p.z - 14) / SIDE); bz <= Math.floor((p.z + 14) / SIDE); bz++) for (const g of BR.blockAt(0, bz, 1).gates || []) { const dx = g.x - p.x, dz = bz * SIDE + g.z - p.z, o = -(dx * g.nx + dz * g.nz), d = Math.hypot(dx, dz); if (o < -0.6 || d > 14) continue; const mine = was && was.in === 3 && was.g.acc === g.acc, v = d - 2.5 * (dx * sx + dz * sz) / (d || 1) - (mine ? 3.5 : 0); if (v < bd) { bd = v; best = g; } }
+      if (!best) return null; if (was && was.in === 3 && was.g.acc === best.acc) return was; const q = BR.terminal.ring().gates[best.acc], g = BR.portals.outer(q); return g ? this.portal(g, q.lv, q.bx, q.bz, q.s, p.z) : null;
     }
     entrance(st) { return BR.inLevel(0, () => { const D = BR.blockAt(st.bx, st.bz, st.s).meadow; return D && D.station; }); }
     find(p) {
-      const lv = BR.getLevel(), was = this.at; this.next = null; if (lv < 2) {
+      const lv = BR.getLevel(), was = this.at; this.next = null; if (lv === 3) return this.gate(p); if (lv < 2) {
         const bx = Math.floor(p.x / SIDE), bz = Math.floor(p.z / SIDE); if (!lv) {
           let best = null, bd = was ? FAR : NEAR, far = 150; for (const st of M.ring().list) { if (!st.E || st.s !== p.s || Math.abs(st.bx - bx) > 3 || Math.abs(st.bz - bz) > 3) continue; const q = this.entrance(st); if (!q) continue; const d = Math.hypot(st.bx * SIDE + q.x - p.x, st.bz * SIDE + q.z - p.z); if (d < far) { far = d; this.next = this.join(st, q, 0); } if (d < bd) { bd = d; best = [st, q]; } }
           if (best && !(was && was.door && bd > 25)) { const d = this.doors(p, lv, bx, bz, Math.min(BUILD, bd - 8)); return d || (was && !was.door && was.st === best[0] ? was : this.join(...best, M.middle(best[0], 0) - 1.5 * SIDE)); }
         }
         return this.doors(p, lv, bx, bz, BUILD);
       }
-      if (was && was.any && Math.hypot(was.mx - p.x, was.mz - p.z) < DROP && p.s === was.ms) return was;
-      const P = M.place(Math.floor(p.z / SIDE)), st = P.st, zl = mod(p.z, SIDE) + P.j * SIDE; if (!st || p.s < st.C || zl < (was ? 20 : 27) * CELL) return null; if (was && was.st === st && !was.any) return was; if (st.E) { const q = this.entrance(st); return q ? this.join(st, q, p.z - zl) : null; }
-      const lo = st.kind === 'bureau' ? 1 : 0, g = BR.inLevel(lo, () => (BR.blockAt(st.bx, st.bz, st.s).gates || []).find(e => e.st === st.i)); return g ? this.pair(g, lo, st.bx, st.bz, st.s, p.z) : null;
+      { const d = this.doors(p, 2, 0, Math.floor(p.z / SIDE), BUILD); if (d) return d; }
+      if (was && was.in === 2 && was.any && Math.hypot(was.mx - p.x, was.mz - p.z) < DROP && p.s === was.ms) return was;
+      const P = M.place(Math.floor(p.z / SIDE)), st = P.st, zl = mod(p.z, SIDE) + P.j * SIDE; if (!st || p.s < st.C || zl < (was ? 20 : 27) * CELL) return null; if (was && was.in === 2 && was.st === st && !was.any) return was; if (st.E) { const q = this.entrance(st); return q ? this.join(st, q, p.z - zl) : null; }
+      const lo = st.kind === 'bureau' ? 1 : 0, g = BR.inLevel(lo, () => (BR.blockAt(st.bx, st.bz, st.s).gates || []).find(e => e.st === st.i && !e.to)); return g ? this.pair(g, lo, st.bx, st.bz, st.s, p.z) : null;
     }
     // The nearest pair of doors that leads down
     doors(p, lv, bx, bz, bd) {
       const was = this.at; let best = null; for (let z = Math.floor((p.z - DROP) / SIDE); z <= Math.floor((p.z + DROP) / SIDE); z++) for (let x = Math.floor((p.x - DROP) / SIDE); x <= Math.floor((p.x + DROP) / SIDE); x++) for (const g of BR.blockAt(x, z, p.s).gates || []) {
-        if (g.kind === 'street') continue; const mine = was && was.g === g, d = Math.hypot(x * SIDE + g.x - p.x, z * SIDE + g.z - p.z) - (mine ? DROP - BUILD : 0); if (d < bd) { bd = d; best = mine ? was : [g, lv, x, z, p.s, 0]; } }
+        if (g.kind === 'street' || lv === 2 && !g.to) continue; const mine = was && was.g === g, d = Math.hypot(x * SIDE + g.x - p.x, z * SIDE + g.z - p.z) - (mine ? DROP - BUILD : 0); if (d < bd) { bd = d; best = mine ? was : [g, lv, x, z, p.s, 0]; } }
       return best && best.length ? this.pair(...best) : best;
     }
     // From one level to the other: a point [x, y, z] of the level in front (or of the other, with back)
     map(x, y, z, back) {
-      const a = this.at, outside = (BR.getLevel() < 2) !== !!back; if (outside) { const dx = x - a.x, dz = z - a.z, u = dx * a.nz - dz * a.nx, o = dx * a.nx + dz * a.nz; return [a.mx + u * a.mnz + o * a.mnx, y - a.y + a.my, a.mz - u * a.mnx + o * a.mnz]; }
+      const a = this.at, outside = (BR.getLevel() !== a.in) !== !!back; if (outside) { const dx = x - a.x, dz = z - a.z, u = dx * a.nz - dz * a.nx, o = dx * a.nx + dz * a.nz; return [a.mx + u * a.mnz + o * a.mnx, y - a.y + a.my, a.mz - u * a.mnx + o * a.mnz]; }
       const dx = x - a.mx, dz = z - a.mz, u = dx * a.mnz - dz * a.mnx, o = dx * a.mnx + dz * a.mnz; return [a.x + u * a.nz + o * a.nx, y - a.my + a.y, a.z - u * a.nx + o * a.nz];
     }
     // How far somebody in front stands before the line, towards the outside
-    out(p) { const a = this.at; return BR.getLevel() > 1 ? (p.x - a.mx) * a.mnx + (p.z - a.mz) * a.mnz : (p.x - a.x) * a.nx + (p.z - a.z) * a.nz; }
-    beside(p) { const a = this.at; return BR.getLevel() > 1 ? (p.x - a.mx) * a.mnz - (p.z - a.mz) * a.mnx : (p.x - a.x) * a.nz - (p.z - a.z) * a.nx; }
-    get storey() { return BR.getLevel() > 1 ? this.at.ms : this.at.s; }
+    out(p) { const a = this.at; return this.deep ? (p.x - a.mx) * a.mnx + (p.z - a.mz) * a.mnz : (p.x - a.x) * a.nx + (p.z - a.z) * a.nz; }
+    beside(p) { const a = this.at; return this.deep ? (p.x - a.mx) * a.mnz - (p.z - a.mz) * a.mnx : (p.x - a.x) * a.nz - (p.z - a.z) * a.nx; }
+    // On which side of the join one is: down in the metro, in the terminal, or outside
+    get deep() { return !!this.at && BR.getLevel() === this.at.in; }
+    get storey() { return this.deep ? this.at.ms : this.at.s; }
 
     // ---- every frame -----------------------------------------------------------------------------
     // Builds the other level, after the one in front has got what it needs
     load(p, budget) {
-      const W = this.world, V = this.view; if (this.t++ % 6 === 0) { const a = this.find(p), l = this.last; if (a !== this.at) { this.leaf(0); this.gap = 0; this.ready = false; V.annex = null; this.idle = 0; if (a && W.other && !(l && l.key === a.key && (W.other.level < 2 || Math.abs(l.mz - a.mz) < 0.5))) W.close(); if (a) this.last = a; this.at = a; } }
+      const W = this.world, V = this.view; if (this.t++ % 6 === 0) { const a = this.find(p), l = this.last; if (a !== this.at) { this.leaf(0); this.gap = 0; this.ready = false; V.annex = null; this.idle = 0; if (a && W.other && !(l && l.key === a.key && (W.other.level !== a.in || Math.abs(l.mz - a.mz) < 0.5))) W.close(); if (a) this.last = a; this.at = a; } }
       if (!this.at) { if (W.other && ++this.idle > 240) W.close(); return; } if (!V.spare && !W.other) { V.spare = new BR.Atlas(V.renderer, true); return; } if (V.spare && V.spare.more()) return;
-      const a = this.at, to = BR.getLevel() > 1 ? a.lv : 2, down = to > 1; if (W.other && W.other.level !== to) W.close(); if (!W.other) W.open(to, down || a.door && !a.lawn ? 3 : 4); if (down && !this.todo) this.todo = ['steps,0', 'steps,1', 'stair', ...W.metro.shapes_()]; if (this.todo && this.todo.length) W.metro.shape(this.todo.shift());      // the trains too, one shape with every frame, so that they are there downstairs
+      const a = this.at, to = this.deep ? a.lv : a.in, down = !this.deep; if (W.other && W.other.level !== to) W.close(); if (!W.other) W.open(to, down || a.door && !a.lawn ? 3 : 4); if (to > 1 && !this.todo[to]) this.todo[to] = to > 2 ? W.buses.shapes_() : ['steps,0', 'steps,1', 'stair', ...W.metro.shapes_()]; { const l = this.todo[to]; if (l && l.length) (to > 2 ? W.buses : W.metro).shape(l.shift()); }      // the trains too, one shape with every frame, so that they are there downstairs
       let X, Q, s; if (a.door) [X, Q, s] = down ? [a.mx - a.mnx * 1.5, a.mz - a.mnz * 1.5, a.ms] : [a.x + a.nx * 1.5, a.z + a.nz * 1.5, a.s]; else { const [x, , z] = this.map(p.x, p.y, p.z); X = down ? M.MID : x; Q = down ? Math.min(z, a.mz) : z; s = down ? Math.max(a.st.C, Math.min(a.st.up, a.st.up - Math.floor(Math.max(0, a.mz - Q - 5.4) / 10.8))) : a.s; } W.within(() => { W.update(X, Q, s, Math.min(budget, 3)); this.ready = !W.missing(X, Q, s, down && !a.door ? 1 : 2); });
     }
     // After the player has moved: is it time to change over?
     step(p, game, dt = 0.03) {
-      const a = this.at; if (!a) return false; if (a.door) this.swing(p, dt); if (!this.ready || Math.abs(this.beside(p)) > a.w + 0.6) return false; const o = this.out(p), lv = BR.getLevel(), up = lv > 1; if (a.door) { if (this.gap < 0.3 || Math.abs(o) > 1.3 || Math.abs(this.beside(p)) > a.w || p.s !== this.storey || (up ? o < 0.001 : o > -0.001) || Math.abs(p.y - (up ? a.my : a.y)) > 1.6) return false; } else if (up ? !(o > 0.12 && o < 4 && Math.abs(p.y - a.my) < 1.5) : !(o < -0.12 && o > -4 && Math.abs(p.y - a.y) < 1.8)) return false;
+      const a = this.at; if (!a) return false; if (a.door) this.swing(p, dt); if (!this.ready || Math.abs(this.beside(p)) > a.w + 0.6) return false; const o = this.out(p), up = this.deep; if (a.door) { if (this.gap < 0.3 || Math.abs(o) > 1.3 || Math.abs(this.beside(p)) > a.w || p.s !== this.storey || (up ? o < 0.001 : o > -0.001) || Math.abs(p.y - (up ? a.my : a.y)) > 1.6) return false; } else if (up ? !(o > 0.12 && o < 4 && Math.abs(p.y - a.my) < 1.5) : !(o < -0.12 && o > -4 && Math.abs(p.y - a.y) < 1.8)) return false;
       const W = this.world, V = this.view, [x, y, z] = this.map(p.x, p.y, p.z), dy = y - p.y, turn = up ? a.turn : -a.turn, c = Math.cos(turn), s = Math.sin(turn), spin = (vx, vz) => [vx * c + vz * s, -vx * s + vz * c];
-      W.change(); p.x = x; p.y = y; p.z = z; p.s = up ? a.s : a.ms; p.yaw += turn; V.yaw += turn; [p.vx, p.vz] = spin(p.vx, p.vz); if (p.vault) { [p.vault.dx, p.vault.dz] = spin(p.vault.dx, p.vault.dz); p.vault.top += dy; } p.fell += dy; if (p.prevY !== undefined) p.prevY += dy; p.settle(); p.ground(p.x, p.z, p.here); W.metro.safe = null; V.shine = 0; W.metro.advance(0, p); game.over(); return true;      // advance: the bend of the tunnel and the light of the trains must not lie over the other level, not even for one picture
+      W.change(); p.x = x; p.y = y; p.z = z; p.s = up ? a.s : a.ms; p.yaw += turn; V.yaw += turn; [p.vx, p.vz] = spin(p.vx, p.vz); if (p.vault) { [p.vault.dx, p.vault.dz] = spin(p.vault.dx, p.vault.dz); p.vault.top += dy; } p.fell += dy; if (p.prevY !== undefined) p.prevY += dy; p.settle(); p.ground(p.x, p.z, p.here); W.metro.safe = W.buses.safe = null; V.shine = 0; W.metro.advance(0, p); W.buses.advance(0, p); game.over(); return true;      // advance: the bend of the tunnel and the light of the trains must not lie over the other level, not even for one picture
     }
-    aim(cam) { this.look(cam); this.still(BR.getLevel() > 1); }
+    aim(cam) { this.look(cam); this.still(this.deep); }
     // The second pair of eyes, and which pieces of the other level it can see at all through the opening
     look(cam) {
-      const W = this.world, V = this.view, a = this.at, o = W.other; this.shut(cam); if (this.mask) this.mask.visible = false; if (!a || !this.ready || !o || !o.stage) { V.annex = null; return; } const up = BR.getLevel() > 1, [x, y, z] = this.map(cam.position.x, cam.position.y, cam.position.z), e = V.eye, turn = up ? a.turn : -a.turn, away = this.out(cam.position), side = up ? -away : away;      // side: how far before the opening, on this side of it
+      const W = this.world, V = this.view, a = this.at, o = W.other; this.shut(cam); if (this.mask) this.mask.visible = false; if (!a || !this.ready || !o || !o.stage) { V.annex = null; return; } const up = this.deep, [x, y, z] = this.map(cam.position.x, cam.position.y, cam.position.z), e = V.eye, turn = up ? a.turn : -a.turn, away = this.out(cam.position), side = up ? -away : away;      // side: how far before the opening, on this side of it
       if (a.door ? side < -0.4 || side > (up ? 24 : 26) || !up && !this.gap : up ? away < -48 : away < -1 || away > 50) { V.annex = null; return; } e.position.set(x, y, z); e.rotation.set(cam.rotation.x, cam.rotation.y + turn, cam.rotation.z); e.projectionMatrix.copy(cam.projectionMatrix); e.projectionMatrixInverse.copy(cam.projectionMatrixInverse); e.near = cam.near; e.far = cam.far; e.fov = cam.fov; e.aspect = cam.aspect;
       // Four planes through the eye and the edges of the opening. Right before it everything counts
       const y0 = up ? a.y : a.my, corner = (u, h) => (up ? [a.x + u * a.nz, y0 + h, a.z - u * a.nx] : [a.mx + u * a.mnz, y0 + h, a.mz - u * a.mnx]), C = [[-a.w, a.lo], [a.w, a.lo], [a.w, a.hi], [-a.w, a.hi]].map(q => corner(...q)), P = []; if (Math.abs(away) > (a.door ? 0.5 : 1.2)) for (let i = 0; i < 4; i++) { const p = C[i], q = C[(i + 1) % 4], m = C[(i + 2) % 4], A = [p[0] - x, p[1] - y, p[2] - z], B = [q[0] - x, q[1] - y, q[2] - z], n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]], l = Math.hypot(...n) || 1, side = (m[0] - x) * n[0] + (m[1] - y) * n[1] + (m[2] - z) * n[2] < 0 ? -1 / l : 1 / l; P.push(n.map(v => v * side)); }
@@ -117,16 +132,16 @@ BR.module(function (BR) {
       this.gap = clamp(was + (want ? dt / 0.75 : -dt / 1.15), 0, 1); if (!was && this.gap || was === 1 && this.gap < 1) this.world.metro.cues.push({ kind: 'door', x: p.x, z: p.z }); if (this.gap || was) { const k = this.gap; this.leaf(k * k * (3 - 2 * k)); }
     }
     // Does the pair of doors at (x, z) open by itself? Then nobody needs to be asked for
-    opens(x, z) { const a = this.at, up = BR.getLevel() > 1; return !!a && a.door && this.ready && Math.hypot(x - (up ? a.mx : a.x), z - (up ? a.mz : a.z)) < 1.5; }
+    opens(x, z) { const a = this.at, up = this.deep; return !!a && a.door && this.ready && Math.hypot(x - (up ? a.mx : a.x), z - (up ? a.mz : a.z)) < 1.5; }
     // k: how far open. The leaves in the metro are never seen while the others are
     leaf(k) {
-      const a = this.at, W = this.world; if (!a || !a.door) return; const up = BR.getLevel() > 1, all = [W.chunks, W.other ? W.other.chunks : null]; if (up) all.reverse(); all.forEach((list, i) => { if (list) for (const c of list.values()) if (c.metro && c.metro.leaves) for (const q of c.metro.leaves) { if (i ? Math.hypot(q.x - a.mx, q.z - a.mz) > 1.5 || c.s !== a.ms : Math.hypot(q.x - a.x, q.z - a.z) > 1.5 || c.s !== a.s) continue; if (!i) q.m.rotation.y = q.turn + q.k * k * WIDE; } });
+      const a = this.at, W = this.world; if (!a || !a.door) return; const up = this.deep, all = [W.chunks, W.other ? W.other.chunks : null]; if (up) all.reverse(); all.forEach((list, i) => { if (list) for (const c of list.values()) if (c.metro && c.metro.leaves) for (const q of c.metro.leaves) { if (i ? Math.hypot(q.x - a.mx, q.z - a.mz) > 1.5 || c.s !== a.ms : Math.hypot(q.x - a.x, q.z - a.z) > 1.5 || c.s !== a.s) continue; if (!i) q.m.rotation.y = q.turn + q.k * k * WIDE; } });
     }
     // In the metro they are only there as long as nothing can be seen through the opening
     still(up) { const a = this.at, W = this.world, list = up ? W.chunks : W.other && W.other.chunks, shown = up && !!this.view.annex; if (list) for (const c of list.values()) if (c.metro && c.metro.leaves) for (const q of c.metro.leaves) q.m.userData.gone = up ? shown && !!a && a.door && c.s === a.ms && Math.hypot(q.x - a.mx, q.z - a.mz) < 1.5 : !!a && a.door && c.s === a.ms && Math.hypot(q.x - a.mx, q.z - a.mz) < 1.5; }
     // Whoever walks through an open pair of doors walks through a wall: for a body in the opening it is not there, only its two sides are (BR.push)
     hatch(nx, nz, s, r) {
-      const a = this.at; if (!a || !a.door || !this.ready || this.gap < 0.45 || Math.abs(r - R) > 1e-6 || BR.getLevel() !== this.world.level || s !== this.storey) return null; const up = BR.getLevel() > 1, q = { x: nx, z: nz }, o = this.out(q), d = up ? -o : o, u = this.beside(q), lim = a.w - 0.06 - r; if (d > r + 0.02 || d < -1.2 || Math.abs(u) > a.w || Math.abs(u) > lim + 0.04 && d > 0.12) return null;
+      const a = this.at; if (!a || !a.door || !this.ready || this.gap < 0.45 || Math.abs(r - R) > 1e-6 || BR.getLevel() !== this.world.level || s !== this.storey) return null; const up = this.deep, q = { x: nx, z: nz }, o = this.out(q), d = up ? -o : o, u = this.beside(q), lim = a.w - 0.06 - r; if (d > r + 0.02 || d < -1.2 || Math.abs(u) > a.w || Math.abs(u) > lim + 0.04 && d > 0.12) return null;
       const U = clamp(u, -lim, lim), O = (up ? -1 : 1) * Math.max(d, -0.32); return up ? [a.mx + U * a.mnz + O * a.mnx, a.mz - U * a.mnx + O * a.mnz] : [a.x + U * a.nz + O * a.nx, a.z - U * a.nx + O * a.nz];
     }
 
@@ -138,6 +153,6 @@ BR.module(function (BR) {
     // Is a piece of the building in the way of the stairs? What lies under the street, where the tube goes down
     hides(c) { const a = this.at; if (!a || a.door || !this.ready || BR.getLevel() || c.s >= a.s) return false; const x = a.x - a.nx * 16, z = a.z - a.nz * 16; return Math.abs((c.cx + 0.5) * CHUNK - x) < CHUNK && Math.abs((c.cz + 0.5) * CHUNK - z) < CHUNK; }
     // The street outside, for the weather, as long as it can be seen from down here
-    get outdoors() { const a = this.at; return a && a.town && this.ready && BR.getLevel() === 2 ? a : null; }
+    get outdoors() { const a = this.at; return a && a.town && this.ready && this.deep ? a : null; }
   };
 }, false);

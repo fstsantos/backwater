@@ -533,13 +533,13 @@ contempt: [0, 2680, 336, 420, 0.56, 0.70, [0.92, 0.91, 0.87], [0.62, 0.05, 0.04,
 
   // ---- all rooms of a storey -------------------------------------------------------------------
   BR.dress = function (L, rng) {
-    if (BR.getLevel() > 1) { L.busy = new Set(); L.lids = new Map(); L.trunk = null; L.saturn = null; for (const r of L.rooms) r.bays = null; BR.metro.dress(L, rng); return; }
+    if (BR.getLevel() > 1) { L.busy = new Set(); L.lids = new Map(); L.trunk = null; L.saturn = null; for (const r of L.rooms) r.bays = null; if (BR.getLevel() > 2) BR.terminal.dress(L); else { BR.metro.dress(L, rng); BR.portals.place(L); } return; }
     L.busy = new Set(); L.lids = new Map(); L.trunk = null; const S = BR.saturn(); L.saturn = S && S.bx === L.bx && S.bz === L.bz && S.s === L.s ? S : null; if (L.saturn) { const r = L.rooms[S.room]; r.saturn = true; r.light = 'black'; r.hum = 0; }
     for (const r of L.rooms) { r.sky = skyOf(r); r.bays = r.theme === Z.VIOLET ? baysOf(r) : null; }
     for (const r of L.rooms) if (r.well) { well(L, rng, r); wear(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1810 + L.s)), r); } else if (r.kind === 'tunnel') tunnel(L, rng, r); else if (r.theme === Z.SEA && r.k === 0) L.trunk = (x, z) => { const T = BR.trunks(L.bx, L.bz); return L.gx + x === T.x || L.gz + z === T.z; };
     steps(L);
     for (const r of L.rooms) if (!r.well && r.kind !== 'tunnel') { lamps(L, rng, r); DRESS[r.theme](L, rng, r); traces(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1610 + L.s)), r); code(L, new Rng(hash(L.bx * 31 + r.id, L.bz, seedOf() + 1710 + L.s)), r); if (r.saturn) window_(L, r, L.saturn); }
     BR.left.place(L); BR.bureau.stray(L);                                    // last of all, so that nothing else changes its place
-    if (BR.getLevel() || L.rooms[0].theme === Z.GARAGE) BR.metro.inWall(L);
+    if (BR.getLevel() || L.rooms[0].theme === Z.GARAGE) BR.metro.inWall(L); BR.portals.place(L);
   };
 }, true);

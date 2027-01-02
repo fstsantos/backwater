@@ -206,7 +206,7 @@ BR.module(function (BR) {
 
   // ---- the chunk -------------------------------------------------------------------------------
   BR.buildChunk = function* (cx, cz, s) {
-    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), q_ = new Geo(64), home = new Geo(64), deep = new Geo(64), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
+    const L = BR.layout(cx, cz, s), K = L.block, g = new Geo(12000), m = new Geo(256), q_ = new Geo(64), home = new Geo(64), deep = new Geo(64), street = new Geo(64), words = new Geo(64), rng = new Rng(hash(cx, cz, 4242 + s * 97)), toys = [], room = (x, z) => L.rooms[L.cell[x + z * N]], sx0 = cx * NS, sz0 = cz * NS, ox = L.ox * CELL, oz = L.oz * CELL;
     const caps = K.pillars.filter(p => p.kind === 'mushroom').map(p => ({ x: p.x - ox, z: p.z - oz }));
 
     // Walls
@@ -279,7 +279,7 @@ BR.module(function (BR) {
         const du = ax ? 0 : 1, dv = ax, own = (ax ? v : u) > 0, h2 = own ? L.h[u - du + (v - dv) * NS] : BR.subH(sx0 + u - du, sz0 + v - dv, s); if (h2 === h) continue;
         const at = (ax ? v : u) * SUBM, a = (ax ? u : v) * SUBM, ra = BR.roomAt(Math.floor((sx0 + u) / SUB), Math.floor((sz0 + v) / SUB), s), rb = BR.roomAt(Math.floor((sx0 + u - du) / SUB), Math.floor((sz0 + v - dv) / SUB), s);
         if (h === VOID || h2 === VOID) { if (ra !== rb && (ra.theme !== Z.METRO || ra.rock || rb.rock) || ra.bare || rb.bare) continue; const r = ra; g.zone = r.theme; g.tall = r.last ? 2 : 1; g.span = [-r.k * RISE, 30]; if (r.well) S.stone(g, Z.WELL); else if (r.theme === Z.YELLOW) g.mat(T.PAINT, r.sill[1]); else if (r.theme === Z.MEADOW) S.stone(g, Z.MEADOW); else if (r.decks) { g.mat(T.PAINT, r.top[1]); g.tall = 2; } else g.mat(r.walls[0][1], r.walls[0][2]); g.wall(ax, at, h === VOID ? 1 : -1, r.decks ? r.lid - RISE : -SLAB, 0, a, a + SUBM); g.tall = 0; continue; }   // between two floors of a garage there is more than a slab
-        const here = h < h2, r = here ? ra : rb, dark = here ? pit : own ? L.pit[u - du + (v - dv) * NS] : BR.subPit(sx0 + u - du, sz0 + v - dv, s); g.zone = r.theme; g.tall = 0; g.span = [Math.min(h, h2), r.ceil];
+        if (ra.theme === Z.TERMINAL) continue; const here = h < h2, r = here ? ra : rb, dark = here ? pit : own ? L.pit[u - du + (v - dv) * NS] : BR.subPit(sx0 + u - du, sz0 + v - dv, s); g.zone = r.theme; g.tall = 0; g.span = [Math.min(h, h2), r.ceil];
         if (dark) g.mat(r.theme === Z.FLOOD ? r.basin[0] : T.PAINT, BLACK); else g.mat(r.basin[0], r.basin[1]); g.wall(ax, at, here ? 1 : -1, Math.min(h, h2), Math.max(h, h2), a, a + SUBM);
       }
       if (h === 0 && L.cv[(u >> 2) + (v >> 2) * N]) { const r = room(u >> 2, v >> 2); g.zone = r.theme; g.tall = 2; g.span = [-RISE, 30]; S.stone(g, r.theme, 0.8); g.flat(u * SUBM, v * SUBM, (u + 1) * SUBM, (v + 1) * SUBM, -SLAB, -1); g.tall = 0; }   // undersides of landings that stand in the open
@@ -288,7 +288,7 @@ BR.module(function (BR) {
 
     // Stone: stairs, steps, landings; and the causeways of the sea
     const T0 = L.sea ? (t => [(t.x + 0.5) * CELL - cx * CHUNK, (t.z + 0.5) * CELL - cz * CHUNK])(BR.trunks(L.bx, L.bz)) : null;
-    for (const w of L.walks) if (!w.perch) {
+    for (const w of L.walks) if (!w.perch && !w.own) {
       const r = L.rooms[w.room]; g.zone = r.theme; g.tall = r.k > 0 || !r.last ? 1 : 0; g.span = [-r.k * RISE + Math.min(0, r.bed), 30];
       if (w.kind === 'well') { const low = r.ax ? w.x0 + w.x1 < (r.x0 + r.x1) * CELL - 2 * ox : w.z0 + w.z1 < (r.z0 + r.z1) * CELL - 2 * oz; S.flight(g, w, Z.WELL, [low ? 1 : -1]); }
       else if (w.kind === 'half') { S.stone(g, Z.WELL); g.block(w.x0, w.y1 - 0.3, w.z0, w.x1, w.y1, w.z1); }
@@ -405,7 +405,7 @@ BR.module(function (BR) {
     }
     if (L.meadow && L.meadow.town) { m.zone = Z.MEADOW; BR.streets.build(g, m, L.meadow, ox, oz, toys, home, deep); m.zone = 0; }
     if (K.garage) BR.garage.build(g, m, L, ox, oz, toys); if (K.left) BR.left.build(g, m, K, ox, oz);
-    if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.gates) BR.metro.gates(g, m, L, ox, oz, toys);
+    if (K.metro) BR.metro.build(g, m, L, ox, oz, toys); if (K.terminal) BR.terminal.build(g, m, L, ox, oz, toys, street, words); if (K.gates) { BR.metro.gates(g, m, L, ox, oz, toys); BR.portals.build(g, m, L, ox, oz, toys); }
     if (K.bureau) BR.bureau.build(g, m, L, ox, oz, toys); else if (K.totems) BR.bureau.lonely(g, m, L, ox, oz);
     if (L.meadow && L.meadow.lone) for (const p of L.meadow.lone) if (p.x >= ox && p.z >= oz && p.x < ox + CHUNK && p.z < oz + CHUNK) { m.zone = Z.MEADOW; for (const [x, z, w] of p.feet) blot(m, x - ox, p.y + 0.01, z - oz, w, w, 0.35); m.zone = 0; g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.lone(g, Object.assign({}, p, { x: p.x - ox, z: p.z - oz })); if (p.kind === 'swings') for (const i of [0, 1]) if (i !== p.over) { const a = i ? 0.85 : -0.85; toys.push({ kind: 'swing', look: 'belt', x: p.x - ox + a * Math.cos(p.turn), y: p.y + 2.25, z: p.z - oz + a * Math.sin(p.turn), turn: -p.turn, len: 1.75, tilt: p.hang[i], nudge: i === (p.over ? 0 : 1) ? 0.42 : 0 }); } }
     if (L.meadow && L.meadow.tower) { const M = Object.assign({}, L.meadow), t = Object.assign({}, M.tower); t.x -= ox; t.z -= oz; M.tower = t; if (t.x >= 0 && t.z >= 0 && t.x < CHUNK && t.z < CHUNK) { g.zone = Z.MEADOW; g.tall = 0; g.span = [-9, 30]; S.tower(g, M); for (const w of K.walks) if (w.kind === 'steps' && w.stone) S.flight(g, { x0: w.x0 - ox, x1: w.x1 - ox, z0: w.z0 - oz, z1: w.z1 - oz, y0: w.y0, y1: w.y1, dir: w.dir, solid: true, bed: w.bed }, Z.MEADOW, []); } }
@@ -431,6 +431,6 @@ BR.module(function (BR) {
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
       const r = room(x, z); if (!r.well) continue; const back = (r.ax ? L.oz + z - r.z0 : L.ox + x - r.x0) === (r.flip ? 0 : 1); cells[(x + z * N) * 4 + 3] = 101 + (r.ax ? 1 : 0) + (r.flip ? 2 : 0) + (back ? 4 : 0) + (r.last ? 8 : 0);
     }
-    return { mesh: g.done(), home: home.v ? home.done() : null, deep: deep.v ? deep.done() : null, marks: m.v ? m.done() : null, pits: q_.v ? q_.done() : null, toys, bed, cells, water };
+    return { mesh: g.done(), home: home.v ? home.done() : null, deep: deep.v ? deep.done() : null, street: street.v ? street.done() : null, words: words.v ? words.done() : null, marks: m.v ? m.done() : null, pits: q_.v ? q_.done() : null, toys, bed, cells, water };
   };
 }, true);

@@ -12,7 +12,7 @@ BR.module(function (BR) {
   const WET = [['speaker', 'tide', 4], ['speaker', 'muzak', 2], ['speaker', 'mall', 3], ['speaker', 'gymno', 2]];
 
   function find(dx, dz, s) {
-    const k = ((dx * 100003 + dz) * FLOORS + s) * 3 + BR.getLevel();
+    const k = ((dx * 100003 + dz) * FLOORS + s) * 4 + BR.getLevel();
     if (cache.has(k)) return cache.get(k);
     const rng = new Rng(hash(dx, dz, seed + 900 + s)), home = dx === 0 && dz === 0 && s === START;
     let src = null;

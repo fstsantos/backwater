@@ -114,6 +114,9 @@ BR.module(function (BR) {
     }
     for (let i = park ? 9 : 5; i > 0; i--) M.bumps.push([rng.range(5, SIDE - 5), rng.range(5, SIDE - 5), rng.range(8, 14), rng.range(0.6, park ? 2.1 : 1.5)]);
 
+    // Now and then a way to the buses stands somewhere on the grass
+    BR.portals.green(L, M, (x, z) => { const i = Math.floor(x / U) + Math.floor(z / U) * K; return map[i] !== LAWN || busy[i] || M.yards.some(y => Math.hypot(y.x - x, y.z - z) < 4.6) || M.flat.some(f => Math.hypot(f[0] - x, f[1] - z) < f[2] + 3.6) || M.fences.some(f => x > f.x0 - 2.2 && x < f.x1 + 2.2 && z > f.z0 - 2.2 && z < f.z1 + 2.2) ? 0 : Math.min(gapAt(M, x, z), kit.wellGap(M, x, z)); }, (x, z) => lawn(M, x, z));
+
     // Trees, round as if from a toy box
     for (let i = 0, n = park ? 9 : 6; i < 40 && n > 0; i++) {
       const x = rng.range(2.5, SIDE - 2.5), z = rng.range(2.5, SIDE - 2.5), i0 = Math.floor(x / U) + Math.floor(z / U) * K; if (map[i0] || busy[i0] || gapAt(M, x, z) < 0.9) continue;

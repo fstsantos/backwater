@@ -313,7 +313,7 @@ BR.module(function (BR) {
     void main() {
       vec3 P = vP, N = normalize(vN), V = P - uCam; float dist = length(V); V /= dist; if (!gl_FrontFacing) N = -N;
       int layer = int(vAux.x + .5), code = int(vAux.z + .5), mode = code & 15, tall = code >> 4, zone = int(vAux.w + .5); bool loose = mode == 13; if (loose) mode = 5;     // 13: indoors like 5, but standing free in the room (furniture.js)
-      bool office = zone == ${Z.BUREAU} || zone == ${Z.METRO}; float glow = vAux.y / 32., s = vS.x, base = s * RISE, W = base + vEtc.w;
+      bool office = zone == ${Z.BUREAU} || zone == ${Z.METRO} || zone == ${Z.TERMINAL}; float glow = vAux.y / 32., s = vS.x, base = s * RISE, W = base + vEtc.w;
       if (uPass == 1 && P.y < uMirY - (abs(N.y) < .5 ? .09 + dist * .03 : .012)) discard;   // walls go on a little way below the water, or the ripples would find the room behind them
       if (mode == 2) { float g = gapAt(P.xz, s); if (g < -.45 || (g < .45 && gapFine(P.xz, s) < -.025)) discard; }
       bool deep = uCamW > uCam.y, sunk = tall != 2 && P.y < W - .001 + (deep ? swell(P.xz).y * vEtc.x + .03 + min(dist * .010, .34) : 0.), wall = abs(N.y) < .7;   // deep: the camera is under water. Far off the sheet of water is coarser than the swell itself, so there a little more of a wall counts as wet
@@ -377,13 +377,13 @@ BR.module(function (BR) {
       alb *= hue; if (zone == ${Z.VIOLET} && wall) alb *= mix(vec3(1.04, .88, 1.02), vec3(.88, .95, 1.05), step(0., N.x + N.z));
 
       // ---- lamps and lit panes
-      if (glow > 7.5 && mode == 3 && zone == ${Z.BUREAU}) { outC = vec4(airTo(city(uPass == 1 ? normalize(P - vec3(uCam.x, 2. * uMirY - uCam.y, uCam.z)) : V, glow > 7.8), vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return; }
+      if (glow > 7.5 && mode == 3 && (zone == ${Z.BUREAU} || zone == ${Z.TERMINAL})) { float out_ = zone == ${Z.TERMINAL} ? 0. : 1.; outC = vec4(airTo(city(uPass == 1 ? normalize(P - vec3(uCam.x, 2. * uMirY - uCam.y, uCam.z)) : V, glow > 7.8) * mix(.60, 1., out_), vec4(vFog.rgb, vFog.a * .72), dist * out_, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return; }      // the same city beyond the street of the bus terminal (city.js), where no haze of the hall lies before it
       if (glow > 0.) {
         float k = mode == 1 ? flicker(P.xz, s) : 1.; if (glow > 7.8 && zone == ${Z.WHITE}) k = 3.4 + .7 * sin(uTime * 9. + P.x * 31.) * sin(uTime * 5.3 + P.z * 17.); vec3 c = alb * glow * k * (mode == 3 ? 1. : max(uPower, .015));
         if (zone == ${Z.CAVE} && mode == 3) c *= glow > 7. ? atrium(P, V, s, dist) : vec3(.30, .35, .43);   // what lies above the skylight, and a bridge across it now and then
         if (zone == ${Z.SEA} && N.y < -.5) c *= vec3(.74, .97, 1.);   // the lamps over the sea are a little blue
         if (mode == 1) c += alb * .05; if (deep && sunk) { c = through(c, dist, vec3(.6), vAbs, zone == ${Z.FLOOD} ? vSca * exp(-max(W - mix(uCam.y, P.y, .5) - 1.5, 0.) * .24) : vSca); if (zone == ${Z.FLOOD} && P.y < W - 4.) c *= uGlim.w; }
-        outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.5 ? onward(c, vFog, dist, 2.2, V) : airTo(c, vec4(vFog.rgb, vFog.a * .72), dist, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return;
+        outC = vec4(uOpen > 0. && zone == ${Z.SEA} && N.y < -.5 ? onward(c, vFog, dist, 2.2, V) : airTo(c, vec4(vFog.rgb, vFog.a * .72), zone == ${Z.TERMINAL} && tall == 1 ? 0. : dist, 2.2, farOf(vAux.w, vFog, 2.2)), 1.); return;      // tall 1 in the terminal: the street outside by night
       }
 
       // ---- the baked light here
@@ -461,9 +461,9 @@ BR.module(function (BR) {
             vec3 u = 1. / ((near_ + l2) * (near_ + l2)), d = 1. / ((far_ + l2) * (far_ + l2)); light *= mix(1., dot(lamps, u) / dot(lamps, d) * near_ * near_ / (far_ * far_), (1. - l1.a) * .9);
           }
         }
-        if (uRide.w > 0. && zone == ${Z.METRO} && s < .5) {  // what falls out of the windows of the nearest train and runs along the walls with it. uRide: its middle (x, z), half its length, how strong
+        if (uRide.w > 0. && (zone == ${Z.METRO} || zone == ${Z.TERMINAL}) && s < .5) {  // what falls out of the windows of the nearest train and runs along the walls with it. uRide: its middle (x, z), half its length, how strong
           float a = abs(P.x - uRide.x) - 1.45, b = uRide.z - abs(P.z - uRide.y); if (a > -.05 && a < 6. && b > -2.) light += vec3(.95, .98, .92) * uRide.w * smoothstep(-2., 1., b) * exp(-a * .50) * smoothstep(-1.25, .8, P.y) * (1. - .85 * smoothstep(1.8, 3.2, P.y)) * (.16 + .84 * max(-sign(P.x - uRide.x) * Nb.x, 0.)) * (.66 + .34 * cos((P.z - uRide.y) * 2.618)) * shade; }
-        if (uLead.z > 0. && zone == ${Z.METRO} && s < .5) {
+        if (uLead.z > 0. && (zone == ${Z.METRO} || zone == ${Z.TERMINAL}) && s < .5) {
           vec3 q = vec3(uLead.w, .40, uLead.x) - P; float f = -q.z * uLead.y; if (f > .3 && f < 75. && abs(q.x) < 6.) { float r = length(q); light += vec3(1., .96, .86) * uLead.z * (.12 + .88 * max(dot(Nb, q) / r, 0.)) * smoothstep(.55, .97, f / r) / (.10 + r * r * .0055) * smoothstep(75., 45., f) * smoothstep(6., 2.6, abs(q.x)) * shade; } }      // and what the lamps of a train throw ahead of it. uLead: where its front is, which way it goes, how bright, on which track
         if (zone == ${Z.WELL}) { vec4 q = wellLight(P, Nb, N, s); if (q.a > 0.) light = light * .30 + q.rgb * uPower * shade; }
       }

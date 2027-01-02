@@ -42,7 +42,7 @@ BR.module(function (BR) {
   // ---- world start -----------------------------------------------------------------------------
   // A spot to stand on inside a room of the wanted kind
   function wake(key) {
-    if (key === 'street') return stroll(BR.findStreet()); if (key === 'bureau') return office(); if (key === 'metro') return BR.metro.before();
+    if (key === 'street') return stroll(BR.findStreet()); if (key === 'bureau') return office(); if (key === 'metro') return BR.metro.before(); if (key === 'terminal') return BR.terminal.overlook();
     const z = Z[key.toUpperCase()], P = z === undefined ? null : BR.findPlace(z); if (!P) return null; const L = P.block, B = BR.BLOCK, ox = P.bx * SIDE, oz = P.bz * SIDE;
     if (z === Z.GARAGE) {                                  // some way before a ramp, looking up it and past it
       const r = P.room, q = BR.rampOf(r, r.k), u = (q.up > 0 ? q.u0 - 2.35 : q.u1 + 2.35) * CELL, v = (r.ramp.v + (q.v0 > r.ramp.v ? 1.3 : 2.7)) * CELL, turn = (q.v0 > r.ramp.v ? -1 : 1) * q.up * (r.ramp.ax ? -1 : 1);
@@ -97,7 +97,7 @@ BR.module(function (BR) {
   }
   const d0 = (L, cx, cz) => (L.meadow && L.meadow.tower && L.meadow.wheel ? Math.min(Math.hypot((cx + 0.5) * CELL - L.meadow.tower.x, (cz + 0.5) * CELL - L.meadow.tower.z), Math.hypot((cx + 0.5) * CELL - L.meadow.wheel.x, (cz + 0.5) * CELL - L.meadow.wheel.z)) : 99);
 
-  // One of the levels of this maze, bare: the building, the public offices or the metro. Nobody begins down there: whoever asks for the metro wakes up before one of its entrances
+  // One of the levels of this maze, bare: the building, the public offices, the metro or the bus terminal. Nobody begins down in the metro: whoever asks for the metro wakes up before one of its entrances
   function level(n) {
     const s = BR.strSeed(seedText); BR.setSeed(s, n); BR.resetSources(s); world.clear(); if (n) world.prepare(); if (audio) audio.reset(); view.levels = [];
     const sat = game.saturn = BR.saturn(); if (sat) { const o = [-sat.nx, -sat.nz]; view.U.uSat.value.set(-o[1], 0, o[0], 0, 1, 0, o[0], 0, o[1]); }   // columns: right, up, out of the window
@@ -111,7 +111,7 @@ BR.module(function (BR) {
   function spawn(text, key, exact) {
     game.jumping = false;
     seedText = game.seed = String(text).trim() || 'level 0'; $('seed').value = seedText; placeKey = key || ''; $('place').value = placeKey;
-    level(placeKey === 'bureau' ? 1 : placeKey === 'metro' && exact ? 2 : 0); world.tickets.forget(); world.tickets.home = null;
+    level(placeKey === 'bureau' ? 1 : placeKey === 'terminal' ? 3 : placeKey === 'metro' && exact ? 2 : 0); world.tickets.forget(); world.tickets.home = null;
     player = game.player = new BR.Player(world); game.power = 1; game.dark = 0; view.levels = [];
     const at = placeKey && wake(placeKey); if (at) { player.x = at.x; player.z = at.z; player.s = at.s; player.y = at.s * RISE; } player.y = BR.ground(player.x, player.z, player.s * RISE + 0.6, player.s, {}).y; if (at && BR.seaAt(player.x, player.z, player.s) !== null) player.y = Math.max(player.y, player.s * RISE + BR.seaAt(player.x, player.z, player.s) - 1.45);
     if (exact) { [player.x, player.y, player.z, player.s, player.yaw, player.pitch] = exact; player.s = clamp(Math.round(player.s), 0, BR.FLOORS - 1); player.ground(player.x, player.z, player.here); }
@@ -157,7 +157,7 @@ BR.module(function (BR) {
   game.hint = s => hint(s);
   let hintT = 0; function hint(s) { $('hint').textContent = s; $('hint').classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => $('hint').classList.remove('on'), 4500); }
   // The name of the place and the floor, shown for a moment whenever either changes
-  let whereT = 0; function where(force) { const r = player.room(), ride = BR.getLevel() === 2 ? world.metro.title(player) : null, sec = BR.getLevel() === 1 ? BR.bureau.sector(Math.floor(player.x / SIDE), Math.floor(player.z / SIDE), player.s) : null, k = r.theme + ',' + (ride ? ride.join() : player.s + (sec ? sec.code : '')); if (k === game.at && !force) return; game.at = k; $('place1').textContent = ride ? ride[0] : sec ? `Sector ${sec.code}` : BR.placeName(r); $('floor').textContent = ride ? ride[1] : sec ? `${sec.duty[0]}${sec.duty.slice(1).toLowerCase()}, floor ${player.s + 1}` : `Floor ${player.s + 1}`; if (!game.playing) return; $('where').classList.add('on'); clearTimeout(whereT); whereT = setTimeout(() => $('where').classList.remove('on'), 5000); }
+  let whereT = 0; function where(force) { const r = player.room(), ride = BR.getLevel() === 2 ? world.metro.title(player) : BR.getLevel() === 3 ? world.buses.title(player) : null, sec = BR.getLevel() === 1 ? BR.bureau.sector(Math.floor(player.x / SIDE), Math.floor(player.z / SIDE), player.s) : null, k = r.theme + ',' + (ride ? ride.join() : player.s + (sec ? sec.code : '')); if (k === game.at && !force) return; game.at = k; $('place1').textContent = ride ? ride[0] : sec ? `Sector ${sec.code}` : BR.placeName(r); $('floor').textContent = ride ? ride[1] : sec ? `${sec.duty[0]}${sec.duty.slice(1).toLowerCase()}, floor ${player.s + 1}` : `Floor ${player.s + 1}`; if (!game.playing) return; $('where').classList.add('on'); clearTimeout(whereT); whereT = setTimeout(() => $('where').classList.remove('on'), 5000); }
 
   document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (pointer.lock && !on && !game.held) pause(); pointer.lock = on; });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -198,14 +198,14 @@ BR.module(function (BR) {
 
   // ---- where one was the last time -------------------------------------------------------------
   // Kept in this browser alone: the maze, the level and the spot, every few seconds of walking. Not on board of a train, nor on the track before one
-  const HERE = 'backwater.here', kept = (() => { try { const q = JSON.parse(localStorage.getItem(HERE)); return q && typeof q.seed === 'string' && Array.isArray(q.at) && q.at.length === 6 && q.at.every(Number.isFinite) && [0, 1, 2].includes(q.level) ? q : null; } catch (e) { return null; } })(); let awake = 0, noted = 0;
+  const HERE = 'backwater.here', kept = (() => { try { const q = JSON.parse(localStorage.getItem(HERE)); return q && typeof q.seed === 'string' && Array.isArray(q.at) && q.at.length === 6 && q.at.every(Number.isFinite) && [0, 1, 2, 3].includes(q.level) ? q : null; } catch (e) { return null; } })(); let awake = 0, noted = 0;
   function remember(dt) {
     if (dt) { awake += dt; if (awake < 20 || awake - noted < 5) return; } else if (awake < 20) return;      // a glance into another maze does not wipe out a long walk
-    const p = player; if (!p.onGround && !p.swim || world.metro.aboard || BR.getLevel() === 2 && p.y < p.s * RISE - 0.4 || game.jumping) return; noted = awake;
+    const p = player; if (!p.onGround && !p.swim || world.metro.aboard || world.buses.aboard || BR.getLevel() > 1 && p.y < p.s * RISE - 0.4 || game.jumping) return; noted = awake;
     try { localStorage.setItem(HERE, JSON.stringify({ seed: seedText, level: BR.getLevel(), at: [p.x, p.y, p.z, p.s, BR.mod(p.yaw, 6.283185307), p.pitch].map(v => Math.round(v * 1000) / 1000), name: `${$('place1').textContent}, ${$('floor').textContent.replace(/^Floor/, 'floor')}` })); } catch (e) { /* private mode */ }
   }
   function resume() {
-    const key = ['', 'bureau', 'metro'][kept.level]; outside(); OPENING.photo(key); $('resume').hidden = true; spawn(kept.seed, key, kept.at.slice()); const p = player, e = BR.push(p.x, p.z, p.s, 0.27, p.y - p.s * RISE + 0.12, p.y - p.s * RISE + 1.6); if (Math.hypot(e[0] - p.x, e[1] - p.z) > 0.3 || !p.swim && Math.abs(BR.ground(p.x, p.z, p.y + 0.5, p.s, {}).y - p.y) > 2.5) spawn(kept.seed, key);      // the maze has been built differently since
+    const key = BR.LEVELS[kept.level]; outside(); OPENING.photo(key); $('resume').hidden = true; spawn(kept.seed, key, kept.at.slice()); const p = player, e = BR.push(p.x, p.z, p.s, 0.27, p.y - p.s * RISE + 0.12, p.y - p.s * RISE + 1.6); if (Math.hypot(e[0] - p.x, e[1] - p.z) > 0.3 || !p.swim && Math.abs(BR.ground(p.x, p.z, p.y + 0.5, p.s, {}).y - p.y) > 2.5) spawn(kept.seed, key);      // the maze has been built differently since
     eager = true;
   }
   if (kept && !there) { const b = $('resume'); b.textContent = 'Go on where you stopped' + (kept.name ? ` (${String(kept.name).slice(0, 80)})` : ''); b.hidden = false; b.addEventListener('click', resume); }
@@ -240,11 +240,11 @@ BR.module(function (BR) {
 
   function step(dt) {
     const t = game.time += dt, cam = view.camera;
-    world.metro.advance(game.playing || game.manual ? dt : 0, player); if (game.playing) { player.update(dt, t); world.metro.watch(player); } else if (desk.film) desk.play(dt);
+    world.metro.advance(game.playing || game.manual ? dt : 0, player); world.buses.advance(game.playing || game.manual ? dt : 0, player); world.traffic.advance(game.playing || game.manual ? dt : 0, player); { const f = BR.getLevel() === 3 ? 330 : 170, c = view.camera; if (c.far !== f) { c.far = f; c.updateProjectionMatrix(); } } if (game.playing) { player.update(dt, t); world.metro.watch(player); } else if (desk.film) desk.play(dt);
     world.passage.step(player, game, dt); player.place(cam, t);
     if (!game.playing && !game.started) { cam.rotation.y += (innerWidth > 736 ? 0.42 : 0) + (reduced ? 0 : Math.sin(t * 0.09) * 0.20); cam.rotation.x = reduced ? 0 : Math.sin(t * 0.07) * 0.03; }   // what there is to see is on the right, beside the menu
     const px = player.x, pz = player.z, near = player.room(), P = PLACES[near.theme], outside = near.theme === Z.MEADOW; where();
-    world.radius = near.theme === Z.FLOOD || near.theme === Z.SEA || near.town || near.theme === Z.METRO ? 4 : 3; const L0 = near.town && BR.blockAt(Math.floor(px / SIDE), Math.floor(pz / SIDE), player.s).meadow; player.below = !!L0 && player.y < player.s * RISE - 1; player.indoors = !!L0 && BR.streets.indoors(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); view.edge = world.radius * BR.CHUNK - 3;
+    world.radius = near.theme === Z.FLOOD || near.theme === Z.SEA || near.town || near.theme === Z.METRO || near.theme === Z.TERMINAL ? 4 : 3; const L0 = near.town && BR.blockAt(Math.floor(px / SIDE), Math.floor(pz / SIDE), player.s).meadow; player.below = !!L0 && player.y < player.s * RISE - 1; player.indoors = !!L0 && BR.streets.indoors(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); view.edge = world.radius * BR.CHUNK - 3;
     world.animate(t, dt, player); if (world.kicked) { player.events.push(['ball', clamp(world.kicked / 3, 0.3, 1.2)]); world.kicked = 0; }
     sky.step(dt, player, near, view); const k = first ? 1 : 1 - Math.exp(-dt * 1.6); pool += ((near.pool ? 1 : 0) - pool) * k;
 
@@ -256,7 +256,7 @@ BR.module(function (BR) {
     game.power += (want - game.power) * (1 - Math.exp(-dt * (want < 1 ? 14 : 5))); const pw = game.power * (want === 1 && game.power < 0.97 && Math.random() < 0.3 ? 0.55 : 1); view.U.uPower.value = pw; view.U.uFault.value = clamp(1 - game.power * 1.4, 0, 1);
 
     // eyes adapt, slowly and only partly
-    let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0, 0, 0, 0][near.theme];
+    let l = 0, w = 0; const natural = [0, 0, 0.1, 0.92, 0, 0.45, 0.4, 0.35, 1, 0, 0, 0, 0, near.night ? 0 : 0.85][near.theme];
     if (outside) { const N = sky.night, lit = N > 0 && player.indoors && BR.streets.lamplit(L0, BR.mod(px, SIDE), BR.mod(pz, SIDE)); l = player.below ? 0.42 : player.indoors ? BR.lerp(1.0 - 0.3 * sky.rain, lit ? 0.95 : 0.34, N) : near.town ? sky.bright : 3.3; w = 1; } else {                                                  // looks ahead and to both sides, as far as the next wall, and minds what is bright more than what is dark
       const see1 = (x, z) => { if (world.lightAt(x, z, player.s, lamp)) { l += Math.pow((lamp[0] * 0.3 + lamp[1] * 0.6 + lamp[2] * 0.1) * BR.lerp(game.power, 1, natural), 1.7); w++; } }; see1(px, pz);
       for (const side of [0, 0.6, -0.6]) {
@@ -267,7 +267,7 @@ BR.module(function (BR) {
         }
       }
     }
-    if (world.metro.aboard) { l = w = 1; l = 1.25; }        // in a train its own lamps count
+    if (world.metro.aboard || world.buses.aboard) { l = w = 1; l = 1.25; }        // in a train or a bus its own lamps count
     if (w) { l = Math.pow(l / w, 1 / 1.7); lum += (l - lum) * (first ? 1 : 1 - Math.exp(-dt * (l > lum ? 2.2 : 0.9))); } see += (P.see - see) * k; view.vig += (P.vig - view.vig) * k; view.halo += ((outside ? 0.06 : 0.21) - view.halo) * k;
     { const q = game.saturn; if (q) view.U.uFar_.value = Math.max(0, (cam.position.x - q.x) * q.nx + (cam.position.z - q.z) * q.nz); }
     view.U.uKeep.value = 0.72 / Math.max(view.exposure, 0.05);                              // what is outside does not change when the eyes adapt

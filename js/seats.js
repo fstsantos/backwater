@@ -7,11 +7,14 @@ BR.module(function (BR) {
 
   // All the seats round somebody, each as [x, z, the way it looks, what it sounds like, the train it is in]
   function around(p, trains, f) {
-    const at = (x, z, nx, nz, on, t) => { if (Math.abs(x - p.x) < 1.6 && Math.abs(z - p.z) < 1.6) f({ x, z, nx, nz, on, t, lx: t ? x - t.x : x, lz: t ? z - t.shown : z }); };
+    const at = (x, z, nx, nz, on, t, lax) => { if (Math.abs(x - p.x) < 1.6 && Math.abs(z - p.z) < 1.6) f({ x, z, nx, nz, on, t, lax, lx: t ? x - t.x : x, lz: t ? z - t.shown : z }); };
     if (BR.getLevel() === 2) {
       const t = trains.aboard; if (t) { const j = Math.round((p.z - t.shown) / CAR); for (const c of [j - 1, j, j + 1]) { if (Math.abs(c) > (t.K.cars - 1) / 2) continue; for (const [a, b] of M.benches(t.K)) { const n = Math.round((b - a) / 0.47), w = (b - a) / n; for (let i = 0; i < n; i++) for (const k of [-1, 1]) at(t.x + k * 1.05, t.shown + c * CAR + a + (i + 0.5) * w, -k, 0, 'rubber', t); } } return; }
       const P = M.place(Math.floor(p.z / SIDE)), st = P.st; if (!st) return; const z0 = M.middle(st, p.z) - 1.5 * SIDE;
       for (const q of M.things(st)) { if (q.s !== p.s || !/bench|seats/.test(q.kind) || Math.abs(z0 + q.z - p.z) > 3) continue; const [nx, nz] = q.n, P_ = (u, o) => [q.x + nz * u + nx * o, z0 + q.z - nx * u + nz * o]; if (q.kind === 'bench') for (const u of [-0.56, 0, 0.56]) at(...P_(u, 0.17), nx, nz, 'metal'); else for (const k of [-1, 1]) for (const u of [-0.9, -0.3, 0.3, 0.9]) at(...P_(u, k * 0.22), nx * k, nz * k, 'rubber'); }
+    } else if (BR.getLevel() === 3) {                      // in a bus, on the platforms and up on the deck of the terminal
+      const B = BR.terminal, q = trains.world.buses.aboard || trains.world.buses.within; if (q) { const f_ = q.d < 0 ? 1 : -1; for (const [x, z] of BR.bus.fit(q.K).seats.concat(BR.bus.fit(q.K).bench)) at(q.x + x * f_, q.shown + (z - 0.02) * f_, 0, -f_, 'rubber', q, true); return; }
+      const t = B.place(Math.floor(p.z / SIDE)).t; if (!t) return; const z0 = B.start(t, p.z); for (const o of B.things(t)) { if (o.kind === 'perch' && o.s === p.s) { at(o.x, z0 + o.z, o.n[0], o.n[1], 'rubber'); continue; } if (o.kind !== 'seats' || o.s !== p.s || Math.abs(z0 + o.z - p.z) > 4) continue; const [nx, nz] = o.n; for (const k of [-1, 1]) for (const u of [-1.2, -0.72, -0.24, 0.24, 0.72, 1.2]) at(o.x + nz * u + nx * k * 0.18, z0 + o.z - nx * u + nz * k * 0.18, nx * k, nz * k, 'rubber'); }
     } else if (BR.getLevel() === 1) {
       for (let bz = Math.floor((p.z - 1.6) / SIDE); bz <= Math.floor((p.z + 1.6) / SIDE); bz++) for (let bx = Math.floor((p.x - 1.6) / SIDE); bx <= Math.floor((p.x + 1.6) / SIDE); bx++) {
         const O = BR.blockAt(bx, bz, p.s).bureau; for (const q of O && O.items || []) { const X = bx * SIDE + q.x, Z = bz * SIDE + q.z; if (Math.abs(X - p.x) > 2.6 || Math.abs(Z - p.z) > 2.6 || !/^(seats|chair)\d/.test(q.kind)) continue; const nx = Math.sin(q.a), nz = Math.cos(q.a), wood = q.kind[5] > 1; for (const u of q.kind[0] === 'c' ? [0] : [-0.54, 0, 0.54]) at(X + nz * u + nx * 0.03, Z - nx * u + nz * 0.03, nx, nz, wood ? 'wood' : 'rubber'); }
@@ -32,7 +35,7 @@ BR.module(function (BR) {
   function find(p, trains) {
     if (p.seat || !p.onGround || p.swim || p.vault || Math.hypot(p.vx, p.vz) > 0.35 || BR.getLevel() && Math.abs(p.y - p.s * RISE) > 0.2) return null; let best = null, bd = 9; const sx = -Math.sin(p.yaw), sz = -Math.cos(p.yaw);
     if (!BR.getLevel()) mouths(p, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3; if (d < 1.05 && (sx * q.nx + sz * q.nz > 0.2 || (dx * sx + dz * sz) / d > 0.6) && d < bd) { bd = d; best = q; } }); if (best) return best;
-    (BR.getLevel() ? around : loose)(p, BR.getLevel() ? trains : trains.world, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3, k = (dx * sx + dz * sz) / d; if (d > 1.15 || k < 0.5 || dx * q.nx + dz * q.nz > 0.15) return; const v = d - 0.5 * k; if (v < bd) { bd = v; best = q; } });      // not from behind its back
+    (BR.getLevel() ? around : loose)(p, BR.getLevel() ? trains : trains.world, q => { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3, k = (dx * sx + dz * sz) / d; if (q.lax ? d > 1.35 || k < 0.25 && d > 0.45 || dx * q.nx + dz * q.nz > 0.55 : d > 1.15 || k < 0.5 || dx * q.nx + dz * q.nz > 0.15) return; const v = d - 0.5 * k; if (v < bd) { bd = v; best = q; } });      // not from behind its back
     return best;
   }
   const where = q => (q.t ? [q.t.x + q.lx, q.t.shown + q.lz] : [q.x, q.z]);

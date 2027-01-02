@@ -49,9 +49,9 @@ BR.module(function (BR) {
   // By themselves in the grass. ok(x, z): is there room; y(x, z): how high the lawn is
   function lawn(L, D, ok, y) {
     const st = own(L.bx, L.bz, L.s, 0), any = luck(L, 3) < (D.town ? 0.22 : 0.40), r = new Rng(hash(L.bx * 3 + L.s, L.bz, BR.getSeed() + 6210));
-    for (const q of [st && st.kind === 'meadow' ? { st: st.i } : null, any ? { any: 1 + Math.floor(luck(L, 4) * 1e6) } : null]) {
+    for (const q of [st && st.kind === 'meadow' ? { st: st.i } : null, any ? { any: 1 + Math.floor(luck(L, 4) * 1e6) } : null, ...BR.portals.lawn(L)]) {
       if (!q) continue; let best = null; for (let t = 0; t < 160 && !best; t++) { const x = r.range(7, SIDE - 7), z = r.range(7, SIDE - 7); if (ok(x, z) && (!L.gates || L.gates.every(g => Math.hypot(g.x - x, g.z - z) > 9))) best = [x, z]; } if (!best) continue;
-      const [x, z] = best, h = y(x, z), c = SIDE / 2, ax = Math.abs(x - c) > Math.abs(z - c), nx = ax ? (x > c ? -1 : 1) : 0, nz = ax ? 0 : z > c ? -1 : 1; D.flat.push([x, z, 2.4, h]); put(L, Object.assign(q, { kind: 'free', x, z, nx, nz, y: h })); const b = nx ? [0.42, 1.25] : [1.25, 0.42]; L.solids.push({ x0: x - b[0], x1: x + b[0], z0: z - b[1], z1: z + b[1], y0: -2, y1: h + 3 }); if (q.st !== undefined) { const f = S.frame(x, z, nx, nz), p = f.p(-1.95, 0, 0.1); BR.kit.round(L, p[0], p[2], 0.34, -2, h + 4); }
+      const [x, z] = best, h = y(x, z), c = SIDE / 2, ax = Math.abs(x - c) > Math.abs(z - c), nx = ax ? (x > c ? -1 : 1) : 0, nz = ax ? 0 : z > c ? -1 : 1; D.flat.push([x + (q.to ? nx * 1.2 : 0), z + (q.to ? nz * 1.2 : 0), q.to ? 3.4 : 2.4, h]); put(L, Object.assign(q, { kind: 'free', x, z, nx, nz, y: h })); const b = nx ? [0.42, 1.25] : [1.25, 0.42]; L.solids.push({ x0: x - b[0], x1: x + b[0], z0: z - b[1], z1: z + b[1], y0: -2, y1: h + 3 }); if (q.to) BR.portals.rails(L, q); if (q.st !== undefined) { const f = S.frame(x, z, nx, nz), p = f.p(-1.95, 0, 0.1); BR.kit.round(L, p[0], p[2], 0.34, -2, h + 4); }
     }
   }
 
@@ -72,7 +72,7 @@ BR.module(function (BR) {
   function entry(st) { const z0 = M.middle(st, 0) - 1.5 * SIDE; return st.E ? { x: M.MID - M.LANE, z: z0 + (40 + 3 * st.E) * CELL - 0.5, s: st.up, yaw: 0, pitch: -0.12 } : { x: M.MID, z: z0 + 40 * CELL - HALF - 1.3, s: st.C, yaw: 0 }; }
   // Where one of the doors to anywhere leads: a door for the staff at one end of a platform. They hang there in every station, in a flat pier of their own
   const SERVE = 4.2, PIER = 0.25;
-  function service(n) { const R = M.ring(), r = new Rng(hash(n, 9, R.seed)); return { st: r.pick(R.list), end: r.int(2), side: r.chance(0.5) ? 1 : -1 }; }
+  function service(n) { const R = M.ring(), r = new Rng(hash(n, 9, R.seed)); const q = { st: r.pick(R.list), end: r.int(2), side: r.chance(0.5) ? 1 : -1 }; if (BR.portals.taken(q.st.i, q.end, q.side)) q.side = -q.side; return q; }      // one of them may lead to the buses (portals.js)
   function anywhere(n) { const q = service(n), z0 = M.middle(q.st, 0) - 1.5 * SIDE; return { x: M.MID + q.side * SERVE, z: q.end ? z0 + 48 * CELL - PIER - 1.25 : z0 + PIER + 1.25, s: 0, yaw: q.end ? 0 : Math.PI }; }
 
   // ---- polygons --------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ BR.module(function (BR) {
   }
   function gates(g, m, V, ox, oz, toys) {
     const L = V.block, half = SIDE / 2, zone = g.zone; for (const q of L.gates) {
-      if (q.kind === 'street' || q.x < ox || q.z < oz || q.x >= ox + half || q.z >= oz + half) continue; const st = q.st === undefined ? null : M.ring().list[q.st], O = M.LOOK[st ? st.style : 0], f = S.frame(q.x - ox, q.z - oz, q.nx, q.nz), y = q.y, up = e => ({ p: (u, h, o) => e.p(u, h + y, o), v: e.v, n: e.n, nx: e.nx, nz: e.nz, ux: e.ux, uz: e.uz, x: e.x, z: e.z }); g.tall = 0; g.span = [-9, 30];
+      if (q.kind === 'street' || q.to || q.inner || q.x < ox || q.z < oz || q.x >= ox + half || q.z >= oz + half) continue; const st = q.st === undefined ? null : M.ring().list[q.st], O = M.LOOK[st ? st.style : 0], f = S.frame(q.x - ox, q.z - oz, q.nx, q.nz), y = q.y, up = e => ({ p: (u, h, o) => e.p(u, h + y, o), v: e.v, n: e.n, nx: e.nx, nz: e.nz, ux: e.ux, uz: e.uz, x: e.x, z: e.z }); g.tall = 0; g.span = [-9, 30];
       if (q.kind === 'wall') { g.zone = m.zone = V.rooms[V.cell[clamp(Math.floor((q.x - ox + q.nx * 0.4) / CELL), 0, 7) + clamp(Math.floor((q.z - oz + q.nz * 0.4) / CELL), 0, 7) * 8]].theme; doors(g, m, f, st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st, toys); continue; }
       g.zone = m.zone = q.indoors ? V.rooms[V.cell[clamp(Math.floor(f.x / CELL), 0, 7) + clamp(Math.floor(f.z / CELL), 0, 7) * 8]].theme : Z.MEADOW; const half_ = 0.40; g.mat(T.STONE, [0.64, 0.63, 0.60]); g.box(f.x, y - 0.4, f.z, q.nx ? 2 * half_ : 2.44, 3.42, q.nx ? 2.44 : 2 * half_); const F = S.frame(f.x + f.nx * half_, f.z + f.nz * half_, f.nx, f.nz); doors(g, m, up(F), st ? st.name : '', st ? O.band : [0.40, 0.41, 0.41], st ? O.ink : WHITE, !st, toys); if (st && !q.indoors) { const p = f.p(-1.95, 0, 0.1), e = S.frame(p[0], p[2], f.nx, f.nz); pillar(g, m, up(e), st.name, O.band, [0.05, 0.36, 0.18]); }
     } g.zone = zone; m.zone = 0;
