@@ -287,7 +287,7 @@ BR.module(function (BR) {
     player.ripples.forEach((r, i) => r && ring[i].set(r[0], r[1], r[2], r[3]));
 
     if (game.playing && !reduced) { tear -= dt; if (tear < 0) tear = 45 + Math.random() * 90; } view.glitch = game.playing && tear < 0.32 && opt.tape > 0.05 ? opt.tape : 0;   // the tape slips
-    if (audio) audio.update(dt, t, player, { pool, lum, power: game.power, playing: game.playing, room: near, weather: sky });
+    if (audio) try { audio.update(dt, t, player, { pool, lum, power: game.power, playing: game.playing, room: near, weather: sky }); } catch (e) { if ((audio.faults = (audio.faults || 0) + 1) < 4) console.error('sound: ' + e.message + ' ' + (e.stack || '')); }      // one sound less, and the report says which (a page opened from a folder is told nothing but 'Script error')
     player.events.length = 0; first = false;
     view.fade = game.jumping ? 0 : game.sink ? Math.max(0, view.fade - dt * 3.2) : Math.min(1, view.fade + dt * 2.5); con.frame();
     world.passage.aim(cam); view.render(t); desk.frame(t, dt); booth.step(dt, t); game.frames++;
