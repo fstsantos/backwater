@@ -139,7 +139,7 @@ BR.module(function (BR) {
     update(dt, t) {
       const f = (this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0) + this.move[1], s = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0) + this.move[0];
       if (this.seat) { BR.seats.rest(this, dt, f || s || this.down('Space'), f, this.down('Space')); return; } if (this.nod) { this.nod *= Math.exp(-dt * 6); if (Math.abs(this.nod) < 1e-3) this.nod = 0; }
-      const l = Math.max(1, Math.hypot(f, s)), run = this.down('ShiftLeft', 'ShiftRight') || Math.hypot(...this.move) > 0.95, dive = this.down('KeyC'), up = this.down('Space');
+      const l = Math.max(1, Math.hypot(f, s)), shift = this.down('ShiftLeft', 'ShiftRight'), run = BR.Player.auto ? !shift : shift || Math.hypot(...this.move) > 0.95, brisk = run && Math.hypot(f, s) > 0.55, dive = this.down('KeyC'), up = this.down('Space');
       this.settle(); let here = this.ground(this.x, this.z, this.here), sea = this.sea(here.y);
       const ground = here.y, depth = sea - ground, wasSwim = this.swim;
       this.swim = depth > 0 && ground + EYE < sea + 0.17 && this.y < sea - 0.6; this.wade = depth > 0 && this.y < sea ? Math.min(depth, sea - this.y) : 0;
@@ -207,8 +207,8 @@ BR.module(function (BR) {
       this.prevY = this.y; this.prevWade = this.wade;
 
       // Footfalls
-      const sp = moved / Math.max(dt, 1e-4), len = this.swim ? 1.5 : run ? 1.15 : 0.78; this.stride += moved;
-      if (this.stride > len && (this.onGround || this.swim)) { this.stride = 0; this.events.push([this.swim ? 'swim' : this.wade > 0.08 ? 'wade' : this.footing(), run ? 1 : 0.6, this.wade]); if (this.wade > 0.02) this.ripple(t, this.swim ? 0.9 : 0.7); }
+      const sp = moved / Math.max(dt, 1e-4), len = this.swim ? 1.5 : brisk ? 1.15 : 0.78; this.stride += moved;
+      if (this.stride > len && (this.onGround || this.swim)) { this.stride = 0; this.events.push([this.swim ? 'swim' : this.wade > 0.08 ? 'wade' : this.footing(), brisk ? 1 : 0.6, this.wade]); if (this.wade > 0.02) this.ripple(t, this.swim ? 0.9 : 0.7); }
       const amp = this.swim ? 0 : clamp(sp / 4, 0, 1); this.bob += dt * sp * Math.PI / len; this.dip += (0 - this.dip) * (1 - Math.exp(-dt * 7));
       this.bobY = (Math.abs(Math.sin(this.bob)) - 0.5) * 0.05 * amp; this.bobX = Math.sin(this.bob) * 0.018 * amp;
       this.tilt += (-s * 0.012 * Math.min(1, sp / 2) - this.tilt) * (1 - Math.exp(-dt * 6));

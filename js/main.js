@@ -4,7 +4,7 @@ BR.module(function (BR) {
   const { CELL, SIDE, SUBM, RISE, START, VOID, PLACES, Z, clamp } = BR, $ = id => document.getElementById(id), body = document.body;
   const query = new URLSearchParams(location.search);
   const saved = (() => { try { return JSON.parse(localStorage.getItem('backwater') || '{}'); } catch (e) { return {}; } })();
-  const opt = Object.assign({ vol: 0.8, mus: 1, sens: 1, tape: 0.75, qual: 'auto', fov: 86, tilt: 1 }, saved); opt.fov = clamp(+opt.fov || 86, 60, 100); opt.tilt = opt.tilt < 0 ? -1 : 1;
+  const opt = Object.assign({ vol: 0.8, mus: 1, sens: 1, tape: 0.75, qual: 'auto', fov: 86, tilt: 1, run: 1 }, saved); opt.fov = clamp(+opt.fov || 86, 60, 100); opt.tilt = opt.tilt < 0 ? -1 : 1; opt.run = +opt.run === 0 ? 0 : 1;
   const save = () => { try { localStorage.setItem('backwater', JSON.stringify(opt)); } catch (e) { /* private mode */ } };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let seedText = query.get('seed') || Math.random().toString(36).slice(2, 8), placeKey = query.get('place') === 'street' || PLACES.some(p => p.key === query.get('place')) ? query.get('place') : '';
@@ -217,9 +217,10 @@ BR.module(function (BR) {
   const soon = session.get() && Date.now() - session.get() < 90000; canvas.addEventListener('webglcontextrestored', () => { if (!lost) return; if (!soon) { anew(); return; } tell('The graphics card has stopped again. Other programs may be keeping it busy.'); $('enter').disabled = false; $('enterText').textContent = 'Try again'; $('enter').addEventListener('click', e => { e.stopImmediatePropagation(); anew(); }, true); });
 
   // ---- options ---------------------------------------------------------------------------------
-  const apply = () => { view.tape = opt.tape; view.widen(opt.fov); if (audio) audio.volume(opt.vol, opt.mus); };
+  // Auto-run: one runs, and Shift walks; without it the other way round. The list of keys in the menu says which
+  const apply = () => { BR.Player.auto = !!opt.run; for (const e of document.querySelectorAll('[data-walk]')) e.textContent = opt.run ? e.dataset.run : e.dataset.walk; view.tape = opt.tape; view.widen(opt.fov); if (audio) audio.volume(opt.vol, opt.mus); };
   for (const [id, k] of [['vol', 'vol'], ['mus', 'mus'], ['sens', 'sens'], ['tapeAmt', 'tape'], ['wide', 'fov']]) { $(id).value = opt[k]; $(id).addEventListener('input', () => { opt[k] = +$(id).value; apply(); save(); }); }
-  $('tilt').value = opt.tilt; $('tilt').addEventListener('change', () => { opt.tilt = +$('tilt').value; apply(); save(); }); $('qual').value = opt.qual; $('qual').addEventListener('change', () => { opt.qual = $('qual').value; resize(); save(); });
+  $('tilt').value = opt.tilt; $('tilt').addEventListener('change', () => { opt.tilt = +$('tilt').value; apply(); save(); }); $('autorun').value = opt.run; $('autorun').addEventListener('change', () => { opt.run = +$('autorun').value; apply(); save(); }); $('qual').value = opt.qual; $('qual').addEventListener('change', () => { opt.qual = $('qual').value; resize(); save(); });
   for (const p of PLACES) if (p.key !== 'well') { const o = document.createElement('option'); o.value = p.key; o.textContent = p.name; $('place').append(o); }
   { const o = document.createElement('option'); o.value = 'street'; o.textContent = 'The neighbourhood'; $('place').append(o); }
   const outside = () => { game.started = false; body.classList.remove('inside'); $('walked').hidden = true; $('lead').hidden = false; };

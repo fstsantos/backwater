@@ -23,13 +23,13 @@ Beside the menu you see one of fifty-six pictures taken inside the game, a diffe
 
 | Key | Action |
 | --- | --- |
-| W A S D | walk |
+| W A S D | run |
 | Mouse | look |
-| Shift | run |
+| Shift | walk (with *Auto-run* switched off in the menu it is the other way round: W A S D walks, Shift runs) |
 | Space / C | jump, climb over or swim up / dive |
 | E | take a ticket, hand it in; sit down (any step gets you up); try a machine, ring a bell, leave a coin; open a letter box; have your picture taken; pay for parking; call a lift, answer the telephone |
 | Esc | menu |
-| Controller | left stick walks (press it to run), right stick looks, right trigger runs, lower button jumps, right one dives, left one uses what the hint names, Start opens the menu |
+| Controller | left stick runs (press it to walk), right stick looks, right trigger walks, lower button jumps, right one dives, left one uses what the hint names, Start opens the menu |
 | V | make a video |
 | / | console |
 

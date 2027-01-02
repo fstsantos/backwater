@@ -53,24 +53,25 @@
     <p class="note">Wear headphones. Songs play in only a few places, so follow them. The building has eight floors. Stone stairs join them, behind doors marked EXIT. One window, and only one, looks out on Saturn.</p>
     <p class="note">Some lamps flicker, and now and then the power or the picture fails. If flashing light is a problem for you, turn on reduced motion in your system settings: all of that stops.</p>
     <dl class="keys">
-      <div><dt>W A S D</dt><dd>walk</dd></div><div><dt>Mouse</dt><dd>look</dd></div><div><dt>Shift</dt><dd>run</dd></div>
+      <div><dt>W A S D</dt><dd data-run="run" data-walk="walk">run</dd></div><div><dt>Mouse</dt><dd>look</dd></div><div><dt>Shift</dt><dd data-run="walk" data-walk="run">walk</dd></div>
       <div><dt>Space</dt><dd>jump, climb on and over things, swim up</dd></div><div><dt>E</dt><dd>use what the hint names</dd></div><div><dt>C</dt><dd>dive</dd></div><div><dt>Esc</dt><dd>this menu</dd></div>
       <div><dt>P, R</dt><dd>report, record a problem</dd></div><div><dt>V, /</dt><dd>make a video, console</dd></div>
     </dl>
     <dl class="thumbs">
-      <div><dt>Left thumb</dt><dd>walk, push far to run</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Up, Down</dt><dd>jump, climb on and over things, swim, dive</dd></div>
+      <div><dt>Left thumb</dt><dd data-run="run, push less to walk" data-walk="walk, push far to run">run, push less to walk</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Up, Down</dt><dd>jump, climb on and over things, swim, dive</dd></div>
     </dl>
     <dl class="pads">
-      <div><dt>Left stick</dt><dd>walk, press it to run</dd></div><div><dt>Right stick</dt><dd>look</dd></div><div><dt>Right trigger</dt><dd>run</dd></div>
+      <div><dt>Left stick</dt><dd data-run="run, press it to walk" data-walk="walk, press it to run">run, press it to walk</dd></div><div><dt>Right stick</dt><dd>look</dd></div><div><dt>Right trigger</dt><dd data-run="walk" data-walk="run">walk</dd></div>
       <div><dt>Lower button</dt><dd>jump, climb on and over things, swim up</dd></div><div><dt>Right button</dt><dd>dive</dd></div><div><dt>Left button</dt><dd>use what the hint names</dd></div><div><dt>Start</dt><dd>this menu</dd></div>
     </dl>
     <form id="opts">
       <label for="vol">Volume<input id="vol" type="range" min="0" max="1" step="0.01"></label>
       <label for="mus">Songs<input id="mus" type="range" min="0" max="1.5" step="0.01"></label>
       <label for="sens">Look speed<input id="sens" type="range" min="0.3" max="2.5" step="0.01"></label>
-      <label for="tilt">Look up and down<select id="tilt"><option value="1">Normal</option><option value="-1">Inverted</option></select></label>
       <label for="wide">Width of view<input id="wide" type="range" min="60" max="100" step="1"></label>
       <label for="tapeAmt">Camcorder look<input id="tapeAmt" type="range" min="0" max="1" step="0.01"></label>
+      <label for="tilt">Look up and down<select id="tilt"><option value="1">Normal</option><option value="-1">Inverted</option></select></label>
+      <label for="autorun">Auto-run<select id="autorun"><option value="1">On</option><option value="0">Off</option></select></label>
       <label for="qual">Graphics<select id="qual"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
       <label for="place">Wake up in<select id="place"><option value="">The usual place</option></select></label>
       <label for="seed">Maze seed<span class="row"><input id="seed" type="text" maxlength="40" autocomplete="off" spellcheck="false"><button id="reseed" type="submit">Go</button></span></label>

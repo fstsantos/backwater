@@ -84,7 +84,7 @@ body.playing #act { visibility: visible; } #act kbd { min-width: 1.9rem; padding
 body.playing.hands #touch { display: flex; } body.hands #where { bottom: auto; top: 1rem; }
 #touch button { min-width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); background: rgba(6, 40, 43, .4); font-size: .85rem; font-weight: 700; }
 @media (max-width: 46rem) { #scene { display: none; } #menu { background: rgba(6, 40, 43, .86); } #menu section { padding-right: 1.25rem; } }
-@media (min-width: 46.01rem) { #opts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem 1.1rem; } select, #seed { font-size: .84rem; padding: 0 .4rem; } select { padding-right: 0; } }
+@media (min-width: 46.01rem) { #opts { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .9rem 1.1rem; } #opts label { grid-column: span 4; } #opts label:nth-child(-n+4) { grid-column: span 3; } select, #seed { font-size: .84rem; padding: 0 .4rem; } select { padding-right: 0; } }
 /* A wide window that is not very high, as in a browser on an ordinary screen: everything on one page, down to the maze seed */
 @media (min-width: 46.01rem) and (max-height: 66rem) {
   #menu section { padding-top: 1rem; padding-bottom: 1rem; } h1 { margin-bottom: .6rem; } p { margin-bottom: 1rem; max-width: 40ch; } .note { max-width: 52ch; margin-top: .7rem; margin-bottom: 0; line-height: 1.42; }
